@@ -15,8 +15,8 @@
 #define EXPORT __attribute__((visibility("default")))
 #endif
 
-extern const NtrFuncEntry ntr_recomp_functions[];
-extern const size_t ntr_recomp_function_count;
+extern const NtrGameInfo* ntr_game_load(const NtrHostApi* api);
+static const NtrGameInfo* g_game;
 
 #define MAX_DIRTY 4096
 static struct { uint32_t addr; uint8_t val; } g_dirty[MAX_DIRTY];
@@ -97,17 +97,32 @@ void ntr_undefined(NtrCpu* c, uint32_t pc, uint32_t opcode) { g_errors++; }
 void ntr_bad_jump(NtrCpu* c, uint32_t pc, uint32_t target) { g_errors++; }
 void ntr_unimplemented(NtrCpu* c, uint32_t addr) { g_errors++; }
 
-EXPORT void dt_set_code(const uint8_t* code, uint32_t base, uint32_t size) {
+void ntr_sp_mismatch(NtrCpu* c, uint32_t fn, uint32_t entry_sp) { g_errors++; }
+
+static void* find_hook(const char* name) { return NULL; } /* Raw tests have no game hooks. */
+
+EXPORT int dt_set_code(const uint8_t* code, uint32_t base, uint32_t size) {
+    /* Generated functions dispatch through the module's host table, not directly to the stubs. */
+    NtrHostApi api = {0};
+    api.abi = NTR_ABI_VERSION;
+    api.size = sizeof api;
+    api.find_hook = find_hook;
+#define DT_SERVICE(ret, name, args) api.name = ntr_##name;
+    NTR_RUNTIME_SERVICES(DT_SERVICE)
+#undef DT_SERVICE
+    g_game = ntr_game_load(&api);
+    if (!g_game || g_game->abi != NTR_ABI_VERSION) return -1;
     g_code = code;
     g_code_base = base;
     g_code_size = size;
+    return 0;
 }
 
 /* regs[16] in/out; flags[5] = n z c v q in/out. Returns 0 on success, -1 if the function is missing. */
 EXPORT int dt_run(uint32_t addr, uint32_t* regs, uint32_t* flags) {
     const NtrFuncEntry* e = NULL;
-    for (size_t i = 0; i < ntr_recomp_function_count; i++)
-        if ((ntr_recomp_functions[i].addr & ~1u) == addr) { e = &ntr_recomp_functions[i]; break; }
+    for (size_t i = 0; i < g_game->function_count; i++)
+        if ((g_game->functions[i].addr & ~1u) == addr) { e = &g_game->functions[i]; break; }
     if (!e) return -1;
 
     NtrCpu c;

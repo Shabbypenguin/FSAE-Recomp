@@ -337,7 +337,8 @@ def main() -> int:
     blob, entries, dll_path = build(tests, args.recomp, work)
     dll = ctypes.CDLL(str(dll_path))
     code_buf = ctypes.create_string_buffer(blob, len(blob))
-    dll.dt_set_code(code_buf, CODE_BASE, len(blob))
+    if dll.dt_set_code(code_buf, CODE_BASE, len(blob)) != 0:
+        sys.exit("difftest: generated module rejected the stub host API")
     Regs = ctypes.c_uint32 * 16
     Flags = ctypes.c_uint32 * 5
     WBuf = ctypes.c_uint32 * (3 * 64)
@@ -369,7 +370,9 @@ def main() -> int:
             continue
         r = Regs(*regs, 0)
         f = Flags(*flags)
-        dll.dt_run(addr, r, f)
+        if dll.dt_run(addr, r, f) != 0:
+            failures.setdefault(cat, []).append(f"{enc:08x} missing recompiled function at {addr:08x}")
+            continue
         wb = WBuf()
         nw = dll.dt_writes(wb, 64)
         o_writes = [(wb[i * 3], wb[i * 3 + 1], wb[i * 3 + 2]) for i in range(nw)]
