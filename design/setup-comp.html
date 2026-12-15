@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Four Swords Recomp — First-Time Setup UI Comp (Dear ImGui Target)</title>
+<style>
+  :root {
+    --bg-desktop:        #0c0f14;
+    --bg-viewport:       #11161f;
+    --imgui-window-bg:   #171c26;
+    --imgui-child-bg:    #12161f;
+    --imgui-popup-bg:    #1b212d;
+    --imgui-title-bg:    #1e2533;
+    --imgui-menubar-bg:  #141923;
+
+    --imgui-frame-bg:         #0e1219;
+    --imgui-frame-bg-hover:   #232c3d;
+    --imgui-frame-bg-active:  #2c374b;
+
+    --imgui-btn:              #222a3a;
+    --imgui-btn-hover:        #2f3b52;
+    --imgui-btn-active:       #3b4a66;
+    --imgui-table-header:     #1e2534;
+    --imgui-table-row-alt:    #151a24;
+
+    --imgui-border:           #4a412a;
+    --imgui-border-gold:      #b89644;
+    --imgui-border-bright:    #e0c068;
+    --imgui-separator:        #383325;
+
+    --imgui-text:             #ece6d3;
+    --imgui-text-disabled:    #938d7a;
+    --imgui-text-gold:        #e2c163;
+
+    --fs-green:               #38a856;
+    --fs-green-dim:           #1f542e;
+    --fs-red:                 #cf443c;
+    --fs-blue:                #3c78d0;
+    --fs-violet:              #8c52c4;
+    --fs-gold:                #d4af48;
+    --fs-gold-hover:          #e8c86b;
+
+    --font-display: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    --font-ui:      "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    --font-mono:    Consolas, "Courier New", monospace;
+  }
+
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0; padding: 24px;
+    background-color: var(--bg-desktop);
+    color: var(--imgui-text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  .comp-meta-bar {
+    width: 1120px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    padding: 6px 12px;
+    background: #131822;
+    border: 1px solid #2b3344;
+    color: var(--imgui-text-disabled);
+    font-size: 12px;
+  }
+  .comp-meta-bar strong { color: var(--imgui-text-gold); font-family: var(--font-display); letter-spacing: 0.05em; }
+  .four-gems-pill { display: inline-flex; align-items: center; gap: 6px; }
+  .gem-dot { width: 8px; height: 8px; display: inline-block; transform: rotate(45deg); }
+
+  .section-label {
+    width: 1120px;
+    font-family: var(--font-display);
+    font-variant: small-caps;
+    letter-spacing: 0.12em;
+    color: var(--imgui-text-gold);
+    font-size: 16px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--imgui-border-gold);
+    margin-bottom: 8px;
+  }
+
+  .app-window {
+    width: 1120px;
+    height: 620px;
+    background: var(--bg-viewport);
+    border: 2px solid #2d3546;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .os-titlebar {
+    height: 28px;
+    background: #0d1118;
+    border-bottom: 1px solid #222938;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    font-size: 12px;
+    color: #8b94a6;
+    flex-shrink: 0;
+  }
+  .os-titlebar-left { display: flex; align-items: center; gap: 8px; }
+  .os-controls { display: flex; gap: 14px; font-family: var(--font-mono); font-size: 12px; }
+
+  .setup-canvas {
+    flex: 1;
+    position: relative;
+    background:
+      radial-gradient(circle at 50% 50%, #17202e 0%, #0e131b 70%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .setup-canvas::before {
+    content: "";
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(74,65,42,0.18) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(74,65,42,0.18) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+  .sanctuary-geo {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.22;
+  }
+
+  /* ImGui window (NoDecoration) */
+  .imgui-window {
+    position: relative;
+    width: 540px;
+    background: var(--imgui-window-bg);
+    border: 1px solid var(--imgui-border-gold);
+    outline: 1px solid #090c10;
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+    border-radius: 0;
+  }
+  .corner-ornament {
+    position: absolute;
+    width: 10px; height: 10px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .corner-tl { top: -1px; left: -1px; border-top: 2px solid var(--imgui-border-bright); border-left: 2px solid var(--imgui-border-bright); }
+  .corner-tr { top: -1px; right: -1px; border-top: 2px solid var(--imgui-border-bright); border-right: 2px solid var(--imgui-border-bright); }
+  .corner-bl { bottom: -1px; left: -1px; border-bottom: 2px solid var(--imgui-border-bright); border-left: 2px solid var(--imgui-border-bright); }
+  .corner-br { bottom: -1px; right: -1px; border-bottom: 2px solid var(--imgui-border-bright); border-right: 2px solid var(--imgui-border-bright); }
+
+  .sanctum-four-bar {
+    height: 2px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    flex-shrink: 0;
+  }
+  .sanctum-four-bar span:nth-child(1) { background: var(--fs-green); }
+  .sanctum-four-bar span:nth-child(2) { background: var(--fs-red); }
+  .sanctum-four-bar span:nth-child(3) { background: var(--fs-blue); }
+  .sanctum-four-bar span:nth-child(4) { background: var(--fs-violet); }
+
+  .imgui-window-body {
+    padding: 10px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .setup-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0 4px;
+  }
+  .setup-emblem { width: 28px; height: 28px; }
+  .setup-title {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: bold;
+    font-variant: small-caps;
+    letter-spacing: 0.12em;
+    color: var(--imgui-text-gold);
+    text-align: center;
+  }
+  .setup-subtitle {
+    font-family: var(--font-ui);
+    font-size: 12px;
+    color: var(--imgui-text-disabled);
+    text-align: center;
+    letter-spacing: 0.04em;
+  }
+
+  .imgui-separator-text {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 2px 0;
+  }
+  .imgui-separator-text span {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: bold;
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+    color: var(--imgui-text-gold);
+    white-space: nowrap;
+  }
+  .imgui-separator-text::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--imgui-separator);
+  }
+
+  .imgui-child-panel {
+    background: var(--imgui-child-bg);
+    border: 1px solid var(--imgui-border);
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .imgui-text-disabled { color: var(--imgui-text-disabled); font-size: 12px; line-height: 1.35; }
+
+  .amber-banner {
+    background: #241e14;
+    border: 1px solid #b89644;
+    padding: 8px 10px;
+    color: #f2c973;
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+  .red-banner {
+    background: #261518;
+    border: 1px solid #cf443c;
+    padding: 8px 10px;
+    color: #f27373;
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+
+  .spec-readout {
+    background: #0e1219;
+    border: 1px solid #2a3040;
+    padding: 6px 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--imgui-text);
+    line-height: 1.5;
+  }
+  .spec-readout .key { color: var(--imgui-text-gold); }
+
+  .drop-frame {
+    border: 1px dashed #4a412a;
+    outline: 1px solid #38a856;
+    outline-offset: -4px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: #131821;
+    position: relative;
+  }
+  .drop-frame::before, .drop-frame::after {
+    content: "";
+    position: absolute;
+    width: 6px; height: 6px;
+    border: 1px solid #38a856;
+  }
+  .drop-frame::before { top: 2px; left: 2px; border-right: none; border-bottom: none; }
+  .drop-frame::after { bottom: 2px; right: 2px; border-left: none; border-top: none; }
+
+  .primary-btn {
+    width: 100%;
+    padding: 10px 12px;
+    background: #1f3826;
+    border: 1px solid #e0c068;
+    color: var(--imgui-text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .primary-btn:hover { background: #2b4f35; border-color: #f2dc8c; color: #fff; }
+  .primary-btn .diamond {
+    width: 8px; height: 8px;
+    background: #e0c068;
+    transform: rotate(45deg);
+    display: inline-block;
+  }
+
+  .imgui-btn {
+    background: var(--imgui-btn);
+    border: 1px solid var(--imgui-border-gold);
+    color: var(--imgui-text);
+    padding: 3px 12px;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    cursor: pointer;
+    text-align: center;
+  }
+  .imgui-btn:hover { background: var(--imgui-btn-hover); border-color: var(--imgui-border-bright); color: #fff; }
+
+  .footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  /* Stepper */
+  .stepper {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .step-pill {
+    background: #151a24;
+    border: 1px solid #262c3a;
+    padding: 6px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--imgui-text-disabled);
+  }
+  .step-pill .diamond {
+    width: 10px; height: 10px;
+    transform: rotate(45deg);
+    border: 1px solid #3a4459;
+  }
+  .step-pill.done .diamond { background: var(--fs-green); border-color: #72d68d; }
+  .step-pill.done { color: #bfe6c8; }
+  .step-pill.active {
+    border-color: var(--imgui-border-bright);
+    background: #1c2432;
+    color: var(--imgui-text-gold);
+  }
+  .step-pill.active .diamond { background: var(--fs-blue); border-color: #9bbcf0; box-shadow: 0 0 6px #3c78d0; }
+  .step-pill.pending { opacity: 0.55; }
+  .step-pill .label { font-family: var(--font-display); font-variant: small-caps; letter-spacing: 0.04em; text-align: center; }
+  .step-pill .status { font-size: 10px; color: var(--imgui-text-disabled); }
+
+  .step-controls {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+    margin-top: 2px;
+  }
+
+  .progress-panel {
+    background: var(--imgui-child-bg);
+    border: 1px solid var(--imgui-border);
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .progress-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .progress-text { font-size: 12.5px; color: var(--imgui-text); }
+  .progress-pct { font-family: var(--font-mono); font-size: 12px; color: var(--imgui-text-gold); }
+  .imgui-progress {
+    width: 100%;
+    height: 18px;
+    background: #0e1219;
+    border: 1px solid #b89644;
+    position: relative;
+    overflow: hidden;
+  }
+  .imgui-progress-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    background: linear-gradient(90deg, #38a856 0%, #d4af48 100%);
+    width: 62%;
+  }
+  .imgui-progress-label {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--imgui-text);
+    z-index: 2;
+  }
+
+  .msg-slot-card {
+    background: var(--imgui-child-bg);
+    border: 1px solid var(--imgui-border);
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .msg-slot-card .slot-title {
+    font-family: var(--font-display);
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+    color: var(--imgui-text-gold);
+    font-size: 12px;
+    font-weight: bold;
+  }
+  .slot-toggle-bar {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .slot-toggle {
+    background: #131821;
+    border: 1px solid #2b3344;
+    color: var(--imgui-text-disabled);
+    padding: 3px 8px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .slot-toggle.active {
+    border-color: var(--imgui-border-gold);
+    color: var(--imgui-text-gold);
+    background: #1c2432;
+  }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ -->
+<!-- PANEL 1: State A — First-Run ROM Prompt -->
+<!-- ============================================================ -->
+<div class="section-label">Panel 1 — State A: First-Run ROM Prompt ("Give me a ROM")</div>
+
+<div class="comp-meta-bar">
+  <div>
+    <strong>FOUR SWORDS RECOMP</strong> — First-Time Sanctuary Setup • State A
+  </div>
+  <div style="display:flex; align-items:center; gap:10px;">
+    <span>Message Slot preview:</span>
+    <button class="slot-toggle active" data-msg="clean" data-panel="a">Clean First Run</button>
+    <button class="slot-toggle" data-msg="amber" data-panel="a">Amber Reason</button>
+    <button class="slot-toggle" data-msg="red" data-panel="a">Red Error</button>
+    <span class="four-gems-pill">
+      <span class="gem-dot" style="background:var(--fs-green)"></span>
+      <span class="gem-dot" style="background:var(--fs-red)"></span>
+      <span class="gem-dot" style="background:var(--fs-blue)"></span>
+      <span class="gem-dot" style="background:var(--fs-violet)"></span>
+    </span>
+  </div>
+</div>
+
+<div class="app-window">
+  <div class="os-titlebar">
+    <div class="os-titlebar-left">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <polygon points="8,1 11,6 8,8 5,6" fill="#38a856"/>
+        <polygon points="15,8 10,11 8,8 10,5" fill="#cf443c"/>
+        <polygon points="8,15 5,10 8,8 11,10" fill="#3c78d0"/>
+        <polygon points="1,8 6,5 8,8 6,11" fill="#8c52c4"/>
+        <polygon points="8,6 10,8 8,10 6,8" fill="#e2c163"/>
+      </svg>
+      <span>Four Swords Recomp</span>
+    </div>
+    <div class="os-controls"><span>_</span><span>□</span><span>×</span></div>
+  </div>
+
+  <div class="setup-canvas">
+    <svg class="sanctuary-geo" viewBox="0 0 1120 592" preserveAspectRatio="none" aria-hidden="true">
+      <g stroke="#b89644" stroke-width="1" fill="none" opacity="0.6">
+        <line x1="560" y1="40" x2="560" y2="552"/>
+        <line x1="80" y1="296" x2="1040" y2="296"/>
+        <polygon points="560,120 700,296 560,472 420,296"/>
+        <polygon points="560,180 640,296 560,412 480,296"/>
+      </g>
+      <g stroke="#38a856" stroke-width="0.5" opacity="0.4">
+        <circle cx="560" cy="296" r="200"/>
+        <circle cx="560" cy="296" r="120"/>
+      </g>
+    </svg>
+
+    <div class="imgui-window" role="dialog" aria-label="First-Time Sanctuary Setup">
+      <div class="corner-ornament corner-tl"></div>
+      <div class="corner-ornament corner-tr"></div>
+      <div class="corner-ornament corner-bl"></div>
+      <div class="corner-ornament corner-br"></div>
+
+      <div class="setup-header">
+        <svg class="setup-emblem" viewBox="0 0 28 28" aria-hidden="true">
+          <polygon points="14,2 18,10 14,14 10,10" fill="#38a856"/>
+          <polygon points="26,14 18,18 14,14 18,10" fill="#cf443c"/>
+          <polygon points="14,26 10,18 14,14 18,18" fill="#3c78d0"/>
+          <polygon points="2,14 10,10 14,14 10,18" fill="#8c52c4"/>
+          <polygon points="14,10 18,14 14,18 10,14" fill="#e2c163"/>
+        </svg>
+        <div class="setup-title">FOUR SWORDS RECOMP</div>
+        <div class="setup-subtitle">First-Time Sanctuary Setup • Native Static Recompilation</div>
+      </div>
+
+      <div class="sanctum-four-bar"><span></span><span></span><span></span><span></span></div>
+
+      <div class="imgui-window-body">
+
+        <!-- Message slot (State A) -->
+        <div id="msg-a-clean" style="display:none;"></div>
+        <div id="msg-a-amber" class="amber-banner" style="display:none;">
+          This version builds the game differently, so it has to be set up again.
+        </div>
+        <div id="msg-a-red" class="red-banner" style="display:none;">
+          This isn't a Four Swords Anniversary Edition (USA) DSiWare dump (game code KQ9E, 14,496,768 bytes). Archives (.zip, .7z) need to be extracted first.
+        </div>
+
+        <!-- Welcoming ritual explanatory panel -->
+        <div class="imgui-child-panel">
+          <div class="imgui-separator-text"><span>One-Time Native Build</span></div>
+          <div style="font-size:12.5px; line-height:1.4;">
+            Give the program your Four Swords Anniversary Edition (USA) DSiWare ROM, once. It is checked, copied next to the program, and statically recompiled into a native PC game module on this machine.
+          </div>
+          <div class="imgui-text-disabled">
+            No game data or Nintendo assets ship with Four Swords Recomp — your own legally dumped ROM builds the game locally.
+          </div>
+          <div class="spec-readout">
+            <div><span class="key">Expected Dump :</span> Four Swords Anniversary Edition (USA, DSiWare)</div>
+            <div><span class="key">Game Code     :</span> KQ9E  •  14,496,768 bytes (.nds / .srl / .dsi)</div>
+            <div><span class="key">Identity SHA-1:</span> 8d77ab26...539ee0d6 (secure area normalized)</div>
+          </div>
+        </div>
+
+        <!-- Primary action zone -->
+        <div class="drop-frame">
+          <button class="primary-btn"><span class="diamond"></span> Choose ROM...</button>
+          <div class="imgui-text-disabled" style="text-align:center;">
+            Or drag the ROM file (.nds, .srl, .dsi) onto this window.
+          </div>
+        </div>
+
+        <div class="footer-row">
+          <div class="imgui-text-disabled">Output: game/kq9e_game.dll + game/rom.nds</div>
+          <button class="imgui-btn">Quit</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- PANEL 2: State B — Building -->
+<!-- ============================================================ -->
+<div class="section-label" style="margin-top:16px;">Panel 2 — State B: Recompiling & Building the Native Game Module</div>
+
+<div class="comp-meta-bar">
+  <div>
+    <strong>FOUR SWORDS RECOMP</strong> — First-Time Sanctuary Setup • State B
+  </div>
+  <div style="display:flex; align-items:center; gap:10px;">
+    <span>Step progression:</span>
+    <button class="slot-toggle" id="step-prev">◀ Prev</button>
+    <button class="slot-toggle" id="step-next">Next ▶</button>
+    <span style="margin-left:6px;">Reason slot:</span>
+    <button class="slot-toggle" data-reason="cancelled">Cancelled</button>
+    <button class="slot-toggle active" data-reason="different">Different build</button>
+    <span style="margin-left:6px;">Error slot:</span>
+    <button class="slot-toggle" data-err="dump">Bad dump</button>
+    <button class="slot-toggle active" data-err="llvm">Missing LLVM</button>
+    <span class="four-gems-pill">
+      <span class="gem-dot" style="background:var(--fs-green)"></span>
+      <span class="gem-dot" style="background:var(--fs-red)"></span>
+      <span class="gem-dot" style="background:var(--fs-blue)"></span>
+      <span class="gem-dot" style="background:var(--fs-violet)"></span>
+    </span>
+  </div>
+</div>
+
+<div class="app-window">
+  <div class="os-titlebar">
+    <div class="os-titlebar-left">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <polygon points="8,1 11,6 8,8 5,6" fill="#38a856"/>
+        <polygon points="15,8 10,11 8,8 10,5" fill="#cf443c"/>
+        <polygon points="8,15 5,10 8,8 11,10" fill="#3c78d0"/>
+        <polygon points="1,8 6,5 8,8 6,11" fill="#8c52c4"/>
+        <polygon points="8,6 10,8 8,10 6,8" fill="#e2c163"/>
+      </svg>
+      <span>Four Swords Recomp</span>
+    </div>
+    <div class="os-controls"><span>_</span><span>□</span><span>×</span></div>
+  </div>
+
+  <div class="setup-canvas">
+    <svg class="sanctuary-geo" viewBox="0 0 1120 592" preserveAspectRatio="none" aria-hidden="true">
+      <g stroke="#b89644" stroke-width="1" fill="none" opacity="0.6">
+        <line x1="560" y1="40" x2="560" y2="552"/>
+        <line x1="80" y1="296" x2="1040" y2="296"/>
+        <polygon points="560,120 700,296 560,472 420,296"/>
+        <polygon points="560,180 640,296 560,412 480,296"/>
+      </g>
+      <g stroke="#38a856" stroke-width="0.5" opacity="0.4">
+        <circle cx="560" cy="296" r="200"/>
+        <circle cx="560" cy="296" r="120"/>
+      </g>
+    </svg>
+
+    <div class="imgui-window" role="dialog" aria-label="Building Native Game Module">
+      <div class="corner-ornament corner-tl"></div>
+      <div class="corner-ornament corner-tr"></div>
+      <div class="corner-ornament corner-bl"></div>
+      <div class="corner-ornament corner-br"></div>
+
+      <div class="setup-header">
+        <svg class="setup-emblem" viewBox="0 0 28 28" aria-hidden="true">
+          <polygon points="14,2 18,10 14,14 10,10" fill="#38a856"/>
+          <polygon points="26,14 18,18 14,14 18,10" fill="#cf443c"/>
+          <polygon points="14,26 10,18 14,14 18,18" fill="#3c78d0"/>
+          <polygon points="2,14 10,10 14,14 10,18" fill="#8c52c4"/>
+          <polygon points="14,10 18,14 14,18 10,14" fill="#e2c163"/>
+        </svg>
+        <div class="setup-title">FOUR SWORDS RECOMP</div>
+        <div class="setup-subtitle">First-Time Sanctuary Setup • Native Static Recompilation</div>
+      </div>
+
+      <div class="sanctum-four-bar"><span></span><span></span><span></span><span></span></div>
+
+      <div class="imgui-window-body">
+
+        <!-- Four-crystal pipeline stepper -->
+        <div class="stepper" id="stepper">
+          <div class="step-pill done" data-step="0">
+            <div class="diamond"></div>
+            <div class="label">1. Verify ROM</div>
+            <div class="status">Done</div>
+          </div>
+          <div class="step-pill done" data-step="1">
+            <div class="diamond" style="background:#cf443c; border-color:#f08078;"></div>
+            <div class="label">2. Translate ARM9/ARM7</div>
+            <div class="status">Done</div>
+          </div>
+          <div class="step-pill active" data-step="2">
+            <div class="diamond"></div>
+            <div class="label">3. Compile C Module</div>
+            <div class="status">Active</div>
+          </div>
+          <div class="step-pill pending" data-step="3">
+            <div class="diamond" style="background:#8c52c4; border-color:#b88ae0; opacity:0.5;"></div>
+            <div class="label">4. Link &amp; Seal</div>
+            <div class="status">Pending</div>
+          </div>
+        </div>
+
+        <!-- Current step & progress -->
+        <div class="progress-panel">
+          <div class="progress-row">
+            <div class="progress-text" id="step-text">Compiling game module... step 4 of 9 (Building the game: 18 of 32 units)</div>
+            <div class="progress-pct" id="step-pct">62%</div>
+          </div>
+          <div class="imgui-progress">
+            <div class="imgui-progress-fill" id="progress-fill" style="width:62%;"></div>
+            <div class="imgui-progress-label" id="progress-label">62%</div>
+          </div>
+          <div class="imgui-text-disabled">
+            This takes a minute or two. Translating ARM9 + ARM7 instructions to native x86_64 machine code.
+          </div>
+        </div>
+
+        <div class="footer-row">
+          <div class="imgui-text-disabled">Building native game module from your ROM dump.</div>
+          <button class="imgui-btn">Cancel</button>
+        </div>
+
+        <div class="imgui-separator-text" style="margin-top:4px;"><span>Message Slots (always visible)</span></div>
+
+        <!-- Message slots showcase card -->
+        <div class="msg-slot-card">
+          <div class="slot-title">Amber "Reason" Slot (BeginChild, amber border)</div>
+          <div class="amber-banner" id="reason-banner">
+            This version builds the game differently, so it has to be set up again.
+          </div>
+
+          <div class="slot-title" style="margin-top:4px;">Red "Error" Slot (wrapped TextColored)</div>
+          <div class="red-banner" id="error-banner">
+            No C compiler was found. Install LLVM (in a terminal: winget install LLVM.LLVM) and restart the program.
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // State A message slot toggle
+  const msgButtonsA = document.querySelectorAll('[data-panel="a"]');
+  msgButtonsA.forEach(btn => {
+    btn.addEventListener('click', () => {
+      msgButtonsA.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const mode = btn.dataset.msg;
+      document.getElementById('msg-a-amber').style.display = (mode === 'amber') ? 'block' : 'none';
+      document.getElementById('msg-a-red').style.display = (mode === 'red') ? 'block' : 'none';
+    });
+  });
+
+  // State B step progression
+  const stepStates = [
+    { pills: ['active','pending','pending','pending'], text: 'Verifying ROM dump... step 1 of 9', pct: '11%', fill: 11, label: '11%' },
+    { pills: ['done','active','pending','pending'], text: 'Translating ARM9 + ARM7... step 2 of 9', pct: '28%', fill: 28, label: '28%' },
+    { pills: ['done','done','active','pending'], text: 'Compiling game module... step 4 of 9 (Building the game: 18 of 32 units)', pct: '62%', fill: 62, label: '62%' },
+    { pills: ['done','done','done','active'], text: 'Linking & sealing native module... step 9 of 9', pct: '94%', fill: 94, label: '94%' },
+  ];
+  let stepIndex = 2;
+  const pillColors = ['#38a856','#cf443c','#3c78d0','#8c52c4'];
+  const pillLabels = ['1. Verify ROM','2. Translate ARM9/ARM7','3. Compile C Module','4. Link & Seal'];
+  const pillStatusDone = ['Done','Done','Done','Done'];
+  const pillStatusActive = ['Active','Active','Active','Active'];
+
+  function applyStep(i) {
+    stepIndex = (i + stepStates.length) % stepStates.length;
+    const s = stepStates[stepIndex];
+    const pills = document.querySelectorAll('#stepper .step-pill');
+    pills.forEach((p, idx) => {
+      p.classList.remove('done','active','pending');
+      p.classList.add(s.pills[idx]);
+      const st = p.querySelector('.status');
+      if (s.pills[idx] === 'done') st.textContent = 'Done';
+      else if (s.pills[idx] === 'active') st.textContent = 'Active';
+      else st.textContent = 'Pending';
+    });
+    document.getElementById('step-text').textContent = s.text;
+    document.getElementById('step-pct').textContent = s.pct;
+    document.getElementById('progress-fill').style.width = s.fill + '%';
+    document.getElementById('progress-label').textContent = s.label;
+  }
+  document.getElementById('step-prev').addEventListener('click', () => applyStep(stepIndex - 1));
+  document.getElementById('step-next').addEventListener('click', () => applyStep(stepIndex + 1));
+
+  // Reason slot toggle
+  const reasonBtns = document.querySelectorAll('[data-reason]');
+  reasonBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      reasonBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const rb = document.getElementById('reason-banner');
+      if (btn.dataset.reason === 'cancelled') rb.textContent = 'Setup was cancelled.';
+      else rb.textContent = 'This version builds the game differently, so it has to be set up again.';
+    });
+  });
+
+  // Error slot toggle
+  const errBtns = document.querySelectorAll('[data-err]');
+  errBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      errBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const eb = document.getElementById('error-banner');
+      if (btn.dataset.err === 'dump') eb.textContent = "This KQ9E dump doesn't match the known good dump (it may be damaged or modified).";
+      else eb.textContent = 'No C compiler was found. Install LLVM (in a terminal: winget install LLVM.LLVM) and restart the program.';
+    });
+  });
+
+  // slot-toggle generic active handling for step buttons already separate
+  document.querySelectorAll('.slot-toggle:not([data-msg]):not([data-reason]):not([data-err])').forEach(b => {
+    // step prev/next already handled; leave
+  });
+</script>
+</body>
+</html>

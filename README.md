@@ -1,0 +1,357 @@
+# Four Swords Recomp
+
+A native PC port of **Four Swords Anniversary Edition** (Nintendo DSiWare, 2011),
+made by statically recompiling the game: its ARM9 and ARM7 code is translated to C
+and compiled on your PC, not emulated.
+
+> **Status: beta, and honest about it.** The game boots through the title
+> screen, file select and the multiplayer lobby into the Chambers of Insight, with
+> two-player online play and rollback verified. It has not been played to completion.
+> See [STATUS.md](STATUS.md) for what is verified and what is not, and
+> [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) for its known limitations.
+
+## Starting a DS/DSi recompilation? Start here
+
+If you're an AI coding agent or an experienced engineer looking for a worked example of
+recompilation for a DSiWare title, this repository is worth reading as a starting point: both
+the ARM9 and the ARM7 are recompiled, with the recompiled ARM7 running alongside the ARM9.
+[docs/RECOMP_FORKING.md](docs/RECOMP_FORKING.md) covers where this project came from, the
+pitfalls that cost time here, what is specific to Four Swords, what transfers to other DS/DSi
+recompilation projects, and where to start.
+
+## You need your own copy of the game
+
+This repository contains **no** game code, no game data and no keys. The program asks
+for your own dump on first launch, checks it, and builds everything it needs locally,
+on your machine.
+
+You need a USA or Europe Four Swords Anniversary Edition dump (`KQ9E` or `KQ9V`), as a
+`.nds`, `.srl` or `.dsi` file, or as a `.cia`. A plain dump works, and so does one whose
+modcrypt or secure area has already been removed - setup normalises the dump to the console
+form before checking it. Only unencrypted CIAs are accepted: an encrypted CIA gets a message
+asking you to decrypt it with your own tools first. No keys are ever handled.
+
+The setup identifies a dump by:
+
+| Region | Game code | Size | Identity SHA-1 | File SHA-1 |
+|---|---|---:|---|---|
+| USA | `KQ9E` | 14,496,768 bytes | `8d77ab26c662a587d7cdebeffea4f512539ee0d6` | `e0a0086df319f4a921111083fbea18a66527a801` |
+| Europe | `KQ9V` | 14,848,000 bytes | `aca4b2fd6fd8b212ab7bc29703b138206dea4600` | `f151325756b6804d5c27e20ab8e70fe69239cbbf` |
+
+Choose a game language in setup or Preferences: USA supports English, French and Spanish;
+Europe supports English, French, German, Italian and Spanish. The selected language is saved
+in `settings.ini` and takes effect when the game next starts. Mixed-language rooms are allowed:
+the desync check ignores the language-text blocks (15 localized text/UI blocks for USA and 14
+for Europe, plus shared block 8489) and the sprite-attribute (OAM) shadow tail. This is verified
+over the public relay with USA/Europe pairs and an EU four-player en/fr/de/it session
+(0 differing desync regions).
+
+If your dump fails these checks it is not one of the supported regional DSiWare releases,
+or it is encrypted in a form where its header cannot be read.
+
+## How to play
+
+1. Build the program (below), or unpack a release package.
+2. Run `FourSwordsRecomp.exe`.
+3. Choose your dump. Setup checks it, then shows a **Ready to build** confirmation naming
+   the detected dump and the languages that dump supports. Press **Build** and it is
+   copied and recompiled into a game module for your PC. This happens once, and takes a
+   few minutes.
+4. Play.
+
+Everything the program creates lives **beside the executable**:
+
+```
+FourSwordsRecomp.exe
+game/kq9e_game.dll     the recompiled game, built from your ROM
+game/rom.nds           your ROM copy (the game's data is read from it)
+saves/kq9e.sav         your save
+saves/backups/         the last 10 save versions
+settings.ini           preferences
+logs/                  run logs beside the executable: the last 10 log-<pid>.txt
+                       files (one per running instance, truncated at start, each
+                       capped at 2 MiB; the current run's file is never pruned)
+                       and ntr-fatal.log (truncated at start when oversized);
+                       credential-style values and absolute paths in both logs
+                       are redacted (<redacted> / <path>)
+mods/                  optional mods, if you install any
+```
+
+Because everything is beside the executable, install it somewhere you can write to,
+not under `Program Files`.
+
+**Updating from an earlier build.** The generated module embeds the SHA-1 and config id
+of the ROM it was built from (module ABI version 3), and the runtime checks them at
+startup. A `game/` folder from an earlier version therefore does not match: Setup
+rebuilds it once from the kept ROM copy (`game/rom.nds`), with no need to choose the dump
+again. If that copy is missing, run Setup with your dump again — `--setup-only` (below)
+is the unattended path. A startup mismatch is reported as a message, not a crash.
+
+## Controls
+
+Keyboard and gamepad are both supported, and every binding can be changed in the
+Preferences menu.
+
+| Key | Action |
+|---|---|
+| `F1` | Preferences |
+| `F2` | Next screen layout |
+| `F3` / right-stick click | Swap the two screens |
+| `F11` or `Alt+Enter` | Fullscreen |
+| `Esc` | Show the menu bar in fullscreen |
+
+Mouse on the bottom screen acts as the touch screen.
+
+## Interface
+
+The UI uses a redesigned Four Swords-era theme (original art only) and an embedded PNG window
+icon. Preferences has Video, Audio, Controls and General tabs in a fixed-size window; only the
+tab content scrolls. The Online play window is restyled to match. Preferences → Audio groups
+volume by kind — Volume (master), Music (including fanfares and jingles), Sound effects,
+Low-health warning and Mute. The setup screen fits the default 514 px window, the Online play
+dialogs keep a fixed width, and the app shows its version in Help > About (with the
+clickable project link https://github.com/Shabbypenguin/FSAE-Recomp) and in the start-up log
+line as 0.5.2, and in executable properties as 0.5.2.0.
+
+Fonts: Selawik for body text, TeX Gyre Pagella Bold for headings and Inconsolata for
+monospace. The fonts are bundled, so the UI does not read Windows fonts; see
+`assets/fonts/SOURCES.md` for their sources and [NOTICE.md](NOTICE.md) for their licences.
+
+Video filters (Preferences → Video → Filter): None, Sharp pixels, Smooth edges, CRT,
+Scanlines (240p), LCD Grid (DSi Subpixel), Handheld Color (GBA LUT), LCD Grid + Handheld
+Color, CRT Plus, Edge Smoothing and DS Colour. Scanlines and CRT place the dark band in the
+lower part of each source row, so they show at exactly 2x window scale.
+
+## Building from source
+
+### The quick way
+
+From a fresh clone, run:
+
+- **Windows:** `.\build.ps1`
+- **Linux:** `./build.sh`
+
+The script detects CMake, Ninja, clang/clang-cl (including the ones shipped with
+Visual Studio on Windows, where it also enters the `vcvars64` environment for you),
+configures the release preset, builds, and - unless you pass `-NoPackage` /
+`--no-package` - produces a distributable archive in the repo root. Useful flags:
+`-Clean`/`--clean`, `-Tests`/`--tests`, `-Game OFF`/`--game OFF` (ROM-free build),
+`-Version`/`--version` (overrides the package version for that run).
+The package version resolves as: git tag, then `-Version`/`--version`, then the
+`VERSION` file at the repo root; a release tag wins when one exists.
+If a tool is missing it prints exactly what to install and where, then exits
+non-zero.
+
+The Linux script (`build.sh`) is provided but has not been exercised in this
+project's release process yet - please report any problems you hit.
+
+### Manual steps
+
+**Windows** (the verified path):
+
+### Prerequisites
+
+- **Visual Studio 2022 or later** (the Build Tools edition is fine) with the
+  **Desktop development with C++** workload: the MSVC tools and the Windows SDK.
+  Even though the presets compile with `clang-cl`, the build still needs the MSVC
+  environment (`vcvars64.bat` sets the include paths and library paths); without
+  it the compile fails on missing standard headers.
+- **LLVM** (`clang-cl` and `lld-link`): the presets call both by bare name, so
+  LLVM's `bin` directory must be on `PATH` (typically `C:\Program Files\LLVM\bin`).
+  The presets do not check an LLVM version; the release packager pins LLVM 22.1.8
+  (`--allow-llvm-version` is a development-only escape from that pin; see Packaging).
+- **CMake 3.28+**, **Ninja** and **CTest**: CMake/CTest are not necessarily on
+  `PATH` even when Visual Studio is installed — they ship inside it, under
+  `...\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\`, and Ninja under
+  `...\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\`. The presets use the
+  Ninja generator by name, so that directory must be on `PATH` too.
+- **Python 3** (for the `ui_smoke` test and the tools under `tools/`).
+- **The melonDS source** is vendored in `third_party/melonDS` (committed in-tree).
+  The game build hard-fails if that directory is missing. (The no-game build
+  below does not need it.)
+- **Network access on the first configure**: SDL3 (`release-3.4.18`) is fetched
+  from GitHub at configure time into the build tree; it is not vendored.
+
+### Build commands
+
+From a `cmd.exe` prompt (or an **x64 Native Tools** prompt, which already has the
+Visual Studio environment set up):
+
+```bat
+call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
+set "PATH=C:\Program Files\LLVM\bin;C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%PATH%"
+cmake --preset release
+cmake --build --preset release
+```
+
+Adjust the `18\Community` segment to your Visual Studio edition and version if it
+differs (for example `2022\BuildTools`). If a command is reported as not found,
+the matching directory above is not on `PATH` in this shell yet.
+
+On first run, choose or drop your own supported `.nds`, `.srl`, `.dsi`, or
+unencrypted `.cia` dump, confirm the detected dump and language on the
+**Ready to build** screen, then press **Build**. CIA content is extracted and stored as
+`game/rom.nds`; encrypted CIA content must be decrypted with your own tools first.
+
+Unattended setup builds the game module without the confirmation screen:
+
+```bat
+FourSwordsRecomp.exe --setup-only <rom-or-cia> [--language <id>]
+FourSwordsRecomp.exe --setup-and-run <rom-or-cia>
+```
+
+`--setup-only` builds and exits; `--setup-and-run` then starts the game. `--language <id>`
+selects the game language (ids 1–5, falling back as in the setup screen when the detected
+dump does not support it).
+
+The program lands at `build/release/kq9e/FourSwordsRecomp.exe` (with
+`kq9e-headless.exe` and `fsr-relay.exe` beside it).
+
+To build the game module at build time instead of on first run (faster iteration):
+
+```bat
+cmake --preset release -DKQ9E_ROM="path\to\your\dump.nds"
+cmake --build --preset release
+```
+
+`KQ9E_ROM` must be a modcrypt-removed, normalized development copy (secure area
+zeroed), not the dump as distributed; see the header of `kq9e/CMakeLists.txt`.
+This dev-mode build uses the USA config set only; the Europe config set is
+generated by `tools/make_eu_config.py`.
+
+### Building and testing without melonDS or a ROM
+
+```bat
+cmake --preset release -DKQ9E_BUILD_GAME=OFF
+cmake --build --preset release
+ctest --test-dir build/release --output-on-failure
+```
+
+`KQ9E_BUILD_GAME=OFF` leaves out the runtime and the game executable, so this
+configuration needs neither the vendored melonDS source nor a ROM (SDL3 is not fetched
+either), and the library and recompiler targets build and test without them.
+With `KQ9E_BUILD_GAME=OFF`, configure and build succeed and the reduced set of 10
+tests runs and passes; the rest are correctly omitted because their dependencies
+are not built. With it ON (the default), the full Windows build configures and
+passes all 14 tests (counted on Windows); every configured test is ROM-free.
+Run `ctest` in the same shell you configured in, so `ctest` is on `PATH`.
+
+**Linux** builds are supported in the code but are **not verified here**. The AppImage is
+experimental and not boot-tested, and is unsupported for now: its read-only mount conflicts
+with writing `game/` beside the binary. Windows is the supported package; the Linux
+packaging path needs Docker.
+
+## Testing
+
+```bat
+ctest --test-dir build/release --output-on-failure
+```
+
+Run this in the same shell used for the build above, so `ctest` is on `PATH`.
+
+Fourteen tests are configured in the full Windows build (counted on Windows; the
+Linux build configures 13, without the Windows-only `ui_smoke`), and ten in the
+reduced `KQ9E_BUILD_GAME=OFF` build. Every configured test is ROM-free (no game
+data):
+
+`common`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`, `game_language`,
+`settings`, `protocol`, `desync_blocks`, plus `ui_smoke` (Windows) and the `melonds_patch` guard
+
+`mods` covers the mod loader, BLZ/LZ11 codecs and NitroFS patching; `kq9e_layout` pins
+the on-disk layout above; `protocol` covers the relay wire format and the mod hash.
+
+The `ui_smoke` test (Windows only) runs `FourSwordsRecomp` under SDL's dummy video and audio drivers, with no ROM and no display, and checks that it starts and completes SDL/ImGui initialisation (renderer created, start-up log line and `settings.ini` written) without crashing. It does not verify that the setup screen was reached, and it does not exercise gameplay.
+
+## Packaging
+
+```bat
+python tools/package.py windows
+```
+
+This produces a zip under `dist/` containing the program, the compiler it needs to
+build the game on the player's machine, and the licences — and nothing of the game.
+The package pins LLVM 22.1.8 (downloaded and SHA-256-checked if `--llvm-dir` is not
+given) and the version check is strict. `--allow-llvm-version` permits an LLVM other
+than the pinned 22.1.8; it is a development-only escape (reproducibility is not
+guaranteed with it), not part of a release build.
+
+This project does not use upstream melonDS's CMake: `third_party/CMakeLists.txt`
+compiles an explicit source list that has no ARM JIT emitter and does not define
+`ENABLE_JIT`, so the emulator core is built without the melonDS ARM JIT (the
+`ENABLE_JIT` default in upstream melonDS's own `CMakeLists.txt` does not describe
+this build). The game's ARM9 and ARM7 code runs as recompiled native code; no
+JIT speedup is claimed for the emulator core.
+
+Before committing anything, run the copyright guard:
+
+```bat
+python tools/check_no_game_data.py
+```
+
+## Online play
+
+Online play replaces the game's wireless layer rather than the game. Each player runs
+their own copy; a small relay forwards the game's per-frame data sharing between them.
+
+Open **Multiplayer** from the menu bar. The project's public relay is preconfigured, so
+choose it, then create a room or join one by name. Everyone in a room must run the same
+build, but players may use different game languages. USA and Europe players still cannot
+share a room — the game's own wireless layer filters by a game ID that differs between
+regions — so cross-region play is impossible for now.
+
+To host your own relay instead, run `fsr-relay.exe --port 27400` and add `127.0.0.1` in
+the same window; the relay list is saved to `settings.ini`.
+
+Rollback netcode is available and is what you want on any connection with latency. The
+relay and the clients must speak the same protocol version (currently 5, `kProtocol` in
+`kq9e/netplay/protocol.hpp`); a mismatch is refused silently, so if joining fails with no
+error, check versions first.
+
+See [docs/NETPLAY.md](docs/NETPLAY.md) and [docs/ROLLBACK.md](docs/ROLLBACK.md).
+
+## Mods
+
+Mods override files inside the game's NitroFS, or individual entries inside the large
+archives, so several mods can apply at once. A 64-bit hash of the active mod set is
+announced in online rooms, and players whose mods differ cannot join the same group.
+USA (`KQ9E`) and Europe (`KQ9V`) dumps also use separate rooms.
+
+See [docs/MODS.md](docs/MODS.md) for the `mods/` directory layout and the asset tools
+in `tools/`.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `recompiler/` | `ntr-recomp`: ARM decoder, function discovery, C emitter |
+| `runtime/` | The DS hardware model, guest CPU, threads, video, audio, networking |
+| `kq9e/` | This game: application, hooks, mods, netplay, the frontend |
+| `common/` | ROM parsing, compression codecs, AES, SHA-1, NitroFS patching |
+| `tools/` | Packager, copyright guard, `rominfo`, mod asset tools |
+| `tests/` | Unit tests |
+| `docs/` | [Documentation index](docs/README.md): guides, testing procedures and measured notes |
+| `third_party/` | melonDS (vendored snapshot, patched at configure time), SDL3 (fetched at configure time from GitHub), Dear ImGui |
+
+## Contributing
+
+- Read [STATUS.md](STATUS.md) before starting: it says what is verified and what is not.
+- **This is a git repository.** Take a snapshot of any file you might
+  need to restore before editing it.
+- Tests must never require a ROM.
+- Run `python tools/check_no_game_data.py` before handing work over. It must report clean.
+- Run `python tools/check_docs_links.py` after changing any documentation. It must report every link OK.
+- Preserve the `[ARM7-WIN]` and `[MODS]` tags where they already exist.
+
+## Credits
+
+Built on [melonDS](https://github.com/melonDS-emu/melonDS) (GPL-3.0-or-later),
+[SDL3](https://github.com/libsdl-org/SDL) (zlib) and
+[Dear ImGui](https://github.com/ocornut/imgui) (MIT). Prior art:
+[N64Recomp](https://github.com/N64Recomp/N64Recomp),
+[ndsrecomp](https://github.com/RetroPortingToolKit/ndsrecomp), and ds-decomp.
+
+## Legal
+
+*Four Swords Anniversary Edition* is © Nintendo. This project is not affiliated with or
+endorsed by Nintendo. Licensed under GPL-3.0-or-later; see [LICENSE](LICENSE) and
+[docs/LEGAL.md](docs/LEGAL.md).

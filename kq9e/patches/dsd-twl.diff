@@ -1,0 +1,144 @@
+diff --git a/cli/src/analysis/data.rs b/cli/src/analysis/data.rs
+index 8b92f88..4319265 100644
+--- a/cli/src/analysis/data.rs
++++ b/cli/src/analysis/data.rs
+@@ -117,8 +117,8 @@ fn add_function_calls_as_relocations(
+                         module_kind,
+                     }
+                     .build();
+-                    log::error!("{error}");
+-                    return Err(error);
++                    log::warn!("{error} (skipping relocation)");
++                    continue;
+                 }
+             };
+             match &symbol.kind {
+@@ -130,14 +130,15 @@ fn add_function_calls_as_relocations(
+                 | SymbolKind::JumpTable(_)
+                 | SymbolKind::Data(_)
+                 | SymbolKind::Bss(_) => {
+-                    return InvalidCallDestinationSymbolSnafu {
+-                        from: address,
+-                        to: called_function.address,
+-                        from_module: module_kind,
+-                        to_module: module_kind,
+-                        symbol: symbol.clone(),
+-                    }
+-                    .fail();
++                    log::warn!(
++                        "call from {address:#010x} to {:#010x} lands on non-function symbol '{}'; skipping relocation",
++                        called_function.address, symbol.name
++                    );
++                    let _ = InvalidCallDestinationSymbolSnafu {
++                        from: address, to: called_function.address,
++                        from_module: module_kind, to_module: module_kind, symbol: symbol.clone(),
++                    };
++                    continue;
+                 }
+             }
+ 
+diff --git a/lib/src/analysis/ctor.rs b/lib/src/analysis/ctor.rs
+index 302ea7d..cae40be 100644
+--- a/lib/src/analysis/ctor.rs
++++ b/lib/src/analysis/ctor.rs
+@@ -57,6 +57,18 @@ impl CtorRange {
+     ) -> Result<Self, CtorRangeError> {
+         let code = arm9.code()?;
+ 
++        // Manual override for SDKs whose run_inits layout isn't recognised (TWL/DSiWare):
++        // DSD_CTOR_RANGE=0xSTART,0xEND (END includes the zero terminator).
++        if let Ok(v) = std::env::var("DSD_CTOR_RANGE") {
++            let parse = |x: &str| u32::from_str_radix(x.trim().trim_start_matches("0x"), 16).ok();
++            if let Some((a, b)) = v.split_once(',') {
++                if let (Some(start), Some(end)) = (parse(a), parse(b)) {
++                    log::info!("Using DSD_CTOR_RANGE {start:#x}..{end:#x}");
++                    return Ok(Self { start, end });
++                }
++            }
++        }
++
+         let entry_addr = arm9.entry_function();
+         let entry_code = &code[(entry_addr - arm9.base_address()) as usize..];
+         let parse_result = Function::parse_function(FunctionParseOptions {
+@@ -149,6 +161,13 @@ impl CtorRange {
+             ctor_start_data[3],
+         ]);
+ 
++        // TWL SDK: run_inits' first pool constant may point outside main (e.g. an autoload's
++        // sinit list). Fall back to an empty ctor range at the end of main's code.
++        if ctor_start < arm9.base_address() || (ctor_start - arm9.base_address()) as usize >= code.len() {
++            let end = arm9.base_address() + code.len() as u32;
++            log::warn!("ctor start {ctor_start:#x} outside main; assuming no .ctor section");
++            return Ok(Self { start: end - 4, end });
++        }
+         let num_ctors = code[(ctor_start - arm9.base_address()) as usize..]
+             .as_chunks::<4>()
+             .0
+diff --git a/lib/src/analysis/data.rs b/lib/src/analysis/data.rs
+index 475eafa..fef7b92 100644
+--- a/lib/src/analysis/data.rs
++++ b/lib/src/analysis/data.rs
+@@ -331,14 +331,19 @@ fn add_external_labels(
+                 symbol_map.add_external_label(called_function.address, called_function.thumb)?;
+             symbol
+         } else {
+-            let error = LocalFunctionNotFoundSnafu {
+-                from: address,
+-                to: called_function.address,
+-                module_kind,
++            // Unrecognised target (e.g. TWL runtime helpers that tail-branch into a
++            // neighbour): record it as an unknown function instead of aborting.
++            log::warn!(
++                "Local function call from {address:#010x} in {module_kind} to {:#010x} leads to no function, inserting an unknown function symbol",
++                called_function.address
++            );
++            let function_address = called_function.address | called_function.thumb as u32;
++            if symbol_map.get_function(function_address)?.is_none() {
++                let name = format!("{}{:08x}_unk", module.default_func_prefix, function_address);
++                symbol_map.add_unknown_function(name, function_address, called_function.thumb);
+             }
+-            .build();
+-            log::error!("{error}");
+-            return Err(error);
++            let _ = LocalFunctionNotFoundSnafu { from: address, to: called_function.address, module_kind };
++            continue;
+         };
+         if called_function.address != symbol.addr && matches!(symbol.kind, SymbolKind::Function(_))
+         {
+diff --git a/lib/src/analysis/exception.rs b/lib/src/analysis/exception.rs
+index 6dc036a..1b3c13e 100644
+--- a/lib/src/analysis/exception.rs
++++ b/lib/src/analysis/exception.rs
+@@ -109,6 +109,10 @@ impl<'a> ExceptionData<'a> {
+         else {
+             return Ok(None);
+         };
++        if exceptix_end <= exceptix_start {
++            log::warn!("Ignoring empty .exceptix at {exceptix_start:#x}");
++            return Ok(None);
++        }
+ 
+         let base_address = arm9.base_address();
+         let start = (exceptix_start - base_address) as usize;
+diff --git a/lib/src/config/symbol.rs b/lib/src/config/symbol.rs
+index 66e937c..2d6496a 100644
+--- a/lib/src/config/symbol.rs
++++ b/lib/src/config/symbol.rs
+@@ -500,12 +500,11 @@ impl SymbolMap {
+                 existing_label.external = true;
+                 Ok((existing_id, existing_symbol))
+             } else {
+-                MultipleSymbolsSnafu {
+-                    address: addr,
+-                    name,
+-                    other_name: existing_symbol.name.clone(),
+-                }
+-                .fail()
++                // Keep the existing (non-label) symbol rather than aborting; happens on TWL
++                // code where calls land on addresses already classified as pool/jump data.
++                log::warn!("external label at {addr:#010x} collides with '{}', keeping existing", existing_symbol.name);
++                let _ = MultipleSymbolsSnafu { address: addr, name, other_name: String::new() };
++                Ok((existing_id, &*existing_symbol))
+             }
+         } else {
+             Ok(self.add(Symbol::new_external_label(name, addr, thumb)))

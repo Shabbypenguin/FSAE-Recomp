@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Four Swords Recomp — Online Play UI Comp (Dear ImGui Target)</title>
+<style>
+  :root {
+    /* Sanctuary Stone & Parchment-Gold Palette (maps 1:1 to ImGuiStyle::Colors[]) */
+    --bg-desktop:        #0c0f14;
+    --bg-viewport:       #11161f;
+    --imgui-window-bg:   #171c26; /* ImGuiCol_WindowBg */
+    --imgui-child-bg:    #12161f; /* ImGuiCol_ChildBg */
+    --imgui-popup-bg:    #1b212d; /* ImGuiCol_PopupBg */
+    --imgui-title-bg:    #1e2533; /* ImGuiCol_TitleBgActive */
+    --imgui-menubar-bg:  #141923; /* ImGuiCol_MenuBarBg */
+
+    /* Interactive Frames (Inputs, Combos, Tables) */
+    --imgui-frame-bg:         #0e1219; /* ImGuiCol_FrameBg */
+    --imgui-frame-bg-hover:   #232c3d; /* ImGuiCol_FrameBgHovered */
+    --imgui-frame-bg-active:  #2c374b; /* ImGuiCol_FrameBgActive */
+
+    /* Buttons & Table Headers */
+    --imgui-btn:              #222a3a; /* ImGuiCol_Button */
+    --imgui-btn-hover:        #2f3b52; /* ImGuiCol_ButtonHovered */
+    --imgui-btn-active:       #3b4a66; /* ImGuiCol_ButtonActive */
+    --imgui-table-header:     #1e2534; /* ImGuiCol_TableHeaderBg */
+    --imgui-table-row-alt:    #151a24; /* ImGuiCol_TableRowBgAlt */
+
+    /* Borders & Rules */
+    --imgui-border:           #4a412a; /* ImGuiCol_Border (Muted Sanctuary Bronze) */
+    --imgui-border-gold:      #b89644; /* Accent frame border via PushStyleColor / ImDrawList */
+    --imgui-border-bright:    #e0c068; /* Active/Focus highlight */
+    --imgui-separator:        #383325; /* ImGuiCol_Separator */
+
+    /* Typography */
+    --imgui-text:             #ece6d3; /* ImGuiCol_Text (Warm Sanctuary Parchment) */
+    --imgui-text-disabled:    #938d7a; /* ImGuiCol_TextDisabled (Weathered Stone) */
+    --imgui-text-gold:        #e2c163; /* Section headers & active labels */
+
+    /* Four Swords Jewel Accents (Green, Red, Blue, Violet) */
+    --fs-green:               #38a856; /* Seat 1 - Tunic Emerald */
+    --fs-green-dim:           #1f542e;
+    --fs-red:                 #cf443c; /* Seat 2 - Tunic Ruby */
+    --fs-blue:                #3c78d0; /* Seat 3 - Tunic Sapphire */
+    --fs-violet:              #8c52c4; /* Seat 4 - Tunic Amethyst */
+    --fs-gold:                #d4af48; /* ImGuiCol_CheckMark / ImGuiCol_SliderGrab */
+    --fs-gold-hover:          #e8c86b;
+
+    /* Fonts — System/Web-Safe Only */
+    --font-display: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    --font-ui:      "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    --font-mono:    Consolas, "Courier New", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+  }
+
+  body {
+    margin: 0;
+    padding: 24px;
+    background-color: var(--bg-desktop);
+    color: var(--imgui-text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* Top Design Comp Banner & Interactive State Switcher (outside the app window) */
+  .comp-meta-bar {
+    width: 1120px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    padding: 6px 12px;
+    background: #131822;
+    border: 1px solid #2b3344;
+    color: var(--imgui-text-disabled);
+    font-size: 12px;
+  }
+  .comp-meta-bar strong {
+    color: var(--imgui-text-gold);
+    font-family: var(--font-display);
+    letter-spacing: 0.05em;
+  }
+  .state-bar {
+    width: 1120px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding: 6px 12px;
+    background: #10151e;
+    border: 1px solid #352f21;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .state-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .state-group-label {
+    font-family: var(--font-display);
+    font-variant: small-caps;
+    letter-spacing: 0.06em;
+    color: var(--imgui-text-gold);
+    font-size: 12px;
+    margin-right: 2px;
+  }
+  .slot-toggle {
+    background: #161c27;
+    border: 1px solid #2b3344;
+    color: var(--imgui-text-disabled);
+    padding: 3px 9px;
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .slot-toggle:hover {
+    border-color: var(--imgui-border-gold);
+    color: var(--imgui-text);
+  }
+  .slot-toggle.active {
+    border-color: var(--imgui-border-bright);
+    color: var(--imgui-text-gold);
+    background: #202838;
+  }
+
+  .four-gems-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .gem-dot {
+    width: 8px;
+    height: 8px;
+    display: inline-block;
+    transform: rotate(45deg);
+  }
+
+  /* ============================================================================
+     APPLICATION DESKTOP WINDOW (1120 x 800)
+     ============================================================================ */
+  .app-window {
+    width: 1120px;
+    height: 800px;
+    background: var(--bg-viewport);
+    border: 2px solid #2d3546;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* OS Window Title Bar */
+  .os-titlebar {
+    height: 28px;
+    background: #0d1118;
+    border-bottom: 1px solid #222938;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    font-size: 12px;
+    color: #8b94a6;
+    flex-shrink: 0;
+  }
+  .os-titlebar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .os-controls {
+    display: flex;
+    gap: 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  /* ImGui::BeginMainMenuBar() */
+  .imgui-menubar {
+    height: 26px;
+    background: var(--imgui-menubar-bg);
+    border-bottom: 1px solid var(--imgui-border);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    gap: 2px;
+    position: relative;
+    flex-shrink: 0;
+    z-index: 25;
+  }
+  .imgui-menu-item {
+    padding: 3px 10px;
+    color: var(--imgui-text);
+    font-size: 13px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    position: relative;
+  }
+  .imgui-menu-item:hover {
+    background: var(--imgui-btn-hover);
+    border-color: var(--imgui-border);
+  }
+  .imgui-menu-item.active {
+    background: #273042;
+    border-color: var(--imgui-border-gold);
+    color: var(--imgui-text-gold);
+  }
+  .menubar-status-pill {
+    margin-left: 10px;
+    padding: 1px 8px;
+    background: #17221b;
+    border: 1px solid #2c4a35;
+    color: #9be4b0;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .menubar-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--imgui-text-disabled);
+    padding-right: 4px;
+  }
+
+  /* Game Viewport Background (Dual DS Screens alongside docked Online Play window) */
+  .game-viewport {
+    flex: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    padding-left: 155px;
+    gap: 12px;
+    background:
+      radial-gradient(circle at 36% 50%, #17202e 0%, #0d121a 100%);
+  }
+  .ds-screen-mock {
+    width: 384px;
+    height: 288px;
+    background: #0c1317;
+    border: 1px solid #2a3646;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.65;
+  }
+  .ds-screen-label {
+    font-family: var(--font-display);
+    color: #6b7c93;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .ds-screen-sub {
+    margin-top: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #495668;
+  }
+
+  /* ============================================================================
+     IMGUI WINDOW: ImGui::Begin("Online play", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNavInputs)
+     Default docked top-right: SetNextWindowPos(WorkPos.x + WorkSize.x - 8, WorkPos.y + 8, FirstUseEver, (1,0))
+     ============================================================================ */
+  .imgui-window {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 416px; /* em * 26 — compact so the player can watch the game screens on the left */
+    height: 695px;
+    background: var(--imgui-window-bg);
+    border: 1px solid var(--imgui-border-gold);
+    outline: 1px solid #090c10;
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+  }
+
+  /* Four Swords Sanctuary Corner Ornaments (drawn via ImDrawList::AddLine) */
+  .corner-ornament {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .corner-tl { top: -1px; left: -1px; border-top: 2px solid var(--imgui-border-bright); border-left: 2px solid var(--imgui-border-bright); }
+  .corner-tr { top: -1px; right: -1px; border-top: 2px solid var(--imgui-border-bright); border-right: 2px solid var(--imgui-border-bright); }
+  .corner-bl { bottom: -1px; left: -1px; border-bottom: 2px solid var(--imgui-border-bright); border-left: 2px solid var(--imgui-border-bright); }
+  .corner-br { bottom: -1px; right: -1px; border-bottom: 2px solid var(--imgui-border-bright); border-right: 2px solid var(--imgui-border-bright); }
+
+  /* ImGui Window Title Bar */
+  .imgui-titlebar {
+    height: 32px;
+    background: var(--imgui-title-bg);
+    border-bottom: 1px solid var(--imgui-border-gold);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    flex-shrink: 0;
+  }
+  .imgui-titlebar-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: bold;
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+    color: var(--imgui-text-gold);
+  }
+  .protocol-tag {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-variant: normal;
+    font-weight: normal;
+    letter-spacing: 0;
+    color: var(--imgui-text-disabled);
+    background: #131822;
+    border: 1px solid #332e20;
+    padding: 1px 6px;
+  }
+  .imgui-close-btn {
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--imgui-text-disabled);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .imgui-close-btn:hover {
+    background: var(--fs-red);
+    color: #fff;
+    border-color: #f08078;
+  }
+
+  /* Four Swords 4-Color Sanctum Rule under titlebar (4 calls to ImDrawList::AddLine) */
+  .sanctum-four-bar {
+    height: 2px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    flex-shrink: 0;
+  }
+  .sanctum-four-bar span:nth-child(1) { background: var(--fs-green); }
+  .sanctum-four-bar span:nth-child(2) { background: var(--fs-red); }
+  .sanctum-four-bar span:nth-child(3) { background: var(--fs-blue); }
+  .sanctum-four-bar span:nth-child(4) { background: var(--fs-violet); }
+
+  /* ImGui Window Body */
+  .imgui-window-body {
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* ============================================================================
+     SHARED IMGUI WIDGETS
+     ============================================================================ */
+  .imgui-child-panel {
+    background: var(--imgui-child-bg);
+    border: 1px solid var(--imgui-border);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .imgui-separator-text {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 1px 0;
+  }
+  .imgui-separator-text span {
+    font-family: var(--font-display);
+    font-size: 11.5px;
+    font-weight: bold;
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+    color: var(--imgui-text-gold);
+    white-space: nowrap;
+  }
+  .imgui-separator-text::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--imgui-separator);
+  }
+
+  .imgui-separator {
+    height: 1px;
+    background: var(--imgui-separator);
+    margin: 2px 0;
+    flex-shrink: 0;
+  }
+
+  /* Form Row (Label +SameLine(em * 5.8f) + Input/Combo) */
+  .imgui-form-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .imgui-form-label {
+    width: 74px;
+    flex-shrink: 0;
+    color: var(--imgui-text);
+    font-size: 12.5px;
+  }
+
+  /* ImGui::InputText / InputTextWithHint */
+  .imgui-input {
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+    background: var(--imgui-frame-bg);
+    border: 1px solid var(--imgui-border-gold);
+    color: var(--imgui-text);
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    padding: 2px 7px;
+    outline: none;
+  }
+  .imgui-input:focus {
+    background: var(--imgui-frame-bg-active);
+    border-color: var(--imgui-border-bright);
+  }
+  .imgui-input::placeholder {
+    color: var(--imgui-text-disabled);
+  }
+
+  /* ImGui::BeginCombo */
+  .imgui-combo-box {
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+    background: var(--imgui-frame-bg);
+    border: 1px solid var(--imgui-border-gold);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 7px;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .imgui-combo-box:hover {
+    background: var(--imgui-frame-bg-hover);
+    border-color: var(--imgui-border-bright);
+  }
+  .imgui-combo-box.disabled {
+    opacity: 0.48;
+    cursor: default;
+    border-color: var(--imgui-border);
+  }
+  .imgui-combo-box > span {
+    flex: 1;
+    min-width: 0;
+    padding-right: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+  }
+  .imgui-combo-arrow {
+    width: 19px;
+    height: 100%;
+    flex-shrink: 0;
+    background: var(--imgui-btn);
+    border-left: 1px solid var(--imgui-border-gold);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--imgui-text-gold);
+    font-size: 9px;
+  }
+
+  .imgui-combo-popup {
+    background: var(--imgui-popup-bg);
+    border: 1px solid var(--imgui-border-gold);
+    padding: 3px;
+    display: none;
+    flex-direction: column;
+    gap: 1px;
+    margin-top: 2px;
+  }
+  .imgui-selectable {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 7px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--imgui-text);
+    border: 1px solid transparent;
+  }
+  .imgui-selectable:hover {
+    background: var(--imgui-btn-hover);
+  }
+  .imgui-selectable.selected {
+    background: #243529;
+    border-color: var(--fs-green);
+    color: #fff;
+  }
+
+  /* ImGui::Button & ImGui::SmallButton */
+  .imgui-btn {
+    background: var(--imgui-btn);
+    border: 1px solid var(--imgui-border-gold);
+    color: var(--imgui-text);
+    padding: 3px 12px;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    cursor: pointer;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .imgui-btn:hover:not(:disabled) {
+    background: var(--imgui-btn-hover);
+    border-color: var(--imgui-border-bright);
+    color: #fff;
+  }
+  .imgui-btn:disabled, .imgui-btn.disabled {
+    opacity: 0.42;
+    cursor: default;
+    border-color: var(--imgui-border);
+  }
+  .imgui-small-btn {
+    padding: 1px 7px;
+    height: 22px;
+    font-size: 11.5px;
+  }
+  .imgui-btn-primary {
+    background: #1f3826;
+    border-color: var(--imgui-border-bright);
+    font-weight: 600;
+  }
+  .imgui-btn-primary:hover:not(:disabled) {
+    background: #2b4f35;
+  }
+  .imgui-btn-danger {
+    background: #331c20;
+    border-color: #cf443c;
+    color: #f4b2ae;
+  }
+  .imgui-btn-danger:hover:not(:disabled) {
+    background: #4d252b;
+    border-color: #f08078;
+    color: #fff;
+  }
+
+  .imgui-text-disabled {
+    color: var(--imgui-text-disabled);
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+
+  /* Status Banners (Amber / Red) */
+  .amber-banner {
+    background: #241e14;
+    border: 1px solid #b89644;
+    padding: 5px 8px;
+    color: #f2c973;
+    font-size: 12px;
+    line-height: 1.35;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .red-banner {
+    background: #261518;
+    border: 1px solid #cf443c;
+    padding: 5px 8px;
+    color: #f27373;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  /* ============================================================================
+     TABLES: Rooms Browser & Seat Roster (ImGui::BeginTable)
+     ============================================================================ */
+  .imgui-table-wrap {
+    border: 1px solid var(--imgui-border);
+    background: var(--imgui-frame-bg);
+  }
+  .imgui-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .imgui-table th {
+    background: var(--imgui-table-header);
+    color: var(--imgui-text-gold);
+    font-family: var(--font-display);
+    font-variant: small-caps;
+    letter-spacing: 0.06em;
+    text-align: left;
+    padding: 4px 7px;
+    border-bottom: 1px solid var(--imgui-border-gold);
+    font-size: 11.5px;
+  }
+  .imgui-table td {
+    padding: 4px 7px;
+    border-bottom: 1px solid #1e2430;
+    vertical-align: middle;
+  }
+  .imgui-table tr:nth-child(even) td {
+    background: var(--imgui-table-row-alt);
+  }
+  .imgui-table tr.selectable-row {
+    cursor: pointer;
+  }
+  .imgui-table tr.selectable-row:hover td {
+    background: var(--imgui-frame-bg-hover);
+  }
+  .imgui-table tr.selectable-row.selected td {
+    background: #223327;
+    border-top: 1px solid var(--fs-green);
+    border-bottom: 1px solid var(--fs-green);
+  }
+
+  /* 4-Seat Tunic Gem Indicator (ImDrawList::AddQuadFilled + Seat number) */
+  .seat-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--imgui-text-disabled);
+  }
+  .seat-gem {
+    width: 8px;
+    height: 8px;
+    transform: rotate(45deg);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .ping-good {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--imgui-text);
+  }
+  .ping-away {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: #ffa066;
+  }
+  .link-direct {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: #7ee398;
+  }
+  .link-relay {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--imgui-text-disabled);
+  }
+
+  /* ============================================================================
+     CHAT LOG & INPUT (OnlineWindow::draw_chat)
+     ============================================================================ */
+  .chat-container {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .imgui-chat-log {
+    flex: 1;
+    min-height: 150px;
+    background: #0e1219;
+    border: 1px solid var(--imgui-border);
+    padding: 7px 9px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.38;
+  }
+  .chat-line-system {
+    color: var(--imgui-text-disabled);
+    font-style: italic;
+  }
+  .chat-line-user .who {
+    font-weight: 600;
+    margin-right: 5px;
+  }
+  .chat-line-user .who.p1 { color: #75d98e; } /* Seat 1 Emerald */
+  .chat-line-user .who.p2 { color: #f2847e; } /* Seat 2 Ruby */
+  .chat-line-user .who.p3 { color: #8cc2ff; } /* Seat 3 Sapphire */
+  .chat-line-user .who.p4 { color: #c497f2; } /* Seat 4 Amethyst */
+
+  .chat-input-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* ============================================================================
+     HOLD / CONNECTION LOST OVERLAY WINDOW (OnlineWindow::draw_hold -> "##hold")
+     ============================================================================ */
+  .hold-overlay-window {
+    position: absolute;
+    top: 38%;
+    left: 344px; /* Centered over the gameplay area / viewport */
+    transform: translate(-50%, -50%);
+    width: 340px;
+    background: rgba(23, 28, 38, 0.96);
+    border: 1px solid #cf443c;
+    outline: 1px solid #090c10;
+    padding: 12px 14px;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 30;
+  }
+  .hold-overlay-window.visible {
+    display: flex;
+  }
+  .hold-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-display);
+    font-variant: small-caps;
+    letter-spacing: 0.06em;
+    font-size: 14px;
+    font-weight: bold;
+    color: #f2847e;
+  }
+  .hold-countdown-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    background: #11151d;
+    border: 1px solid #382825;
+    padding: 5px 9px;
+  }
+  .hold-timer {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: bold;
+    color: var(--imgui-text-gold);
+  }
+  .hold-actions-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  /* ============================================================================
+     MODAL POPUPS: Create room / Room password / Relay (ImGui::BeginPopupModal)
+     ============================================================================ */
+  .modal-backdrop {
+    position: absolute;
+    inset: 54px 0 0 0;
+    background: rgba(8, 10, 14, 0.62);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+  }
+  .modal-backdrop.visible {
+    display: flex;
+  }
+  .imgui-modal {
+    width: 330px;
+    background: var(--imgui-popup-bg);
+    border: 1px solid var(--imgui-border-bright);
+    outline: 1px solid #090c10;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .imgui-modal-body {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .modal-form-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .modal-form-row label {
+    font-size: 12.5px;
+    color: var(--imgui-text);
+    width: 84px;
+    flex-shrink: 0;
+  }
+  .modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  /* Bottom Reference Notes Section */
+  .design-notes {
+    width: 1120px;
+    margin-top: 18px;
+    background: #131822;
+    border: 1px solid #2b3344;
+    padding: 14px 18px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    font-size: 12.5px;
+  }
+  .design-notes h3 {
+    margin: 0 0 6px 0;
+    font-family: var(--font-display);
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+    color: var(--imgui-text-gold);
+    font-size: 14px;
+    border-bottom: 1px solid var(--imgui-separator);
+    padding-bottom: 4px;
+  }
+  .design-notes ul {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--imgui-text);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .design-notes code {
+    font-family: var(--font-mono);
+    color: var(--imgui-text-gold);
+    background: #0d1118;
+    padding: 1px 4px;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Top Meta Header -->
+  <div class="comp-meta-bar">
+    <div>
+      <strong>FOUR SWORDS RECOMP</strong> — Dear ImGui "Online play" Window Comp (Sanctuary Stone Palette • Protocol 5)
+    </div>
+    <div class="four-gems-pill">
+      <span>4-Link Seat Gems</span>
+      <span class="gem-dot" style="background:var(--fs-green)" title="Seat 1 (Green)"></span>
+      <span class="gem-dot" style="background:var(--fs-red)" title="Seat 2 (Red)"></span>
+      <span class="gem-dot" style="background:var(--fs-blue)" title="Seat 3 (Blue)"></span>
+      <span class="gem-dot" style="background:var(--fs-violet)" title="Seat 4 (Violet)"></span>
+    </div>
+  </div>
+
+  <!-- Interactive State Switcher Bar -->
+  <div class="state-bar">
+    <div class="state-group">
+      <span class="state-group-label">Window State:</span>
+      <button class="slot-toggle active" data-state="in-room">1. In a Room (3 Players + Chat)</button>
+      <button class="slot-toggle" data-state="not-in-room">2. Not in a Room (Room Browser)</button>
+      <button class="slot-toggle" data-state="connecting">3. Connecting ("Joining... / Cancel")</button>
+      <button class="slot-toggle" data-state="connection-lost">4. Connection Lost + "Return to lobby"</button>
+    </div>
+    <div class="state-group">
+      <span class="state-group-label">Modal Dialogs:</span>
+      <button class="slot-toggle" data-modal="none">None</button>
+      <button class="slot-toggle" data-modal="create">Create room...</button>
+      <button class="slot-toggle" data-modal="password">Room password</button>
+      <button class="slot-toggle" data-modal="relay">Relay (Add / Edit)</button>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       APPLICATION DESKTOP WINDOW (1120 x 800)
+       ========================================================================== -->
+  <div class="app-window">
+
+    <!-- OS Window Title Bar -->
+    <div class="os-titlebar">
+      <div class="os-titlebar-left">
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          <polygon points="8,1 11,6 8,8 5,6" fill="#38a856"/>
+          <polygon points="15,8 10,11 8,8 10,5" fill="#cf443c"/>
+          <polygon points="8,15 5,10 8,8 11,10" fill="#3c78d0"/>
+          <polygon points="1,8 6,5 8,8 6,11" fill="#8c52c4"/>
+          <polygon points="8,6 10,8 8,10 6,8" fill="#e2c163"/>
+        </svg>
+        <span>Four Swords Recomp</span>
+      </div>
+      <div class="os-controls">
+        <span>_</span><span>□</span><span>×</span>
+      </div>
+    </div>
+
+    <!-- ImGui::BeginMainMenuBar() -->
+    <div class="imgui-menubar">
+      <div class="imgui-menu-item">File</div>
+      <div class="imgui-menu-item active">Multiplayer</div>
+      <div class="imgui-menu-item">Mods</div>
+      <div class="imgui-menu-item">Preferences</div>
+      <div class="imgui-menu-item">Help</div>
+
+      <div class="menubar-status-pill" id="menubar-room-pill">
+        <span class="gem-dot" style="background:var(--fs-green); width:6px; height:6px;"></span>
+        <span id="menubar-room-text">In room "Chambers Run" (3 players)</span>
+      </div>
+
+      <div class="menubar-right">
+        <span>Relay Protocol v5</span>
+        <span>•</span>
+        <span>Rollback: Auto</span>
+      </div>
+    </div>
+
+    <!-- Game Viewport (Dual DS Screens on left, Online Play window docked right) -->
+    <div class="game-viewport">
+      <div class="ds-screen-mock">
+        <div class="ds-screen-label">Top Screen (256 × 192 • Chambers of Insight)</div>
+        <div class="ds-screen-sub" id="viewport-status-sub">3 Players Connected • Lockstep + Rollback Active</div>
+      </div>
+      <div class="ds-screen-mock">
+        <div class="ds-screen-label">Bottom Touch Screen (256 × 192)</div>
+        <div class="ds-screen-sub">Wireless Group Active (3/4 Links)</div>
+      </div>
+
+      <!-- ======================================================================
+           CONNECTION LOST / HOLD OVERLAY WINDOW (OnlineWindow::draw_hold -> "##hold")
+           Shown over the game when connection to relay or peer drops
+           ====================================================================== -->
+      <div class="hold-overlay-window" id="hold-overlay">
+        <div class="corner-ornament corner-tl"></div>
+        <div class="corner-ornament corner-tr"></div>
+        <div class="corner-ornament corner-bl"></div>
+        <div class="corner-ornament corner-br"></div>
+
+        <div class="hold-header">
+          <span class="gem-dot" style="background:var(--fs-red);"></span>
+          <span>Connection to the relay lost. Reconnecting...</span>
+        </div>
+        <div class="imgui-text-disabled" style="color:var(--imgui-text);">
+          The game is paused for everyone until this console is back.
+        </div>
+
+        <div class="hold-countdown-row">
+          <span class="hold-timer" id="hold-timer-readout">0:48</span>
+          <span class="imgui-text-disabled">then the group ends</span>
+        </div>
+
+        <div class="hold-actions-row">
+          <button class="imgui-btn imgui-btn-danger" id="return-lobby-btn" title="Stop waiting: the game's session ends on this console.">
+            Return to lobby
+          </button>
+          <span class="imgui-text-disabled">or hold Start (1.5s)</span>
+        </div>
+      </div>
+
+      <!-- ======================================================================
+           ImGui::Begin("Online play", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNavInputs)
+           ====================================================================== -->
+      <div class="imgui-window" role="dialog" aria-label="Online play">
+        <div class="corner-ornament corner-tl"></div>
+        <div class="corner-ornament corner-tr"></div>
+        <div class="corner-ornament corner-bl"></div>
+        <div class="corner-ornament corner-br"></div>
+
+        <!-- Title bar with Four-Crystal Compass Emblem -->
+        <div class="imgui-titlebar">
+          <div class="imgui-titlebar-title">
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+              <polygon points="10,1 13,7 10,10 7,7" fill="#38a856"/>
+              <polygon points="19,10 13,13 10,10 13,7" fill="#cf443c"/>
+              <polygon points="10,19 7,13 10,10 13,13" fill="#3c78d0"/>
+              <polygon points="1,10 7,7 10,10 7,13" fill="#8c52c4"/>
+              <polygon points="10,7 13,10 10,13 7,10" fill="#e2c163"/>
+            </svg>
+            <span>Online Play</span>
+            <span class="protocol-tag" title="Small UDP forwarding server; all players in a room must run the same build">Protocol 5</span>
+          </div>
+          <button class="imgui-close-btn" title="Close">×</button>
+        </div>
+
+        <!-- 4-Element Tunic Accent Line -->
+        <div class="sanctum-four-bar">
+          <span></span><span></span><span></span><span></span>
+        </div>
+
+        <div class="imgui-window-body">
+
+          <!-- ==================================================================
+               1. CONNECTION / IDENTITY BLOCK (Always at top of OnlineWindow::draw)
+               ================================================================== -->
+          <div class="imgui-child-panel">
+            <div class="imgui-separator-text"><span>Identity &amp; Relay Server</span></div>
+
+            <!-- Your name -->
+            <div class="imgui-form-row">
+              <span class="imgui-form-label">Your name</span>
+              <input type="text" class="imgui-input" id="player-name-input" value="Shabby" placeholder="Player" maxlength="16">
+            </div>
+
+            <!-- Relay combo + Add + Edit -->
+            <div class="imgui-form-row">
+              <span class="imgui-form-label">Relay</span>
+              <div class="imgui-combo-box disabled" id="relay-combo-btn" title="Leave the room before switching relays">
+                <span id="relay-current-label">Four Swords relay  (shabbyflix.xyz:27400)</span>
+                <div class="imgui-combo-arrow">▼</div>
+              </div>
+              <button class="imgui-btn imgui-small-btn" id="relay-add-btn" disabled>Add</button>
+              <button class="imgui-btn imgui-small-btn" id="relay-edit-btn" disabled>Edit</button>
+            </div>
+
+            <!-- Relay dropdown list (toggled when not in a room) -->
+            <div class="imgui-combo-popup" id="relay-popup">
+              <div class="imgui-selectable selected" data-relay="Four Swords relay  (shabbyflix.xyz:27400)">
+                <span>Four Swords relay  (shabbyflix.xyz:27400)</span>
+              </div>
+              <div class="imgui-selectable" data-relay="This PC (fsr-relay)  (127.0.0.1:27400)">
+                <span>This PC (fsr-relay)  (127.0.0.1:27400)</span>
+              </div>
+            </div>
+
+            <!-- Connecting / Cancel Status Area (shown when RoomState == Joining) -->
+            <div class="amber-banner" id="connecting-banner" style="display:none;">
+              <span>Joining "Chambers Run"...</span>
+              <button class="imgui-btn imgui-small-btn" id="cancel-join-btn">Cancel</button>
+            </div>
+          </div>
+
+          <div class="imgui-separator"></div>
+
+          <!-- ==================================================================
+               2A. IN A ROOM VIEW (Default representative state: 3 players + chat)
+               ================================================================== -->
+          <div id="view-in-room" style="display:flex; flex-direction:column; gap:7px; flex:1; min-height:0;">
+
+            <!-- Connection Lost inline warning inside Online play window -->
+            <div class="amber-banner" id="in-room-lost-banner" style="display:none; border-color:#cf443c; background:#261518; color:#f2847e;">
+              <span>Lost the relay: reconnecting...</span>
+              <span style="font-family:var(--font-mono); font-size:11px;">UDP :27400</span>
+            </div>
+
+            <!-- Room header bar: Room name / player count + Leave room button -->
+            <div class="imgui-child-panel" style="padding: 7px 10px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <div>
+                  <div style="font-family:var(--font-display); font-size:13.5px; font-weight:bold; color:var(--imgui-text-gold);">
+                    Room "Chambers Run" <span style="font-family:var(--font-mono); font-size:11.5px; color:var(--imgui-text-disabled); font-weight:normal;">(3/4 players)</span>
+                  </div>
+                  <div class="imgui-text-disabled">Mods: none (vanilla KQ9E • same build required)</div>
+                </div>
+                <button class="imgui-btn imgui-btn-danger" id="leave-room-btn">Leave room</button>
+              </div>
+
+              <!-- 4-Seat Table (ImGui::BeginTable("seats", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) -->
+              <div class="imgui-table-wrap" style="margin-top:2px;">
+                <table class="imgui-table">
+                  <thead>
+                    <tr>
+                      <th style="width:36px;">#</th>
+                      <th>Player</th>
+                      <th style="width:54px;">Ping</th>
+                      <th style="width:52px;">Link</th>
+                      <th style="width:62px; text-align:right;">Host</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <!-- Seat 1: Green Link (Host / You) -->
+                    <tr>
+                      <td>
+                        <span class="seat-cell">
+                          <span class="seat-gem" style="background:var(--fs-green)"></span>1
+                        </span>
+                      </td>
+                      <td>
+                        <strong style="color:var(--imgui-text);">Shabby</strong>
+                        <span class="imgui-text-disabled">(you) - room host</span>
+                      </td>
+                      <td><span class="ping-good" title="Round trip to the relay.">18 ms</span></td>
+                      <td><span class="imgui-text-disabled">—</span></td>
+                      <td style="text-align:right;"><span class="imgui-text-disabled">Host</span></td>
+                    </tr>
+
+                    <!-- Seat 2: Red Link -->
+                    <tr>
+                      <td>
+                        <span class="seat-cell">
+                          <span class="seat-gem" style="background:var(--fs-red)"></span>2
+                        </span>
+                      </td>
+                      <td>
+                        <span style="color:var(--imgui-text);">Vatti</span>
+                      </td>
+                      <td><span class="ping-good" id="p2-ping" title="Round trip to the relay.">34 ms</span></td>
+                      <td><span class="link-relay" title="Packets to this player go through the relay.">relay</span></td>
+                      <td style="text-align:right;">
+                        <button class="imgui-btn imgui-small-btn" onclick="alert('Opens ImGui::BeginPopupModal(&quot;Remove player?&quot;) for Vatti')">Remove</button>
+                      </td>
+                    </tr>
+
+                    <!-- Seat 3: Blue Link -->
+                    <tr>
+                      <td>
+                        <span class="seat-cell">
+                          <span class="seat-gem" style="background:var(--fs-blue)"></span>3
+                        </span>
+                      </td>
+                      <td>
+                        <span style="color:var(--imgui-text);">Maple</span>
+                      </td>
+                      <td><span class="ping-good" title="Round trip to the relay.">22 ms</span></td>
+                      <td><span class="link-direct" title="Your packets go straight to this player (round trip 14 ms), not through the relay.">direct</span></td>
+                      <td style="text-align:right;">
+                        <button class="imgui-btn imgui-small-btn" onclick="alert('Opens ImGui::BeginPopupModal(&quot;Remove player?&quot;) for Maple')">Remove</button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Delay & Rollback Status Readout -->
+              <div style="display:flex; flex-direction:column; gap:2px; margin-top:2px; padding-top:4px; border-top:1px solid var(--imgui-separator);">
+                <div style="font-size:12px; color:var(--imgui-text);">
+                  Group playing: <strong>3 players</strong>, input delay <strong>2 frames (33 ms)</strong>
+                </div>
+                <div class="imgui-text-disabled">
+                  Rollback: your buttons respond at once, the others' are guessed until they arrive.
+                </div>
+              </div>
+            </div>
+
+            <!-- Chat Section (OnlineWindow::draw_chat) -->
+            <div class="chat-container">
+              <div class="imgui-separator-text"><span>Room Chat</span></div>
+
+              <div class="imgui-chat-log" id="chat-log">
+                <div class="chat-line-system">You joined "Chambers Run".</div>
+                <div class="chat-line-system">Vatti joined the room.</div>
+                <div class="chat-line-system">Maple joined the room.</div>
+                <div class="chat-line-user">
+                  <span class="who p1">Shabby:</span><span>Welcome! Everyone on the v0.5.2 build?</span>
+                </div>
+                <div class="chat-line-user">
+                  <span class="who p2">Vatti:</span><span>Yep, clean save ready. Heading to Chambers of Insight first.</span>
+                </div>
+                <div class="chat-line-user">
+                  <span class="who p3">Maple:</span><span>Standing on the right warp pad set now!</span>
+                </div>
+                <div class="chat-line-system" id="chat-lost-notice" style="display:none; color:#f2847e;">
+                  Connection to the relay lost. Reconnecting...
+                </div>
+              </div>
+
+              <div class="chat-input-row">
+                <input type="text" class="imgui-input" id="chat-input" placeholder="Say something" maxlength="200">
+                <button class="imgui-btn imgui-btn-primary" id="chat-send-btn">Send</button>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- ==================================================================
+               2B. NOT IN A ROOM VIEW (Room Browser + Join + Create room...)
+               ================================================================== -->
+          <div id="view-not-in-room" style="display:none; flex-direction:column; gap:8px; flex:1;">
+            <div class="imgui-child-panel" style="flex:1; display:flex; flex-direction:column; gap:6px;">
+              <div class="imgui-separator-text"><span>Rooms on This Relay</span></div>
+
+              <div class="imgui-text-disabled">
+                Rooms on this relay (double-click a room or select and click Join):
+              </div>
+
+              <!-- ImGui::BeginTable("rooms", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY) -->
+              <div class="imgui-table-wrap" style="height:195px; overflow-y:auto;">
+                <table class="imgui-table" id="rooms-table">
+                  <thead>
+                    <tr>
+                      <th>Room</th>
+                      <th>Host</th>
+                      <th style="width:52px;">Players</th>
+                      <th style="width:92px;">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="selectable-row selected" data-room="Chambers Run" data-locked="0" data-players="3">
+                      <td><strong>Chambers Run</strong></td>
+                      <td>Shabby</td>
+                      <td style="font-family:var(--font-mono);">3/4</td>
+                      <td><span class="imgui-text-disabled" style="color:#7ee398;">Open</span></td>
+                    </tr>
+                    <tr class="selectable-row" data-room="Death Mountain 100%" data-locked="1" data-players="2">
+                      <td><strong>Death Mountain 100%</strong></td>
+                      <td>VaatiSlayer</td>
+                      <td style="font-family:var(--font-mono);">2/4</td>
+                      <td><span class="imgui-text-disabled" style="color:#e2c163;">Locked</span></td>
+                    </tr>
+                    <tr class="selectable-row" data-room="Realm of Memories" data-locked="0" data-players="4">
+                      <td><strong>Realm of Memories</strong></td>
+                      <td>ZeldaDSi</td>
+                      <td style="font-family:var(--font-mono);">4/4</td>
+                      <td><span class="imgui-text-disabled">Open, playing</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Join & Create room... buttons -->
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-top:4px;">
+                <div style="display:flex; gap:6px;">
+                  <button class="imgui-btn imgui-btn-primary" id="browser-join-btn">Join</button>
+                  <button class="imgui-btn" id="browser-create-btn">Create room...</button>
+                </div>
+                <span class="imgui-text-disabled" id="browser-selection-hint">Selected: Chambers Run (Open)</span>
+              </div>
+
+              <div class="imgui-separator" style="margin-top:auto;"></div>
+
+              <div class="imgui-text-disabled">
+                Everyone in a room plays together: join a room here first, then use the game's own multiplayer menu (Create a group / Join a group).
+              </div>
+              <div class="imgui-text-disabled" style="font-family:var(--font-mono); font-size:10.5px;">
+                Relay: UDP forwarding server (protocol 5) • All players must run the same build &amp; mod set.
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ======================================================================
+           MODAL POPUPS (ImGui::BeginPopupModal)
+           ====================================================================== -->
+      <div class="modal-backdrop" id="modal-backdrop">
+
+        <!-- 1. Create room Modal -->
+        <div class="imgui-modal" id="modal-create" style="display:none;">
+          <div class="corner-ornament corner-tl"></div>
+          <div class="corner-ornament corner-tr"></div>
+          <div class="corner-ornament corner-bl"></div>
+          <div class="corner-ornament corner-br"></div>
+
+          <div class="imgui-titlebar">
+            <div class="imgui-titlebar-title">
+              <span class="gem-dot" style="background:var(--fs-green)"></span>
+              <span>Create room</span>
+            </div>
+            <button class="imgui-close-btn" data-close-modal>×</button>
+          </div>
+          <div class="sanctum-four-bar"><span></span><span></span><span></span><span></span></div>
+
+          <div class="imgui-modal-body">
+            <div class="modal-form-row">
+              <label>Room name</label>
+              <input type="text" class="imgui-input" value="Shabby's room" maxlength="16">
+            </div>
+            <div class="modal-form-row">
+              <label>Password</label>
+              <input type="password" class="imgui-input" placeholder="none (open room)" maxlength="32">
+            </div>
+            <div class="imgui-text-disabled">Up to 4 players. Same build and matching mods required.</div>
+            <div class="modal-actions">
+              <button class="imgui-btn imgui-btn-primary" data-close-modal>Create</button>
+              <button class="imgui-btn" data-close-modal>Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Room password Modal (opened by Join on a locked room) -->
+        <div class="imgui-modal" id="modal-password" style="display:none;">
+          <div class="corner-ornament corner-tl"></div>
+          <div class="corner-ornament corner-tr"></div>
+          <div class="corner-ornament corner-bl"></div>
+          <div class="corner-ornament corner-br"></div>
+
+          <div class="imgui-titlebar">
+            <div class="imgui-titlebar-title">
+              <span class="gem-dot" style="background:var(--fs-gold)"></span>
+              <span>Room password</span>
+            </div>
+            <button class="imgui-close-btn" data-close-modal>×</button>
+          </div>
+          <div class="sanctum-four-bar"><span></span><span></span><span></span><span></span></div>
+
+          <div class="imgui-modal-body">
+            <div style="font-size:12.5px; color:var(--imgui-text);">
+              "<strong>Death Mountain 100%</strong>" is locked.
+            </div>
+            <div class="modal-form-row">
+              <label>Password</label>
+              <input type="password" class="imgui-input" value="vaati" maxlength="32">
+            </div>
+            <div class="modal-actions">
+              <button class="imgui-btn imgui-btn-primary" data-close-modal>Join</button>
+              <button class="imgui-btn" data-close-modal>Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Relay Add / Edit Modal -->
+        <div class="imgui-modal" id="modal-relay" style="display:none;">
+          <div class="corner-ornament corner-tl"></div>
+          <div class="corner-ornament corner-tr"></div>
+          <div class="corner-ornament corner-bl"></div>
+          <div class="corner-ornament corner-br"></div>
+
+          <div class="imgui-titlebar">
+            <div class="imgui-titlebar-title">
+              <span class="gem-dot" style="background:var(--fs-blue)"></span>
+              <span>Relay</span>
+            </div>
+            <button class="imgui-close-btn" data-close-modal>×</button>
+          </div>
+          <div class="sanctum-four-bar"><span></span><span></span><span></span><span></span></div>
+
+          <div class="imgui-modal-body">
+            <div class="modal-form-row">
+              <label>Name</label>
+              <input type="text" class="imgui-input" value="Four Swords relay" placeholder="e.g. Shabby's relay" maxlength="47">
+            </div>
+            <div class="modal-form-row">
+              <label>Address</label>
+              <input type="text" class="imgui-input" value="shabbyflix.xyz" placeholder="host name or IP" maxlength="127">
+            </div>
+            <div class="modal-form-row">
+              <label>Port</label>
+              <input type="number" class="imgui-input" value="27400" min="1" max="65535" style="max-width:110px; font-family:var(--font-mono);">
+            </div>
+            <div class="imgui-text-disabled">
+              Default port is 27400 (UDP protocol 5). Saved to settings.ini.
+            </div>
+            <div class="modal-actions">
+              <button class="imgui-btn imgui-btn-primary" data-close-modal>Save</button>
+              <button class="imgui-btn imgui-btn-danger" data-close-modal>Remove</button>
+              <button class="imgui-btn" data-close-modal>Cancel</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Summary & Explicit ImGui Mapping Notes below the window -->
+  <div class="design-notes">
+    <div>
+      <h3>Design Decisions &amp; Functional Layout</h3>
+      <ul>
+        <li><strong>Docked Right beside Dual Screens:</strong> Matches <code>online_ui.cpp</code> top-right placement so players can keep <em>Online play</em> open to read chat and watch pings while the DS screens stay unobstructed on the left.</li>
+        <li><strong>Four-Link Seat Identity:</strong> Seats 1–4 in the roster table and chat log carry the exact Four Swords tunic colours (Emerald <code>#38a856</code>, Ruby <code>#cf443c</code>, Sapphire <code>#3c78d0</code>, Amethyst <code>#8c52c4</code>) via a 4-vertex rotated diamond (<code>ImDrawList::AddQuadFilled</code>).</li>
+        <li><strong>Connection-Lost Dual Surface:</strong> When relay traffic drops mid-game, both the inline banner inside <em>Online play</em> (<code>Lost the relay: reconnecting...</code>) and the centered lockstep hold overlay (<code>Connection to the relay lost. Reconnecting...</code> + countdown + <code>Return to lobby</code>) appear.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Explicit Dear ImGui Widget Mapping</h3>
+      <ul>
+        <li><strong>Window &amp; Header:</strong> <code>ImGui::Begin("Online play", &amp;open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNavInputs)</code> + 4-colour rule (4× <code>AddLine</code>) + corner brackets.</li>
+        <li><strong>Identity &amp; Relay:</strong> <code>ImGui::InputTextWithHint("##name", "Player", ...)</code>, <code>ImGui::BeginCombo("##relay", ...)</code>, and two <code>ImGui::SmallButton</code> calls (<code>Add</code>, <code>Edit</code>) wrapped in <code>ImGui::BeginDisabled(in_room)</code>.</li>
+        <li><strong>Browser &amp; Seats Tables:</strong> <code>ImGui::BeginTable("rooms", 4, RowBg | BordersInnerH | ScrollY)</code> and <code>ImGui::BeginTable("seats", i_host ? 5 : 4, RowBg | BordersInnerH)</code> with per-row <code>ImGui::SmallButton("Remove")</code>.</li>
+        <li><strong>Chat &amp; Modals:</strong> <code>ImGui::BeginChild("chat", ImVec2(0, -input_h))</code> + <code>InputTextWithHint("##chat", "Say something", ...)</code> + <code>BeginPopupModal</code> for <em>Create room</em>, <em>Room password</em>, and <em>Relay</em>.</li>
+      </ul>
+    </div>
+  </div>
+
+<script>
+  const stateButtons = document.querySelectorAll('[data-state]');
+  const modalButtons = document.querySelectorAll('[data-modal]');
+
+  const viewInRoom = document.getElementById('view-in-room');
+  const viewNotInRoom = document.getElementById('view-not-in-room');
+  const connectingBanner = document.getElementById('connecting-banner');
+  const inRoomLostBanner = document.getElementById('in-room-lost-banner');
+  const chatLostNotice = document.getElementById('chat-lost-notice');
+  const holdOverlay = document.getElementById('hold-overlay');
+
+  const relayComboBtn = document.getElementById('relay-combo-btn');
+  const relayPopup = document.getElementById('relay-popup');
+  const relayAddBtn = document.getElementById('relay-add-btn');
+  const relayEditBtn = document.getElementById('relay-edit-btn');
+  const menubarRoomPill = document.getElementById('menubar-room-pill');
+  const viewportStatusSub = document.getElementById('viewport-status-sub');
+
+  function setWindowState(state) {
+    stateButtons.forEach(b => b.classList.toggle('active', b.dataset.state === state));
+    relayPopup.style.display = 'none';
+
+    const inRoom = (state === 'in-room' || state === 'connection-lost');
+    viewInRoom.style.display = inRoom ? 'flex' : 'none';
+    viewNotInRoom.style.display = inRoom ? 'none' : 'flex';
+
+    // Relay controls are disabled while in a room or joining
+    const relayLocked = (state !== 'not-in-room');
+    relayComboBtn.classList.toggle('disabled', relayLocked);
+    relayAddBtn.disabled = relayLocked;
+    relayEditBtn.disabled = relayLocked;
+
+    connectingBanner.style.display = (state === 'connecting') ? 'flex' : 'none';
+
+    const isLost = (state === 'connection-lost');
+    inRoomLostBanner.style.display = isLost ? 'flex' : 'none';
+    chatLostNotice.style.display = isLost ? 'block' : 'none';
+    holdOverlay.classList.toggle('visible', isLost);
+
+    if (state === 'in-room') {
+      menubarRoomPill.style.display = 'inline-flex';
+      viewportStatusSub.textContent = '3 Players Connected • Lockstep + Rollback Active';
+    } else if (state === 'connection-lost') {
+      menubarRoomPill.style.display = 'inline-flex';
+      viewportStatusSub.textContent = 'Game Paused • Waiting for Relay Reconnect (0:48)';
+    } else {
+      menubarRoomPill.style.display = 'none';
+      viewportStatusSub.textContent = 'Browsing Relay Rooms (shabbyflix.xyz:27400)';
+    }
+  }
+
+  stateButtons.forEach(btn => {
+    btn.addEventListener('click', () => setWindowState(btn.dataset.state));
+  });
+
+  // Modal Dialog switcher
+  const modalBackdrop = document.getElementById('modal-backdrop');
+  const modals = {
+    create: document.getElementById('modal-create'),
+    password: document.getElementById('modal-password'),
+    relay: document.getElementById('modal-relay')
+  };
+
+  function setModal(kind) {
+    modalButtons.forEach(b => b.classList.toggle('active', b.dataset.modal === kind));
+    Object.values(modals).forEach(m => m.style.display = 'none');
+    if (kind && modals[kind]) {
+      modalBackdrop.classList.add('visible');
+      modals[kind].style.display = 'flex';
+    } else {
+      modalBackdrop.classList.remove('visible');
+    }
+  }
+
+  modalButtons.forEach(btn => {
+    btn.addEventListener('click', () => setModal(btn.dataset.modal));
+  });
+
+  document.querySelectorAll('[data-close-modal]').forEach(btn => {
+    btn.addEventListener('click', () => setModal('none'));
+  });
+
+  // In-window interactive buttons wired to states & modals
+  document.getElementById('leave-room-btn').addEventListener('click', () => setWindowState('not-in-room'));
+  document.getElementById('return-lobby-btn').addEventListener('click', () => setWindowState('in-room'));
+  document.getElementById('cancel-join-btn').addEventListener('click', () => setWindowState('not-in-room'));
+  document.getElementById('browser-create-btn').addEventListener('click', () => setModal('create'));
+  document.getElementById('relay-add-btn').addEventListener('click', () => setModal('relay'));
+  document.getElementById('relay-edit-btn').addEventListener('click', () => setModal('relay'));
+
+  // Relay combo dropdown toggle when enabled
+  relayComboBtn.addEventListener('click', () => {
+    if (relayComboBtn.classList.contains('disabled')) return;
+    relayPopup.style.display = (relayPopup.style.display === 'flex') ? 'none' : 'flex';
+  });
+
+  document.querySelectorAll('#relay-popup .imgui-selectable').forEach(item => {
+    item.addEventListener('click', () => {
+      document.querySelectorAll('#relay-popup .imgui-selectable').forEach(i => i.classList.remove('selected'));
+      item.classList.add('selected');
+      document.getElementById('relay-current-label').textContent = item.dataset.relay;
+      relayPopup.style.display = 'none';
+    });
+  });
+
+  // Room Browser table selection & Join button
+  const roomRows = document.querySelectorAll('#rooms-table .selectable-row');
+  const joinBtn = document.getElementById('browser-join-btn');
+  const selectionHint = document.getElementById('browser-selection-hint');
+  let selectedRoomLocked = false;
+
+  roomRows.forEach(row => {
+    row.addEventListener('click', () => {
+      roomRows.forEach(r => r.classList.remove('selected'));
+      row.classList.add('selected');
+      const players = Number(row.dataset.players);
+      selectedRoomLocked = (row.dataset.locked === '1');
+      joinBtn.disabled = (players >= 4);
+      selectionHint.textContent = `Selected: ${row.dataset.room} (${selectedRoomLocked ? 'Locked' : (players >= 4 ? 'Full' : 'Open')})`;
+    });
+  });
+
+  joinBtn.addEventListener('click', () => {
+    if (selectedRoomLocked) {
+      setModal('password');
+    } else {
+      setWindowState('in-room');
+    }
+  });
+
+  // Live Chat append on Enter or Send
+  const chatInput = document.getElementById('chat-input');
+  const chatSendBtn = document.getElementById('chat-send-btn');
+  const chatLog = document.getElementById('chat-log');
+
+  function sendChatLine() {
+    const text = chatInput.value.trim();
+    if (!text) return;
+    const name = document.getElementById('player-name-input').value.trim() || 'Player';
+    const row = document.createElement('div');
+    row.className = 'chat-line-user';
+    const who = document.createElement('span');
+    who.className = 'who p1';
+    who.textContent = name + ':';
+    const body = document.createElement('span');
+    body.textContent = text;
+    row.appendChild(who);
+    row.appendChild(body);
+    chatLog.appendChild(row);
+    chatInput.value = '';
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  chatSendBtn.addEventListener('click', sendChatLine);
+  chatInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') sendChatLine();
+  });
+</script>
+</body>
+</html>

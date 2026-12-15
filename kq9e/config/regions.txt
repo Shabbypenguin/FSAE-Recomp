@@ -1,0 +1,2 @@
+# Code regions: code copied to another address at run time.
+# Facts only: <name> <carrying module> <source address> <size> <run address> [interpret].

@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Run every developer UI scene at scale 1 and 2, writing PNGs to an output dir."""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+SCENES = [
+    "setup-ask",
+    "setup-ask-banner",
+    "setup-confirm-usa",
+    "setup-confirm-eu",
+    "setup-building",
+    "setup-error",
+    "setup-amber",
+    "prefs-video",
+    "prefs-audio",
+    "prefs-controls",
+    "prefs-controls-short",
+    "prefs-general",
+    "prefs-video-narrow",
+    "prefs-audio-narrow",
+    "prefs-controls-narrow",
+    "prefs-general-narrow",
+    "about",
+    "online-not-in-room-narrow",
+    "online-not-in-room",
+    "filter-none",
+    "filter-crtplus",
+    "filter-edgesmoothing",
+    "filter-dscolour",
+    "online-in-room",
+    "online-real-1p",
+    "online-real-3p",
+    "online-connecting",
+    "online-connection-lost",
+    "online-create-room-dialog",
+    "online-password-dialog",
+    "online-relay-dialog",
+]
+
+ONLINE_REFERENCES = {
+    "online-not-in-room": "online-not-in-room.png",
+    "online-in-room": "online-in-room.png",
+    "online-connecting": "online-connecting.png",
+    "online-connection-lost": "online-connection-lost.png",
+    "online-create-room-dialog": "online-create-room-dialog.png",
+    "online-password-dialog": "online-password-dialog.png",
+    "online-relay-dialog": "online-relay-dialog.png",
+}
+
+# Real-path modal width regression: Relay dialog at the default (514-wide) window
+# and narrow/wide viewports, with the Online window open at its clamped size.
+MODAL_WIDTH_SCENES = [
+    ("online-relay-dialog", "514x822"),
+    ("online-relay-dialog", "512x790"),
+    ("online-relay-dialog", "1120x800"),
+]
+MIN_INPUT_WIDTH_1X = 120.0  # px at ui scale 1
+
+
+def check_modal_widths(exe, outdir):
+    failures = []
+    for scene, viewport in MODAL_WIDTH_SCENES:
+        w, h = map(int, viewport.lower().split("x"))
+        name = "{}_{}x{}.png".format(scene, w, h)
+        outpath = outdir / name
+        env = dict(os.environ)
+        env["FSR_UI_SCENE"] = scene
+        env["FSR_UI_SHOT"] = str(outpath)
+        env["FSR_UI_SCALE"] = "1"
+        env["FSR_UI_VIEWPORT"] = viewport
+        proc = subprocess.run([str(exe)], env=env, capture_output=True, text=True, timeout=120)
+        stderr = proc.stderr or ""
+        # collect modal item widths (may repeat per frame; keep last-seen per label)
+        items = {}
+        order = []
+        for line in stderr.splitlines():
+            m = re.match(r"ui-modal-item:\s+(\S+)\s+w=([0-9.]+)\s+h=([0-9.]+)", line.strip())
+            if m:
+                label = m.group(1)
+                val = (float(m.group(2)), float(m.group(3)))
+                if label not in items:
+                    order.append(label)
+                items[label] = val
+        print(f"{scene} @{viewport}: {len(order)} inputs")
+        for label in order:
+            iw, ih = items[label]
+            print(f"  {label}: w={iw:.1f} h={ih:.1f}")
+            if iw < MIN_INPUT_WIDTH_1X:
+                failures.append(f"{scene}@{viewport} {label} width {iw:.1f} < {MIN_INPUT_WIDTH_1X}")
+        if not order:
+            failures.append(f"{scene}@{viewport}: no ui-modal-item lines captured")
+            # help debug
+            for line in stderr.splitlines()[-20:]:
+                print("  stderr: " + line)
+        if not outpath.is_file():
+            failures.append(f"{scene}@{viewport}: screenshot missing {outpath}")
+        else:
+            print(f"  shot: {outpath}")
+    return failures
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("outdir", nargs="?", default=None, help="output directory for PNGs")
+    ap.add_argument("--exe", default=None, help="path to FourSwordsRecomp.exe")
+    ap.add_argument("--compare", action="store_true", help="run ui_compare.py after capturing")
+    ap.add_argument("--only", choices=SCENES, help="capture one scene only")
+    ap.add_argument("--viewport", help="capture at a specific width x height (for example 514x822)")
+    ap.add_argument("--check-modals", action="store_true",
+                    help="capture relay dialog at 514x822/512x790/1120x800 and fail if any input width < 120px")
+    args = ap.parse_args()
+
+    root = Path(__file__).resolve().parent.parent
+    exe = Path(args.exe) if args.exe else root / "build" / "release" / "kq9e" / "FourSwordsRecomp.exe"
+    if not exe.is_file():
+        print("exe not found: " + str(exe), file=sys.stderr)
+        return 2
+
+    if args.outdir is None:
+        import tempfile
+        outdir = Path(tempfile.mkdtemp(prefix="uishots-"))
+    else:
+        outdir = Path(args.outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    if args.check_modals:
+        failures = check_modal_widths(exe, outdir)
+        if failures:
+            print("MODAL WIDTH CHECK FAILED:", file=sys.stderr)
+            for f in failures:
+                print("  - " + f, file=sys.stderr)
+            return 1
+        print("MODAL WIDTH CHECK PASSED")
+        return 0
+
+    produced = []
+    for scene in ([args.only] if args.only else SCENES):
+        for scale in ((1,) if args.viewport else (1, 2)):
+            name = "{}_scale{}.png".format(scene, scale)
+            if args.viewport:
+                name = "{}_{}x{}.png".format(scene, *map(int, args.viewport.lower().split("x")))
+            outpath = outdir / name
+            env = dict(os.environ)
+            env["FSR_UI_SCENE"] = scene
+            env["FSR_UI_SHOT"] = str(outpath)
+            env["FSR_UI_SCALE"] = str(scale)
+            if args.viewport:
+                env["FSR_UI_VIEWPORT"] = args.viewport
+            # keep other env clean
+            subprocess.run([str(exe)], env=env, check=False, timeout=120)
+            produced.append(str(outpath))
+
+    if args.compare:
+        compare_script = root / "tools" / "ui_compare.py"
+        subprocess.run([sys.executable, "-I", str(compare_script), str(outdir)], check=False)
+        from PIL import Image, ImageDraw
+        for scene, refname in ONLINE_REFERENCES.items():
+            cap_path = outdir / "{}_scale2.png".format(scene)
+            ref_path = root / "design" / "png" / refname
+            if not cap_path.is_file() or not ref_path.is_file():
+                print("missing comparison input: " + str(cap_path if not cap_path.is_file() else ref_path), file=sys.stderr)
+                continue
+            ref = Image.open(ref_path).convert("RGB")
+            cap = Image.open(cap_path).convert("RGB")
+            target_w, divider, label_h = 1400, 4, 22
+            def resize(im):
+                return im.resize((target_w, int(round(im.height * target_w / im.width))), Image.LANCZOS)
+            ref, cap = resize(ref), resize(cap)
+            height = max(ref.height, cap.height) + label_h
+            canvas = Image.new("RGB", (target_w * 2 + divider, height), (0, 0, 0))
+            canvas.paste(ref, (0, label_h))
+            canvas.paste(cap, (target_w + divider, label_h))
+            draw = ImageDraw.Draw(canvas)
+            draw.rectangle((target_w, 0, target_w + divider - 1, height - 1), fill=(255, 255, 255))
+            draw.text((target_w // 2, 4), "REFERENCE", fill=(255, 255, 255))
+            draw.text((target_w + divider + target_w // 2, 4), "ACTUAL", fill=(255, 255, 255))
+            canvas.save(outdir / "{}_compare.png".format(scene))
+
+    for p in produced:
+        print(p)
+    print("output dir: " + str(outdir))
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

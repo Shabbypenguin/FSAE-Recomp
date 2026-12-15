@@ -1,0 +1,30 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Four Swords Anniversary Edition",
+  "system": "DSi",
+  "type": "recomp",
+  "original": [
+    {
+      "region": "USA",
+      "serial": "KQ9E",
+      "sha1": "e0a0086df319f4a921111083fbea18a66527a801"
+    }
+  ],
+  "project": "Four Swords Recomp",
+  "status": "in-progress",
+  "targets": ["Windows", "Linux"],
+  "toolchain": "ntr-recomp",
+  "approach": "Static recompilation of the ARM9 and ARM7 code to C, built on the player's own machine from their own copy of the game; melonDS models the DS hardware, with a native 2D path and relay-based online play.",
+  "maintainers": [
+    {
+      "name": "shabbypenguin",
+      "link": "https://github.com/shabbypenguin"
+    }
+  ],
+  "help": [
+    "Playtesting past the opening areas",
+    "Linux and Steam Deck testing",
+    "Online play testing"
+  ],
+  "notes": "Beta. Boots through the title screen, file select and the multiplayer lobby into the Chambers of Insight, with two-player online play and rollback verified. Contains no game code, no game data and no keys."
+}

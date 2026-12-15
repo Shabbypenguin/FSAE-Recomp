@@ -1,0 +1,6 @@
+Source: header comments in third_party/melonDS/src/sha1/sha1.c and
+third_party/melonDS/src/sha1/sha1.h.
+
+SHA-1 in C
+By Steve Reid <steve@edmweb.com>
+100% Public Domain

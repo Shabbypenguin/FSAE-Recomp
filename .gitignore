@@ -1,0 +1,118 @@
+# =====================================================================
+#  COPYRIGHT GUARD — never commit anything derived from the game ROM.
+#  The user supplies their own legally dumped ROM at runtime/build time.
+# =====================================================================
+
+# ROMs and disc/cart images
+*.nds
+*.srl
+*.dsi
+*.cia
+*.ids
+*.app
+*.zip
+*.7z
+*.rar
+*.tar.gz
+*.tar.xz
+*.AppImage
+
+# Anything extracted from / generated from the ROM
+/rom/
+/extracted/
+/baserom/
+/assets/*
+!/assets/fonts/
+/game_data/
+/generated/
+/out/
+**/recomp_generated/
+*.rsb
+*.mods
+*.sdat
+*.nsbmd
+*.nsbtx
+*.nsbca
+*.narc
+arm9*.bin
+arm7*.bin
+overlay*.bin
+ov[0-9]*.bin
+*.sseq
+*.sbnk
+*.swar
+*.strm
+*.nsbta
+*.nsbtp
+*.nsbma
+*.wave
+*.nftr
+*.kmsg
+*.bin
+/game/
+/mods/
+/kq9e_generated/
+
+# Save data / user config produced by running the game
+*.sav
+*.dsv
+ntr-fatal.log
+saves/
+user/
+backups/
+settings.ini
+imgui.ini
+log-*.txt
+logs/
+*.log
+*.bak
+*.dmp
+*.dump
+/screenshots/
+/captures/
+/dumps/
+
+# Build outputs
+/build/
+/build-*/
+/cmake-build-*/
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.lib
+*.exp
+*.so
+*.so.*
+*.dylib
+
+# Tooling / editors
+.env
+.env.*
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db
+
+# Local agent state and development snapshots
+/.opencode/
+/snap/
+/.snap/
+/worktrees/
+/.worktrees/
+/local-notes/
+
+# Internal infrastructure details — not for publication
+docs/REA.md
+
+# Local test scenarios: saves and screenshots of the game (docs/TESTING.md)
+/scenarios/
+*.ppm
+dist/

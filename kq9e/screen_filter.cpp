@@ -1,0 +1,151 @@
+#include "screen_filter.hpp"
+
+#include <cstring>
+#include <cstdio>
+
+namespace kq9e {
+
+namespace {
+#include "shaders/crt.spv.h"
+#include "shaders/crtplus.spv.h"
+#include "shaders/edgesmoothing.spv.h"
+#include "shaders/dscolour.spv.h"
+#include "shaders/handheld.spv.h"
+#include "shaders/lcdgrid.spv.h"
+#include "shaders/lcdhandheld.spv.h"
+#include "shaders/scanlines.spv.h"
+#include "shaders/sharp.spv.h"
+#include "shaders/smooth.spv.h"
+
+struct Params {  // the shaders' uniform block (std140: three vec4)
+    float src[4];
+    float dst[4];
+    float opts[4];
+};
+
+const unsigned char* code(ScreenFilter f, size_t& len) {
+    switch (f) {
+    case ScreenFilter::Sharp: len = kShader_sharp_len; return kShader_sharp;
+    case ScreenFilter::Smooth: len = kShader_smooth_len; return kShader_smooth;
+    case ScreenFilter::Crt: len = kShader_crt_len; return kShader_crt;
+    case ScreenFilter::Scanlines: len = kShader_scanlines_len; return kShader_scanlines;
+    case ScreenFilter::LcdGrid: len = kShader_lcdgrid_len; return kShader_lcdgrid;
+    case ScreenFilter::HandheldColor: len = kShader_handheld_len; return kShader_handheld;
+    case ScreenFilter::LcdGridHandheldColor: len = kShader_lcdhandheld_len; return kShader_lcdhandheld;
+    case ScreenFilter::CrtPlus: len = kShader_crtplus_len; return kShader_crtplus;
+    case ScreenFilter::EdgeSmoothing: len = kShader_edgesmoothing_len; return kShader_edgesmoothing;
+    case ScreenFilter::DsColour: len = kShader_dscolour_len; return kShader_dscolour;
+    default: len = 0; return nullptr;
+    }
+}
+}  // namespace
+
+const char* filter_name(ScreenFilter f) {
+    switch (f) {
+    case ScreenFilter::None: return "None";
+    case ScreenFilter::Sharp: return "Sharp pixels";
+    case ScreenFilter::Smooth: return "Smooth edges";
+    case ScreenFilter::Crt: return "CRT";
+    case ScreenFilter::Scanlines: return "Scanlines (240p)";
+    case ScreenFilter::LcdGrid: return "LCD Grid (DSi Subpixel)";
+    case ScreenFilter::HandheldColor: return "Handheld Color (GBA LUT)";
+    case ScreenFilter::LcdGridHandheldColor: return "LCD Grid + Handheld Color";
+    case ScreenFilter::CrtPlus: return "CRT Plus";
+    case ScreenFilter::EdgeSmoothing: return "Edge Smoothing";
+    case ScreenFilter::DsColour: return "DS Colour";
+    default: return "?";
+    }
+}
+
+const char* filter_help(ScreenFilter f) {
+    switch (f) {
+    case ScreenFilter::None: return "The screens as drawn (or plain bilinear with \"Smooth scaling\").";
+    case ScreenFilter::Sharp: return "Every pixel the same size at any window size, with clean edges.";
+    case ScreenFilter::Smooth: return "Rounds the stair-steps on diagonal edges (xBR-style); flat areas stay as drawn.";
+    case ScreenFilter::Crt: return "Scanlines and a red/green/blue mask, like a tube TV (best at 3x size and up).";
+    case ScreenFilter::Scanlines: return "Clean horizontal scanlines per source pixel row; strength controls line darkness.";
+    case ScreenFilter::LcdGrid: return "A DSi-style LCD subpixel grid with subtle gaps; strength controls grid visibility.";
+    case ScreenFilter::HandheldColor: return "Washed, warm gamma like early-2000s handheld LCDs; strength blends to the curve.";
+    case ScreenFilter::LcdGridHandheldColor: return "The LCD subpixel grid and the handheld colour curve in one pass.";
+    case ScreenFilter::CrtPlus: return "Upgraded CRT: curvature, phosphor mask, beam scanlines, bloom and vignette.";
+    case ScreenFilter::EdgeSmoothing: return "Edge-aware smoothing for pixel art (diagonal-aware; not xBR/ScaleFX).";
+    case ScreenFilter::DsColour: return "Original DS/DSi LCD look: lifted blacks, cool washed gamma.";
+    default: return "";
+    }
+}
+
+bool ScreenFilters::init(SDL_Renderer* renderer) {
+    shutdown();
+    if (!renderer) return false;
+    const char* name = SDL_GetRendererName(renderer);
+    if (!name || std::strcmp(name, "gpu") != 0) return false;
+    SDL_GPUDevice* dev = SDL_GetGPURendererDevice(renderer);
+    if (!dev || !(SDL_GetGPUShaderFormats(dev) & SDL_GPU_SHADERFORMAT_SPIRV)) return false;
+    renderer_ = renderer;
+    for (int i = 1; i < int(ScreenFilter::Count); i++) {
+        SDL_GPUShaderCreateInfo info{};
+        size_t len = 0;
+        info.code = code(ScreenFilter(i), len);
+        info.code_size = len;
+        info.entrypoint = "main";
+        info.format = SDL_GPU_SHADERFORMAT_SPIRV;
+        info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+        info.num_samplers = 1;
+        info.num_uniform_buffers = 1;
+        shaders_[i] = SDL_CreateGPUShader(dev, &info);
+        if (!shaders_[i]) {
+            SDL_Log("screen filters: shader %s did not load: %s", filter_name(ScreenFilter(i)), SDL_GetError());
+            shutdown();
+            return false;
+        }
+        for (int s = 0; s < 2; s++) {
+            SDL_GPURenderStateCreateInfo st{};
+            st.fragment_shader = shaders_[i];
+            states_[i][s] = SDL_CreateGPURenderState(renderer, &st);
+            if (!states_[i][s]) {
+                SDL_Log("screen filters: %s", SDL_GetError());
+                shutdown();
+                return false;
+            }
+        }
+    }
+    renderer_ = renderer;
+    return true;
+}
+
+void ScreenFilters::shutdown() {
+    SDL_GPUDevice* dev = renderer_ ? SDL_GetGPURendererDevice(renderer_) : nullptr;
+    for (int i = 0; i < int(ScreenFilter::Count); i++) {
+        for (auto& st : states_[i])
+            if (st) {
+                SDL_DestroyGPURenderState(st);
+                st = nullptr;
+            }
+        if (shaders_[i]) {
+            if (dev) SDL_ReleaseGPUShader(dev, shaders_[i]);
+            shaders_[i] = nullptr;
+        }
+    }
+    renderer_ = nullptr;
+}
+
+bool ScreenFilters::begin(ScreenFilter f, int screen, SDL_Texture* tex, float dst_w, float dst_h, float strength) {
+    if (!renderer_ || f == ScreenFilter::None || int(f) >= int(ScreenFilter::Count) ||
+        screen < 0 || screen > 1 || !tex || (strength <= 0.f && f != ScreenFilter::Sharp))
+        return false;
+    SDL_GPURenderState* st = states_[int(f)][screen];
+    if (!st) return false;
+    float w = 0, h = 0;
+    SDL_GetTextureSize(tex, &w, &h);
+    Params p{{w, h, 1.f / w, 1.f / h}, {dst_w, dst_h, 1.f / dst_w, 1.f / dst_h}, {strength, 0, 0, 0}};
+    SDL_SetGPURenderStateFragmentUniforms(st, 0, &p, sizeof p);
+    SDL_SetTextureScaleMode(tex, (f == ScreenFilter::Smooth || f == ScreenFilter::Crt) ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    SDL_SetGPURenderState(renderer_, st);
+    return true;
+}
+
+void ScreenFilters::end() {
+    if (renderer_) SDL_SetGPURenderState(renderer_, nullptr);
+}
+
+}  // namespace kq9e
