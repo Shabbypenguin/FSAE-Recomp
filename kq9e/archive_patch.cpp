@@ -54,12 +54,19 @@ std::optional<size_t> parse_leading_index(const std::string& rel) {
 }
 
 // ---- Minimal RFC 8259 JSON parser (sufficient for KMSG JSON patches) ----
+struct JsonMember;
+
 struct JsonVal {
     enum Kind { Null, Bool, Number, String, Array, Object } kind = Null;
     std::string str;
     double num = 0;
     std::vector<JsonVal> arr;
-    std::vector<std::pair<std::string, JsonVal>> obj;
+    std::vector<JsonMember> obj;
+};
+
+struct JsonMember {
+    std::string key;
+    JsonVal value;
 };
 
 struct JsonParser {
@@ -159,7 +166,7 @@ struct JsonParser {
                 std::string k = parse_str();
                 if (peek() != ':') throw std::runtime_error("JSON expected ':'");
                 p++;
-                v.obj.emplace_back(std::move(k), parse_val());
+                v.obj.push_back({std::move(k), parse_val()});
                 char nxt = peek();
                 if (nxt == ',') { p++; continue; }
                 if (nxt == '}') { p++; break; }
