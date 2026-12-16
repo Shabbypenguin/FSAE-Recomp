@@ -162,12 +162,12 @@ therefore run both sides on the same slot, back-to-back with nothing else runnin
 
 ## Checks that run without a ROM
 
-`ctest --test-dir build/release` runs the configured tests, every one of which is ROM-free: seventeen
-in the full Windows build (counted on Windows; the Linux build configures 16, without the
-Windows-only `ui_smoke`) — `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`,
+`ctest --test-dir build/release` runs the configured tests, every one of which is ROM-free: eighteen
+in the full Windows build (counted on Windows; the Linux build configures 17, without the
+Windows-only `ui_smoke`) — `tcc`, `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`,
 `kq9e_layout`, `game_language`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`,
 `ui_smoke` (Windows) and the `melonds_patch` guard (`tests/CMakeLists.txt`). The reduced `KQ9E_BUILD_GAME=OFF`
-build configures thirteen of them. `mods` uses
+build configures thirteen of them (the `tcc`/`native2d`/`mods`/`settings`/`ui_smoke` targets depend on game/runtime/SDL builds). `mods` uses
 synthetic fixtures for the BLZ/LZ11 codecs and NitroFS patching; `cia` validates synthetic CIA
 container metadata only; `desync_blocks` uses synthetic table data only; `protocol` checks the relay wire format
 and mod hash; `console_ui` checks card selection, the in-game chords, the console Online

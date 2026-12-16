@@ -112,7 +112,7 @@ This product uses a **native 2D renderer**.
 ## M8: Release packaging
 **Result: a package with no game code, data or keys.**
 - [x] `FourSwordsRecomp.exe` builds with `cmake --preset release` / `cmake --build --preset release`
-- [x] Seventeen tests are configured in the full Windows build (counted on Windows; 16 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows), the `console_ui` and `update_check` tests, and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen ([README.md](../README.md), [TESTING.md](testing/README.md))
+- [x] Eighteen tests are configured in the full Windows build (counted on Windows; 17 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows), the `console_ui`, `update_check` and `tcc` tests, and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen ([README.md](../README.md), [TESTING.md](testing/README.md))
 - [x] `tools/package.py windows` builds a zip with the program, compiler and licences
 - [x] `python tools/package.py linux` builds an AppImage in Docker; not verified here
 - [x] `.github/workflows/release.yml` attaches both packages and checksums to a draft pre-release on `v*` tags
@@ -135,7 +135,9 @@ Shared groundwork (do early):
 
 ### PS5 (planned)
 - [x] PC-side module build: `--setup-only <rom> --target ps5` emits a freestanding x86-64 ELF (`ntr_game_load` export, zero imports, RELATIVE relocations only) into `ps5/game/`.
+- [x] On-console compiler foundation: TinyCC (mob) vendored and built as static libtcc (LGPL-2.1, NOTICE); on-PC validation compiled the generated USA module in 0.9 s and matched the clang module's per-frame state hashes byte-for-byte (4,240 frames); `recomp.h` TCC `memcpy` shim + `tcc` ctest.
 - [ ] Build target: native PS5 payload executable (PS5 runtime/loader/toolchain) via the ps5-payloads/PS5SDK toolchain; CMake toolchain preset; CI compile check when the toolchain is available; package script and licences; update check via libcurl or disabled. The ELF loader must map `PT_LOAD` segments, apply `R_X86_64_RELATIVE` relocations, `mprotect` exec, then call `ntr_game_load` with `NtrHostApi`.
+- [ ] Packaging: FPKG via fpkg-cli/.NET (Linux build host) seeded from a template; loose-folder / ShadowMountPlus fallback. Not started.
 - [ ] UI: Console UI on by default (`KQ9E_CONSOLE_UI_DEFAULT=ON`); TV scaling (1080p/4K, safe margins/overscan - scaling already exercised at 1920x1030/3840x2160); controller-only operation; no OS file dialogs - ROM/mod import from app/USB folder documented; on-screen keyboard needed for text fields (relay addresses, room names, chat) since SDL's soft keyboard is not available on PS5; suspend/resume and audio focus; no window-resize or menu-bar paths; stable frame pacing.
 - [ ] Preventative: keep desktop-only surfaces (menu bar, popup Preferences, mouse paths) guarded so Console UI is the complete shell; build a shared on-screen keyboard widget once and reuse on Android; no Win32/WinHTTP outside the Windows branch; logging and settings in writable storage dirs.
 

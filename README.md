@@ -311,7 +311,7 @@ either), and the library and recompiler targets build and test without them.
 With `KQ9E_BUILD_GAME=OFF`, configure and build succeed and the reduced set of 13
 tests runs and passes; the rest are correctly omitted because their dependencies
 are not built. With it ON (the default), the full Windows build configures and
-passes all 17 tests (counted on Windows); every configured test is ROM-free.
+passes all 18 tests (counted on Windows; 17 on Linux); every configured test is ROM-free.
 Run `ctest` in the same shell you configured in, so `ctest` is on `PATH`.
 
 **Linux** builds are supported in the code but are **not verified here**. The AppImage is
@@ -327,12 +327,12 @@ ctest --test-dir build/release --output-on-failure
 
 Run this in the same shell used for the build above, so `ctest` is on `PATH`.
 
-Seventeen tests are configured in the full Windows build (counted on Windows; the
-Linux build configures 16, without the Windows-only `ui_smoke`), and thirteen in the
-reduced `KQ9E_BUILD_GAME=OFF` build. Every configured test is ROM-free (no game
-data):
+Eighteen tests are configured in the full Windows build (counted on Windows; the
+Linux build configures 17, without the Windows-only `ui_smoke`), and thirteen in the
+reduced `KQ9E_BUILD_GAME=OFF` build (which omits tests that depend on the game/runtime/SDL
+targets, including `tcc`). Every configured test is ROM-free (no game data):
 
-`common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`,
+`tcc`, `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`,
 `game_language`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`, plus
 `ui_smoke` (Windows) and the `melonds_patch` guard
 

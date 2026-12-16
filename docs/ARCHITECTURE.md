@@ -57,7 +57,7 @@ engine code behind those features; none of it is exposed by `kq9e/`.
 ├── common/src/        # ROM parsing, AES, SHA-1, BLZ/LZ11, NitroFS patching, process
 ├── tools/             # package.py, check_no_game_data.py, rominfo, mod asset tools,
 │   │                 #   netplay-test.ps1
-├── tests/             # seventeen tests in the full Windows build (16 on Linux), every configured test ROM-free
+├── tests/             # eighteen tests in the full Windows build (17 on Linux), every configured test ROM-free
 ├── third_party/       # melonDS (vendored snapshot), SDL3, Dear ImGui; patches under kq9e/patches/
 └── docs/
 ```
@@ -361,12 +361,13 @@ update notice; and the fixed hotkeys above. Open: the 3- and 4-player warp route
 
 ## 10. Testing strategy
 
-- **Unit tests**: `ctest --test-dir build/release` runs seventeen tests in the full Windows
-  build (counted on Windows; the Linux build configures 16, without the Windows-only
-  `ui_smoke`) — `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`,
+- **Unit tests**: `ctest --test-dir build/release` runs eighteen tests in the full Windows
+  build (counted on Windows; 17 on Linux without the Windows-only `ui_smoke`) — `tcc`,
+  `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`,
   `kq9e_layout`, `game_language`, `settings`, `protocol`, `console_ui`, `desync_blocks`,
   `update_check`, `ui_smoke` (Windows) and the `melonds_patch` guard. Every configured test
-  is ROM-free; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen of them
+  is ROM-free; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen of them (the
+  `tcc`/`native2d`/`mods`/`settings`/`ui_smoke` targets depend on game/runtime/SDL builds)
   (`tests/CMakeLists.txt`, [README.md](../README.md)).
 - **State and renderer checks**: `NTR_STATE_TEST=1` in `kq9e-headless` prints `0 differ` when a
   savestate round trip matches; `NTR_FRAME_HASHES` compares rendered frames; `NTR_ARM7=interp` and
