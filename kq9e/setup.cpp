@@ -453,7 +453,8 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
           << "\nrom = rom.nds\nmodule = " << module_name << "\n";
         const std::string text = m.str();
         if (!write_all(dir / "manifest.ini", text.data(), text.size())) return "Cannot write the manifest.";
-        fs::remove_all(work, ec);
+        const char* keep_work = std::getenv("KQ9E_SETUP_KEEP_WORK");
+        if (!keep_work || !*keep_work || std::strcmp(keep_work, "0") == 0) fs::remove_all(work, ec);
         progress(1.0f, "Done");
         return {};
     } catch (const std::exception& e) {
