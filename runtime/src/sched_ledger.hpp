@@ -11,7 +11,7 @@ namespace ntr {
 // Off by default; attached to melonDS::NtrSched only when NTR_SCHED_LEDGER is set.
 // Read-only instrumentation: never mutates emulator state.
 //
-// WARNING: Only valid for a non-replaying run (no NTR_STATE_TEST, FSR_NET_ROLLBACK=0).
+// WARNING: Only valid for a non-replaying run (no NTR_STATE_TEST, KQ9E_NET_ROLLBACK=0).
 // Replayed frames are recorded twice and double-counted in the summary.
 class SchedLedger {
 public:

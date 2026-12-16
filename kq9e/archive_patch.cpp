@@ -14,7 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace fsr::mods {
+namespace kq9e::mods {
 namespace {
 
 uint16_t rd16(const uint8_t* p) { return uint16_t(p[0]) | (uint16_t(p[1]) << 8); }
@@ -773,4 +773,4 @@ bool patch_archive_entries(const std::string& nitro_path, std::vector<uint8_t>& 
     return ok;
 }
 
-}  // namespace fsr::mods
+}  // namespace kq9e::mods

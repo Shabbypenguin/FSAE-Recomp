@@ -226,7 +226,7 @@ Settings::Settings() {
     // in the Multiplayer window; the list is saved to settings.ini.
     relays = {
         {"Four Swords relay", "shabbyflix.xyz", 27400},
-        {"This PC (fsr-relay)", "127.0.0.1", 27400},
+        {"This PC (kq9e-relay)", "127.0.0.1", 27400},
     };
 }
 

@@ -1,10 +1,10 @@
-#include "fsr_version.rcinc"
+#include "kq9e_version.rcinc"
 
 IDI_ICON1 ICON "app.ico"
 
 1 VERSIONINFO
-FILEVERSION    FSR_VER_COMMA
-PRODUCTVERSION FSR_VER_COMMA
+FILEVERSION    KQ9E_VER_COMMA
+PRODUCTVERSION KQ9E_VER_COMMA
 FILEFLAGSMASK  0x3fL
 FILEFLAGS      0x0L
 FILEOS         0x40004L
@@ -17,12 +17,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Four Swords Recomp"
       VALUE "FileDescription", "Four Swords Recomp"
-      VALUE "FileVersion", FSR_VER_DOT4
+      VALUE "FileVersion", KQ9E_VER_DOT4
       VALUE "InternalName", "FourSwordsRecomp"
       VALUE "LegalCopyright", "GPL-3.0-or-later. See LICENSE."
       VALUE "OriginalFilename", "FourSwordsRecomp.exe"
       VALUE "ProductName", "Four Swords Recomp"
-      VALUE "ProductVersion", FSR_VER_DOT4
+      VALUE "ProductVersion", KQ9E_VER_DOT4
     END
   END
   BLOCK "VarFileInfo"

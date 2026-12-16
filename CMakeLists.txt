@@ -1,38 +1,38 @@
 cmake_minimum_required(VERSION 3.28)
 # The program carries its C/C++ runtime (no Visual C++ redistributable to install), for every target including the fetched ones.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" FSR_VERSION LIMIT_COUNT 1)
-string(STRIP "${FSR_VERSION}" FSR_VERSION)
-project(FourSwordsRecomp VERSION "${FSR_VERSION}" LANGUAGES C CXX)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" KQ9E_VERSION LIMIT_COUNT 1)
+string(STRIP "${KQ9E_VERSION}" KQ9E_VERSION)
+project(FourSwordsRecomp VERSION "${KQ9E_VERSION}" LANGUAGES C CXX)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 
 # Version: single source of truth is the VERSION file at repo root.
-string(REPLACE "." ";" _fsr_ver_parts "${FSR_VERSION}")
-list(LENGTH _fsr_ver_parts _fsr_ver_n)
-while(_fsr_ver_n LESS 4)
-  list(APPEND _fsr_ver_parts 0)
-  list(LENGTH _fsr_ver_parts _fsr_ver_n)
+string(REPLACE "." ";" _kq9e_ver_parts "${KQ9E_VERSION}")
+list(LENGTH _kq9e_ver_parts _kq9e_ver_n)
+while(_kq9e_ver_n LESS 4)
+  list(APPEND _kq9e_ver_parts 0)
+  list(LENGTH _kq9e_ver_parts _kq9e_ver_n)
 endwhile()
-list(GET _fsr_ver_parts 0 FSR_VERSION_MAJOR)
-list(GET _fsr_ver_parts 1 FSR_VERSION_MINOR)
-list(GET _fsr_ver_parts 2 FSR_VERSION_PATCH)
-list(GET _fsr_ver_parts 3 FSR_VERSION_TWEAK)
-set(FSR_VERSION_COMMA "${FSR_VERSION_MAJOR},${FSR_VERSION_MINOR},${FSR_VERSION_PATCH},${FSR_VERSION_TWEAK}")
-set(FSR_VERSION_DOT4 "${FSR_VERSION_MAJOR}.${FSR_VERSION_MINOR}.${FSR_VERSION_PATCH}.${FSR_VERSION_TWEAK}")
+list(GET _kq9e_ver_parts 0 KQ9E_VERSION_MAJOR)
+list(GET _kq9e_ver_parts 1 KQ9E_VERSION_MINOR)
+list(GET _kq9e_ver_parts 2 KQ9E_VERSION_PATCH)
+list(GET _kq9e_ver_parts 3 KQ9E_VERSION_TWEAK)
+set(KQ9E_VERSION_COMMA "${KQ9E_VERSION_MAJOR},${KQ9E_VERSION_MINOR},${KQ9E_VERSION_PATCH},${KQ9E_VERSION_TWEAK}")
+set(KQ9E_VERSION_DOT4 "${KQ9E_VERSION_MAJOR}.${KQ9E_VERSION_MINOR}.${KQ9E_VERSION_PATCH}.${KQ9E_VERSION_TWEAK}")
 
 # Optional git commit (best-effort, omitted if git is unavailable).
-set(FSR_GIT_COMMIT "")
+set(KQ9E_GIT_COMMIT "")
 find_package(Git QUIET)
 if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
   execute_process(
     COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    OUTPUT_VARIABLE _fsr_git_out
+    OUTPUT_VARIABLE _kq9e_git_out
     OUTPUT_STRIP_TRAILING_WHITESPACE
     ERROR_QUIET
-    RESULT_VARIABLE _fsr_git_rc)
-  if(_fsr_git_rc EQUAL 0 AND NOT "${_fsr_git_out}" STREQUAL "")
-    set(FSR_GIT_COMMIT "${_fsr_git_out}")
+    RESULT_VARIABLE _kq9e_git_rc)
+  if(_kq9e_git_rc EQUAL 0 AND NOT "${_kq9e_git_out}" STREQUAL "")
+    set(KQ9E_GIT_COMMIT "${_kq9e_git_out}")
   endif()
 endif()
 

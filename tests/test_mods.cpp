@@ -257,7 +257,7 @@ void test_stage_a_and_c_mods() {
     for (size_t i = 0; i < 64; i++) syn_key[i] = uint8_t(0xA5u ^ i);
     verify_twl_digests(rom, syn_key);
 
-    const fs::path tmp = fs::temp_directory_path() / "fsr_test_mods_dir";
+    const fs::path tmp = fs::temp_directory_path() / "kq9e_test_mods_dir";
     std::error_code ec;
     fs::remove_all(tmp, ec);
 
@@ -271,10 +271,10 @@ void test_stage_a_and_c_mods() {
                R"({"2":{"en_us":"Patched World{end}"}})");
     write_bin(tmp / "02_mod_b" / "entries" / "ui.blz" / "beta.bin", std::vector<uint8_t>(300, 0x77));
 
-    fsr::mods::ModSet set = fsr::mods::scan_mods(tmp);
+    kq9e::mods::ModSet set = kq9e::mods::scan_mods(tmp);
     CHECK(set.mods.size() == 2);
     std::string err;
-    if (!fsr::mods::apply_mods(rom, set, &err)) {
+    if (!kq9e::mods::apply_mods(rom, set, &err)) {
         std::fprintf(stderr, "apply_mods error: %s\n", err.c_str());
         CHECK(false);
     }
@@ -297,11 +297,11 @@ void test_stage_a_and_c_mods() {
     CHECK(msg_str.find("Modded Hello World!!") != std::string::npos);
     CHECK(msg_str.find("Patched World") != std::string::npos);
 
-    fsr::mods::ModInfo failed_toggle;
+    kq9e::mods::ModInfo failed_toggle;
     failed_toggle.dir = tmp / "cannot-write";
     failed_toggle.enabled = false;
     fs::create_directories(failed_toggle.dir / "mod.ini");
-    CHECK(!fsr::mods::set_mod_enabled(failed_toggle, true));
+    CHECK(!kq9e::mods::set_mod_enabled(failed_toggle, true));
     CHECK(!failed_toggle.enabled);
 
     fs::remove_all(tmp, ec);

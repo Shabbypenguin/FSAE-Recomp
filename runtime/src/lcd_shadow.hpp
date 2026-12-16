@@ -11,7 +11,7 @@ namespace ntr {
 // Shadow comparator for LcdState against melonDS's GPU LCD timing (NTR_LCD=shadow).
 // Off by default; never mutates emulator state.
 //
-// Runtime refuses to start NTR_LCD=shadow when NTR_STATE_TEST is set or FSR_NET_ROLLBACK != "0":
+// Runtime refuses to start NTR_LCD=shadow when NTR_STATE_TEST is set or KQ9E_NET_ROLLBACK != "0":
 // shadow state is not rewound on rollback or state load, so replayed frames guarantee false mismatches.
 class LcdShadow {
 public:

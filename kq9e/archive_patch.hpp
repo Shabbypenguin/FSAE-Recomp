@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace fsr::mods {
+namespace kq9e::mods {
 
 struct EntryPatch {
     std::string rel_path;  // relative path inside entries/<archive_name>/
@@ -19,4 +19,4 @@ bool patch_archive_entries(const std::string& nitro_path, std::vector<uint8_t>& 
                            const std::vector<EntryPatch>& patches, size_t* applied_count = nullptr,
                            std::string* error_out = nullptr);
 
-}  // namespace fsr::mods
+}  // namespace kq9e::mods

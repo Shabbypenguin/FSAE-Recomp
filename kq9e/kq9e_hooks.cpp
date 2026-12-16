@@ -13,8 +13,8 @@
 #include "ntr/nitro.h"
 #include "ntr/recomp.h"
 
-#ifndef FSR_DEV_NET_SWITCHES
-#define FSR_DEV_NET_SWITCHES 1
+#ifndef KQ9E_DEV_NET_SWITCHES
+#define KQ9E_DEV_NET_SWITCHES 1
 #endif
 
 namespace {
@@ -37,11 +37,11 @@ extern "C" void kq9e_arm7_irq_handler(NtrCpu* c) {
 // moves both by D-2 frames.
 namespace {
 int input_delay() {
-    const int nd = fsr::net::input_delay();
+    const int nd = kq9e::net::input_delay();
     // Online sessions: always honour the negotiated delay (even 2). The env override
     // is a local testing knob and must not leak into online play.
-    if (fsr::net::client().joined() || nd != 2) return nd;
-#if FSR_DEV_NET_SWITCHES
+    if (kq9e::net::client().joined() || nd != 2) return nd;
+#if KQ9E_DEV_NET_SWITCHES
     static const int d = [] {
         const char* e = std::getenv("KQ9E_INPUT_DELAY");
         if (!e) return 2;
@@ -156,11 +156,11 @@ void wm_dump(NtrCpu* c, const char* what, uint32_t word, uint32_t block) {
 
 extern "C" int kq9e_pxi_send_word(NtrCpu* c) {
     if (c->r[0] == 10 && wm_trace()) wm_dump(c, "cmd", c->r[1], c->r[1]);
-    return fsr::net::on_pxi_send(c) ? 1 : 0;
+    return kq9e::net::on_pxi_send(c) ? 1 : 0;
 }
 
-extern "C" int kq9e_wm_start_datasharing(NtrCpu* c) { return fsr::net::on_ds_start(c) ? 1 : 0; }
-extern "C" int kq9e_wm_end_datasharing(NtrCpu* c) { return fsr::net::on_ds_end(c) ? 1 : 0; }
+extern "C" int kq9e_wm_start_datasharing(NtrCpu* c) { return kq9e::net::on_ds_start(c) ? 1 : 0; }
+extern "C" int kq9e_wm_end_datasharing(NtrCpu* c) { return kq9e::net::on_ds_end(c) ? 1 : 0; }
 
 extern "C" void kq9e_wm_receive(NtrCpu* c) {
     if (c->r[0] == 10 && c->r[2] == 0 && wm_trace()) {
@@ -193,7 +193,7 @@ uint64_t g_steps = 0;
 }  // namespace
 
 extern "C" int kq9e_wm_step_datasharing(NtrCpu* c) {
-    if (fsr::net::on_ds_step(c)) return 1;
+    if (kq9e::net::on_ds_step(c)) return 1;
     if (g_in_step) return 0;  // the original, called from below
     if (g_extra < 0) {
         const char* e = std::getenv("KQ9E_DS_EXTRA");
@@ -284,7 +284,7 @@ void set_game_code(const char* game_code) {
 const GameAddresses& game_addresses() { return *g_addresses; }
 
 void* find_hook(const char* name) {
-    fsr::net::init_from_env();  // online play's frame clock; KQ9E_NET joins a room for testing
+    kq9e::net::init_from_env();  // online play's frame clock; KQ9E_NET joins a room for testing
     struct Hook {
         const char* name;
         void* fn;

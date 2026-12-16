@@ -26,7 +26,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fsr::mods {
+namespace kq9e::mods {
 namespace {
 
 std::string trim(std::string s) {
@@ -181,7 +181,7 @@ uint64_t compute_effective_hash(const std::vector<std::pair<std::string, std::ve
 std::filesystem::path resolve_mods_dir(const std::filesystem::path* cli_dir,
                                        const std::filesystem::path& default_dir) {
     if (cli_dir && !cli_dir->empty()) return *cli_dir;
-    if (const char* env = std::getenv("FSR_MODS_DIR"); env && env[0] != '\0') return fs::path(env);
+    if (const char* env = std::getenv("KQ9E_MODS_DIR"); env && env[0] != '\0') return fs::path(env);
     return default_dir;
 }
 
@@ -441,4 +441,4 @@ bool apply_mods(std::vector<uint8_t>& rom, ModSet& set, std::string* error_out) 
     return true;
 }
 
-}  // namespace fsr::mods
+}  // namespace kq9e::mods

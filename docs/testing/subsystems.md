@@ -44,7 +44,7 @@ per-channel (or full-mixer) result against the reference. It is opt-in and does 
   `[0x02000000,0x03000000)` is likewise unsupported and causes a nonzero exit.
 - Interpolation: only interpolation=None is supported. Enabled interpolation is not detected by
   this gate.
-- Rollback must be OFF (`FSR_NET_ROLLBACK=0`) for a meaningful comparison: the shadow decoder
+- Rollback must be OFF (`KQ9E_NET_ROLLBACK=0`) for a meaningful comparison: the shadow decoder
   state is not rewound on rollback, so false mismatches may result.
 - Shared bugs are invisible: the shadow decoder is a transcription of melonDS, so a bug present in both
   implementations is not caught. Future independent hardware vectors per format are the way to catch
@@ -132,7 +132,7 @@ read-only `melonDS::NtrLcd` tap. `NTR_STATE_HASHES=<file>` (in `kq9e-headless`) 
 `options.frame_hash`. Both are off by default.
 
 - **No replay / rollback.** Only valid for a non-replaying run (no `NTR_STATE_TEST`,
-  `FSR_NET_ROLLBACK=0`). Replayed frames are recorded twice and double-counted in the summary; because
+  `KQ9E_NET_ROLLBACK=0`). Replayed frames are recorded twice and double-counted in the summary; because
   the duplication is deterministic, a two-run byte-identity check will not catch it. The stage-2 shadow
   comparator must not be run with rollback enabled.
 - **Frame numbering.** Ledger frame numbers are 1-based (`F 1`, `F 2`, ...) and match headless
@@ -159,7 +159,7 @@ checks). `NTR_LCD=native` is the default and takes over the LCD event; it needs 
 and says so loudly when it cannot have it (see "Native LCD body" below).
 
 - **No replay / rollback.** Runtime refuses to start `NTR_LCD=shadow` when `NTR_STATE_TEST` is set
-  or `FSR_NET_ROLLBACK != "0"`: shadow state is not rewound on rollback or state load, so replayed
+  or `KQ9E_NET_ROLLBACK != "0"`: shadow state is not rewound on rollback or state load, so replayed
   frames guarantee false mismatches.
 - **Exit status.** `finish_compare()` exits nonzero on any mismatch or if zero scanlines/frames
   were compared. The first mismatch logs frame, line, field, shadow value, and melonDS value.
@@ -288,7 +288,7 @@ lateness histogram (`0`, `1-7`, `8-31`, `32-127`, `128-511`, `512-2047`, `2048-8
 Attached via `melonDS::NtrSched` (read-only, null-checked, off by default).
 
 - **No replay / rollback.** Only valid for a non-replaying run (no `NTR_STATE_TEST`,
-  `FSR_NET_ROLLBACK=0`). Replayed frames are recorded twice and double-counted in the summary.
+  `KQ9E_NET_ROLLBACK=0`). Replayed frames are recorded twice and double-counted in the summary.
 - **Deterministic identifier.** Dispatches record `funcid` (not raw host function pointers) so
   independent runs are byte-identical under ASLR.
 - **Read the `disp=` column, not `sched=`.** The per-id line prints `sched=` first, and for most
@@ -298,7 +298,7 @@ Attached via `melonDS::NtrSched` (read-only, null-checked, off by default).
   13-cycle (Sqrt) delay, so most arms never dispatch. A sanity check for any quoted figures: the
   `disp=` columns must sum to `total_dispatches`.
 - **What the figures depend on.** Only the ROM, the script and the frame count. Measured on
-  `bb57f4a`, a 9,000-frame run is bit-identical across `NTR_NO_LOCAL_WIRELESS`, `FSR_NET_ROLLBACK`,
+  `bb57f4a`, a 9,000-frame run is bit-identical across `NTR_NO_LOCAL_WIRELESS`, `KQ9E_NET_ROLLBACK`,
   `--wav`/`--audio-buffers` and three different `kq9e_game.dll` builds; it differs between
   `warp2p-red` (`overall_hash=b114884ae2fff191`) and `warp2p-green` / `warp4p-p1`
   (`693b8cd484cb4fff`), and one extra frame adds about 1,633 dispatches. Quote `overall_hash`
@@ -325,7 +325,7 @@ computation and the dispatch pass; the event bodies stay in melonDS, which also 
   never reaches (`NDS::RunFrame` is dead code here).
 - **No replay / rollback in `compare`.** Shadow state is not rewound, so a replayed frame would be
   compared against a scheduler that has moved on. Combining `compare` with `NTR_STATE_TEST` or an
-  enabled `FSR_NET_ROLLBACK` is a hard error, as it is for `NTR_LCD=shadow`, rather than a caveat in
+  enabled `KQ9E_NET_ROLLBACK` is a hard error, as it is for `NTR_LCD=shadow`, rather than a caveat in
   this file. `native` has no such restriction and is covered by `NTR_STATE_TEST`.
 - **The contract.** Eight rules, lettered (a)-(h) in `runtime/src/sched.hpp`, are what a
   replacement has to keep and what a tidier design breaks: the one-shot base clock, the periodic
@@ -350,7 +350,7 @@ already had (see "Who owns each subsystem by default"). `shadow` is accepted as 
   (`runtime/src/timer_shadow.{hpp,cpp}`), comparing each timer's full 32-bit fixed-point `Counter`,
   16-bit `Reload`, 16-bit `Cnt`, and the exact sequence of timer IRQ raises with their timestamps.
   Runtime refuses to start `compare`/`shadow` when `NTR_STATE_TEST` is set or
-  `FSR_NET_ROLLBACK != "0"`. `finish_compare()` exits nonzero on any mismatch or zero `RunTimers`
+  `KQ9E_NET_ROLLBACK != "0"`. `finish_compare()` exits nonzero on any mismatch or zero `RunTimers`
   calls. The destructor only detaches and does not log a spurious failure if `run()` never happened.
 - **`native`:** Routes all `TMxCNT_L`/`TMxCNT_H` reads and writes and `RunTimers` directly to
   `ntr::Timers` via `melonDS::NtrTimer` (`TimerNative`). melonDS's `RunTimers`/`HandleTimerOverflow`
@@ -369,7 +369,7 @@ authoritative and our model is compared against it; in `native` our model is aut
 melonDS's RTC logic is bypassed.
 
 - **No replay / rollback.** `shadow`/`compare` and `native` are mutually exclusive with replay:
-  the shadow refuses to start when `NTR_STATE_TEST` is set or `FSR_NET_ROLLBACK` is enabled, the
+  the shadow refuses to start when `NTR_STATE_TEST` is set or `KQ9E_NET_ROLLBACK` is enabled, the
   same contract as the other comparators.
 - **`shadow` / `compare`:** Compares the serial register protocol state machine
   (command/parameter/result bytes, IO/CS/SCK/SIO, byte counters), the full

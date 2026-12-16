@@ -252,19 +252,19 @@ static void init_wrtrace() {
     static bool inited = false;
     if (inited) return;
     inited = true;
-    if (const char* from = std::getenv("FSR_NET_WRTRACE_FROM"); from && *from) {
+    if (const char* from = std::getenv("KQ9E_NET_WRTRACE_FROM"); from && *from) {
         g_wrtrace_from = std::strtoull(from, nullptr, 10);
     }
-    if (const char* to = std::getenv("FSR_NET_WRTRACE_TO"); to && *to) {
+    if (const char* to = std::getenv("KQ9E_NET_WRTRACE_TO"); to && *to) {
         g_wrtrace_to = std::strtoull(to, nullptr, 10);
     }
-    if (const char* ex = std::getenv("FSR_NET_WRTRACE_EXACT"); ex && *ex && *ex != '0') {
+    if (const char* ex = std::getenv("KQ9E_NET_WRTRACE_EXACT"); ex && *ex && *ex != '0') {
         g_wrtrace_exact = true;
     }
-    if (const char* ch = std::getenv("FSR_NET_WRTRACE_CHANGES"); ch && *ch && *ch != '0') {
+    if (const char* ch = std::getenv("KQ9E_NET_WRTRACE_CHANGES"); ch && *ch && *ch != '0') {
         g_wrtrace_changes = true;
     }
-    const char* env = std::getenv("FSR_NET_WRTRACE");
+    const char* env = std::getenv("KQ9E_NET_WRTRACE");
     if (!env || !*env) return;
     const char* p = env;
     while (*p && g_wrtrace_count < kWrtraceMaxPages) {
@@ -572,8 +572,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         if (mode == "shadow") {
             if (const char* st = std::getenv("NTR_STATE_TEST"); st && st[0])
                 fatal("NTR_LCD=shadow cannot be used with NTR_STATE_TEST (shadow state is not rewound on replay)");
-            if (const char* rb = std::getenv("FSR_NET_ROLLBACK"); rb && std::string(rb) != "0")
-                fatal("NTR_LCD=shadow cannot be used with FSR_NET_ROLLBACK enabled (shadow state is not rewound on rollback)");
+            if (const char* rb = std::getenv("KQ9E_NET_ROLLBACK"); rb && std::string(rb) != "0")
+                fatal("NTR_LCD=shadow cannot be used with KQ9E_NET_ROLLBACK enabled (shadow state is not rewound on rollback)");
             lcd_shadow_ = std::make_unique<LcdShadow>();
             lcd_shadow_->seed(nds->GPU.DispStat[0], nds->GPU.DispStat[1], nds->GPU.VCount);
             melonDS::NtrLcd.ctx = lcd_shadow_.get();
@@ -632,8 +632,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         } else if (mode == "compare" || mode == "shadow") {
             if (const char* st = std::getenv("NTR_STATE_TEST"); st && st[0])
                 fatal("NTR_TIMERS=%s cannot be used with NTR_STATE_TEST (shadow state is not rewound on replay)", tm);
-            if (const char* rb = std::getenv("FSR_NET_ROLLBACK"); rb && std::string(rb) != "0")
-                fatal("NTR_TIMERS=%s cannot be used with FSR_NET_ROLLBACK enabled (shadow state is not rewound on rollback)", tm);
+            if (const char* rb = std::getenv("KQ9E_NET_ROLLBACK"); rb && std::string(rb) != "0")
+                fatal("NTR_TIMERS=%s cannot be used with KQ9E_NET_ROLLBACK enabled (shadow state is not rewound on rollback)", tm);
             melonDS::NtrTimer.melonds_run_timer_calls = 0;
             melonDS::NtrTimer.native = false;
             timer_shadow_ = std::make_unique<TimerShadow>(&frames_);
@@ -673,8 +673,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         } else if (mode == "shadow") {
             if (const char* st = std::getenv("NTR_STATE_TEST"); st && st[0])
                 fatal("NTR_IPC=shadow cannot be used with NTR_STATE_TEST (shadow state is not rewound on replay)");
-            if (const char* rb = std::getenv("FSR_NET_ROLLBACK"); rb && std::string(rb) != "0")
-                fatal("NTR_IPC=shadow cannot be used with FSR_NET_ROLLBACK enabled (shadow state is not rewound on rollback)");
+            if (const char* rb = std::getenv("KQ9E_NET_ROLLBACK"); rb && std::string(rb) != "0")
+                fatal("NTR_IPC=shadow cannot be used with KQ9E_NET_ROLLBACK enabled (shadow state is not rewound on rollback)");
             ipc_shadow_ = std::make_unique<IpcShadow>(&frames_);
             melonDS::NtrIpc.ctx = ipc_shadow_.get();
             melonDS::NtrIpc.irq_raise = &IpcShadow::on_irq_raise;
@@ -711,8 +711,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         } else if (mode == "shadow" || mode == "compare") {
             if (const char* st = std::getenv("NTR_STATE_TEST"); st && st[0])
                 fatal("NTR_DMA=%s cannot be used with NTR_STATE_TEST (shadow state is not rewound on replay)", dm);
-            if (const char* rb = std::getenv("FSR_NET_ROLLBACK"); rb && std::string(rb) != "0")
-                fatal("NTR_DMA=%s cannot be used with FSR_NET_ROLLBACK enabled (shadow state is not rewound on rollback)", dm);
+            if (const char* rb = std::getenv("KQ9E_NET_ROLLBACK"); rb && std::string(rb) != "0")
+                fatal("NTR_DMA=%s cannot be used with KQ9E_NET_ROLLBACK enabled (shadow state is not rewound on rollback)", dm);
             melonDS::NtrDma.melonds_start_calls = 0;
             melonDS::NtrDma.melonds_run_calls = 0;
             melonDS::NtrDma.native = false;
@@ -766,8 +766,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         } else if (mode == "shadow") {
             if (const char* st = std::getenv("NTR_STATE_TEST"); st && st[0])
                 fatal("NTR_SPI=shadow cannot be used with NTR_STATE_TEST (shadow state is not rewound on replay)");
-            if (const char* rb = std::getenv("FSR_NET_ROLLBACK"); rb && std::string(rb) != "0")
-                fatal("NTR_SPI=shadow cannot be used with FSR_NET_ROLLBACK enabled (shadow state is not rewound on rollback)");
+            if (const char* rb = std::getenv("KQ9E_NET_ROLLBACK"); rb && std::string(rb) != "0")
+                fatal("NTR_SPI=shadow cannot be used with KQ9E_NET_ROLLBACK enabled (shadow state is not rewound on rollback)");
             const auto& fw = nds->SPI.GetFirmware();
             spi_shadow_ = std::make_unique<SpiShadow>(&frames_, nds->ConsoleType == 1, fw.Buffer(), fw.Length());
             melonDS::NtrSpi.ctx = spi_shadow_.get();
@@ -805,8 +805,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         if (mode == "shadow" || mode == "compare") {
             if (const char* st = std::getenv("NTR_STATE_TEST"); st && st[0])
                 fatal("NTR_AES=%s cannot be used with NTR_STATE_TEST (shadow state is not rewound on replay)", aes_env);
-            if (const char* rb = std::getenv("FSR_NET_ROLLBACK"); rb && std::string(rb) != "0")
-                fatal("NTR_AES=%s cannot be used with FSR_NET_ROLLBACK enabled (shadow state is not rewound on rollback)", aes_env);
+            if (const char* rb = std::getenv("KQ9E_NET_ROLLBACK"); rb && std::string(rb) != "0")
+                fatal("NTR_AES=%s cannot be used with KQ9E_NET_ROLLBACK enabled (shadow state is not rewound on rollback)", aes_env);
             aes_shadow_ = std::make_unique<AesShadow>(&frames_);
             melonDS::NtrAes.ctx = aes_shadow_.get();
             melonDS::NtrAes.reset_slots = &aes_shadow_reset_slots;
@@ -840,8 +840,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         } else if (mode == "compare" || mode == "shadow") {
             if (const char* st = std::getenv("NTR_STATE_TEST"); st && st[0])
                 fatal("NTR_RTC=%s cannot be used with NTR_STATE_TEST (shadow state is not rewound on replay)", rm);
-            if (const char* rb = std::getenv("FSR_NET_ROLLBACK"); rb && std::string(rb) != "0")
-                fatal("NTR_RTC=%s cannot be used with FSR_NET_ROLLBACK enabled (shadow state is not rewound on rollback)", rm);
+            if (const char* rb = std::getenv("KQ9E_NET_ROLLBACK"); rb && std::string(rb) != "0")
+                fatal("NTR_RTC=%s cannot be used with KQ9E_NET_ROLLBACK enabled (shadow state is not rewound on rollback)", rm);
             melonDS::NtrRtc.melonds_write_calls = 0;
             melonDS::NtrRtc.melonds_clock_timer_calls = 0;
             melonDS::NtrRtc.native = false;
@@ -892,8 +892,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     } else if (sched_mode_ == "compare") {
         if (const char* st = std::getenv("NTR_STATE_TEST"); st && st[0])
             fatal("NTR_SCHED=compare cannot be used with NTR_STATE_TEST (shadow state is not rewound on replay)");
-        if (const char* rb = std::getenv("FSR_NET_ROLLBACK"); rb && std::string(rb) != "0")
-            fatal("NTR_SCHED=compare cannot be used with FSR_NET_ROLLBACK enabled (shadow state is not rewound on rollback)");
+        if (const char* rb = std::getenv("KQ9E_NET_ROLLBACK"); rb && std::string(rb) != "0")
+            fatal("NTR_SCHED=compare cannot be used with KQ9E_NET_ROLLBACK enabled (shadow state is not rewound on rollback)");
         sched_shadow_ = std::make_unique<SchedShadow>();
         sched_shadow_->seed(nds->SchedList, *nds->sched_mask());
         log("sched mode: compare (melonDS authoritative, ntr::Sched shadowing)\n");

@@ -29,7 +29,7 @@ sponsored or endorsed by Nintendo.
 | Dear ImGui | Menus, preferences and the setup screen | MIT |
 | LLVM (clang and lld) | Compiles the recompiled game on the player's own machine | Apache-2.0 with LLVM exceptions |
 | Selawik (Microsoft, bundled in `assets/fonts/`; unmodified, "Selawik" is a reserved font name) | UI body font | SIL OFL 1.1 |
-| TeX Gyre Pagella Bold (GUST e-foundry; converted from CFF OTF to TrueType and renamed "FSR Pagella Bold" for stb_truetype, see `assets/fonts/SOURCES.md`) | UI heading font | GUST Font License (LPPL 1.3c) |
+| TeX Gyre Pagella Bold (GUST e-foundry; converted from CFF OTF to TrueType and renamed "KQ9E Pagella Bold" for stb_truetype, see `assets/fonts/SOURCES.md`) | UI heading font | GUST Font License (LPPL 1.3c) |
 | Inconsolata (Google Fonts, bundled in `assets/fonts/`) | UI monospace font | SIL OFL 1.1 |
 
 This repository collects the extracted licence texts noted above in a `licenses/`

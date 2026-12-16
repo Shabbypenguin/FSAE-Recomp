@@ -145,7 +145,7 @@ void SpuShadow::channel_control(void* ctx, std::uint32_t channel, std::uint32_t 
         for (unsigned i = 0; i < self->sound_group_.size(); ++i) {
             if (self->sound_group_[i] == SoundGroup::Unknown && self->sound_source_[i] == srcAddr) {
                 self->sound_group_[i] = self->source_groups_.find(srcAddr);
-                if (std::getenv("FSR_AUDIO_GROUP_TRACE"))
+                if (std::getenv("KQ9E_AUDIO_GROUP_TRACE"))
                     ntr::log("SPU group backfill: frame=%llu ch=%u src=%08x group=%u\n",
                              (unsigned long long)(self->frames_ ? *self->frames_ : 0), i, srcAddr,
                              unsigned(self->sound_group_[i]));
@@ -162,7 +162,7 @@ void SpuShadow::channel_control(void* ctx, std::uint32_t channel, std::uint32_t 
     const bool observed_source = !owner.bank && group != SoundGroup::Unknown;
     self->sound_group_[channel] = group;
     self->sound_source_[channel] = srcAddr;
-    if (std::getenv("FSR_AUDIO_GROUP_TRACE"))
+    if (std::getenv("KQ9E_AUDIO_GROUP_TRACE"))
         ntr::log("SPU group key-on: frame=%llu ch=%u player=%d track=%d trackptr=%08x cur=%08x bank=%08x src=%08x group=%u%s\n",
                  (unsigned long long)(self->frames_ ? *self->frames_ : 0), channel, owner.player, owner.track,
                  owner.track_ptr, owner.current_sequence, owner.bank, srcAddr, unsigned(group),

@@ -146,7 +146,7 @@ void init_fonts(float ui_scale, const std::filesystem::path& base_dir) {
     namespace fs = std::filesystem;
     const fs::path fonts_dir = base_dir / "fonts";
     const fs::path body_path = fonts_dir / "selawk.ttf";
-    const fs::path heading_path = fonts_dir / "FSRPagella-Bold.ttf";
+    const fs::path heading_path = fonts_dir / "KQ9EPagella-Bold.ttf";
     const fs::path mono_path = fonts_dir / "Inconsolata-Regular.ttf";
 
     auto log_missing = [&](const fs::path& p) {

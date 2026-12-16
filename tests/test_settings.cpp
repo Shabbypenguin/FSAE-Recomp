@@ -29,7 +29,7 @@ static bool write_text(const fs::path& p, const std::string& s) {
 }
 
 int main() {
-    const fs::path dir = fs::temp_directory_path() / "fsr_test_settings";
+    const fs::path dir = fs::temp_directory_path() / "kq9e_test_settings";
     fs::create_directories(dir);
     const fs::path path = dir / "settings.ini";
 

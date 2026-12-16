@@ -39,7 +39,7 @@ LcdLedger::LcdLedger(const std::string& path) : path_(path) {
         return;
     }
     std::fprintf(fp_, "# NTR_LCD_LEDGER v2\n");
-    std::fprintf(fp_, "# WARNING: Only valid for a non-replaying run (no NTR_STATE_TEST, FSR_NET_ROLLBACK=0).\n");
+    std::fprintf(fp_, "# WARNING: Only valid for a non-replaying run (no NTR_STATE_TEST, KQ9E_NET_ROLLBACK=0).\n");
     std::fprintf(fp_, "# Replayed frames are recorded twice and double-counted in the summary.\n");
     std::fprintf(fp_, "# frame numbering: 1-based, matches headless on_frame() frame numbers\n");
     std::fprintf(fp_, "# frame lines d0 d1 hash irqs=[cpu:irq@vcount+cyc,...] dmas=[mode@vcount+cyc,...] ds0 ds1 vc vm0 vm1\n");

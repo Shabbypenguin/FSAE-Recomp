@@ -74,12 +74,12 @@ def capture_one(exe: Path, outdir: Path, name: str, scale: float, strength: int,
     output = outdir / filename
     env = dict(os.environ)
     env.update({
-        "FSR_UI_SCENE": f"filter-{name}",
-        "FSR_UI_SHOT": str(output),
-        "FSR_UI_SCALE": "1",
-        "FSR_UI_FILTER_SCALE": str(scale),
-        "FSR_UI_FILTER_PATTERN": pattern,
-        "FSR_UI_FILTER_STRENGTH": str(strength),
+        "KQ9E_UI_SCENE": f"filter-{name}",
+        "KQ9E_UI_SHOT": str(output),
+        "KQ9E_UI_SCALE": "1",
+        "KQ9E_UI_FILTER_SCALE": str(scale),
+        "KQ9E_UI_FILTER_PATTERN": pattern,
+        "KQ9E_UI_FILTER_STRENGTH": str(strength),
     })
     result = subprocess.run([str(exe)], env=env, check=False, timeout=120)
     if result.returncode != 0 or not output.is_file():

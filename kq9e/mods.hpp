@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace fsr::mods {
+namespace kq9e::mods {
 
 struct ModInfo {
     std::string id;        // folder name under mods/
@@ -33,7 +33,7 @@ struct ModSet {
     bool active() const { return hash != 0; }
 };
 
-// Resolves mods directory: explicit CLI path overrides FSR_MODS_DIR env var, then fallback default_dir.
+// Resolves mods directory: explicit CLI path overrides KQ9E_MODS_DIR env var, then fallback default_dir.
 std::filesystem::path resolve_mods_dir(const std::filesystem::path* cli_dir,
                                        const std::filesystem::path& default_dir);
 
@@ -50,4 +50,4 @@ bool apply_mods(std::vector<uint8_t>& rom, ModSet& set, std::string* error_out =
 // Formats a 64-bit mod hash as 16 lowercase hex chars (or short 8-char tag).
 std::string format_hash(uint64_t h, bool short_tag = false);
 
-}  // namespace fsr::mods
+}  // namespace kq9e::mods

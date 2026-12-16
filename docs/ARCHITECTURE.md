@@ -252,10 +252,10 @@ own ROM, save and build; see [NETPLAY.md](NETPLAY.md) and [ROLLBACK.md](ROLLBACK
 - **Lockstep**: each 56-byte per-player set for a step is exchanged through the relay; a missing set is
   waited for rather than skipped. Step numbers, roster changes and room membership are decided by the
   host. A desync check hashes RAM regions and warns when four or more regions differ on three checks.
-- **Relay** (`kq9e/netplay/relay_main.cpp`, executable `fsr-relay`): rooms, passwords, pings and packet
+- **Relay** (`kq9e/netplay/relay_main.cpp`, executable `kq9e-relay`): rooms, passwords, pings and packet
   forwarding; it runs no game code and stores no game data. The client is `kq9e/netplay/net_client.cpp`.
 - **Rollback** is optional and group-latched: guesses for missing sets are saved and re-run with real
-  data when it arrives. `FSR_NET_ROLLBACK` controls it in headless tests; the app's Auto / Off control is in Preferences → General
+  data when it arrives. `KQ9E_NET_ROLLBACK` controls it in headless tests; the app's Auto / Off control is in Preferences → General
   and shows the current state in the online window. Known open issues: the 3- and 4-player warp routes and
   a 60 s hold when a peer disappears ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 - **Protocol** `kProtocol = 5` (`kq9e/netplay/protocol.hpp`), including a 64-bit mod-set hash: players

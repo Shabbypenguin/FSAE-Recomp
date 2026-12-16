@@ -30,7 +30,7 @@ Usage
 -----
     python tools/ui_smoke.py [path/to/FourSwordsRecomp.exe]
 
-The binary path may also be supplied through the ``FSR_UI_BINARY`` environment
+The binary path may also be supplied through the ``KQ9E_UI_BINARY`` environment
 variable. When neither is given, the script looks for the binary in the default
 build location relative to this repository.
 """
@@ -53,7 +53,7 @@ POLL_INTERVAL = 0.25
 def find_binary(arg):
     if arg:
         return Path(arg)
-    env = os.environ.get("FSR_UI_BINARY")
+    env = os.environ.get("KQ9E_UI_BINARY")
     if env:
         return Path(env)
     # Default: <repo>/build/release/kq9e/FourSwordsRecomp.exe
@@ -76,7 +76,7 @@ def main():
 
     # Work in a clean copy so we never disturb a real build/installation and so
     # the "no ROM" setup path is taken (no game/ directory).
-    with tempfile.TemporaryDirectory(prefix="fsr-ui-smoke-") as td:
+    with tempfile.TemporaryDirectory(prefix="kq9e-ui-smoke-") as td:
         work = Path(td)
         dst = work / binary.name
         shutil.copy2(binary, dst)

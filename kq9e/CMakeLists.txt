@@ -49,19 +49,19 @@ if(KQ9E_ROM)
 endif()
 
 # Online play: the WM stand-in and the relay connection (used by the hooks), and the relay program.
-option(FSR_DEV_NET_SWITCHES "Include test-only network switches" ON)
+option(KQ9E_DEV_NET_SWITCHES "Include test-only network switches" ON)
 add_library(kq9e_netplay STATIC netplay/wm_net.cpp netplay/net_client.cpp)
-target_compile_definitions(kq9e_netplay PUBLIC FSR_DEV_NET_SWITCHES=$<BOOL:${FSR_DEV_NET_SWITCHES}>)
+target_compile_definitions(kq9e_netplay PUBLIC KQ9E_DEV_NET_SWITCHES=$<BOOL:${KQ9E_DEV_NET_SWITCHES}>)
 target_include_directories(kq9e_netplay PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/netplay ${CMAKE_SOURCE_DIR}/runtime/include)
 target_link_libraries(kq9e_netplay PUBLIC ntr_runtime)
 if(WIN32)
   target_link_libraries(kq9e_netplay PUBLIC ws2_32)
 endif()
-add_executable(fsr-relay netplay/relay_main.cpp)
+add_executable(kq9e-relay netplay/relay_main.cpp)
 if(WIN32)
-  target_link_libraries(fsr-relay PRIVATE ws2_32)
+  target_link_libraries(kq9e-relay PRIVATE ws2_32)
   if(NOT MSVC)
-    target_link_options(fsr-relay PRIVATE -static -static-libgcc -static-libstdc++)
+    target_link_options(kq9e-relay PRIVATE -static -static-libgcc -static-libstdc++)
   endif()
 endif()
 
@@ -70,17 +70,17 @@ add_library(kq9e_mods STATIC mods.cpp archive_patch.cpp)
 target_link_libraries(kq9e_mods PUBLIC ntr_common)
 
 # Version header / RC include (single source of truth: VERSION file, read at top-level configure).
-set(FSR_VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/fsr_version.h")
-file(WRITE "${FSR_VERSION_HEADER}"
+set(KQ9E_VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/kq9e_version.h")
+file(WRITE "${KQ9E_VERSION_HEADER}"
   "#pragma once\n"
-  "#define FSR_VERSION_STRING \"${FSR_VERSION}\"\n"
-  "#define FSR_VERSION_DOT4 \"${FSR_VERSION_DOT4}\"\n"
-  "#define FSR_GIT_COMMIT \"${FSR_GIT_COMMIT}\"\n")
-set(FSR_VERSION_RCINC "${CMAKE_CURRENT_BINARY_DIR}/fsr_version.rcinc")
-file(WRITE "${FSR_VERSION_RCINC}"
-  "#define FSR_VER_COMMA ${FSR_VERSION_COMMA}\n"
-  "#define FSR_VER_DOT4 \"${FSR_VERSION_DOT4}\"\n"
-  "#define FSR_VER_STRING \"${FSR_VERSION}\"\n")
+  "#define KQ9E_VERSION_STRING \"${KQ9E_VERSION}\"\n"
+  "#define KQ9E_VERSION_DOT4 \"${KQ9E_VERSION_DOT4}\"\n"
+  "#define KQ9E_GIT_COMMIT \"${KQ9E_GIT_COMMIT}\"\n")
+set(KQ9E_VERSION_RCINC "${CMAKE_CURRENT_BINARY_DIR}/kq9e_version.rcinc")
+file(WRITE "${KQ9E_VERSION_RCINC}"
+  "#define KQ9E_VER_COMMA ${KQ9E_VERSION_COMMA}\n"
+  "#define KQ9E_VER_DOT4 \"${KQ9E_VERSION_DOT4}\"\n"
+  "#define KQ9E_VER_STRING \"${KQ9E_VERSION}\"\n")
 
 # Headless test runner.
 add_executable(kq9e-headless headless.cpp kq9e_hooks.cpp module_loader.cpp)
@@ -132,7 +132,7 @@ add_executable(FourSwordsRecomp WIN32 app.cpp app_settings.cpp paths.cpp online_
                ${KQ9E_ASSETS})
 if(WIN32)
   target_sources(FourSwordsRecomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/res/app.rc)
-  set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/res/app.rc PROPERTIES OBJECT_DEPENDS "${FSR_VERSION_RCINC}")
+  set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/res/app.rc PROPERTIES OBJECT_DEPENDS "${KQ9E_VERSION_RCINC}")
   target_compile_options(FourSwordsRecomp PRIVATE "$<$<COMPILE_LANGUAGE:RC>:/I${CMAKE_CURRENT_BINARY_DIR}>")
 endif()
 target_include_directories(FourSwordsRecomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/runtime/include ${CMAKE_SOURCE_DIR}/runtime/src

@@ -17,7 +17,7 @@ namespace ntr {
 //
 // Observation hooks already on melonDS::NtrSched (a ledger) are chained, not displaced.
 //
-// WARNING: only valid for a non-replaying run (no NTR_STATE_TEST, FSR_NET_ROLLBACK=0): shadow
+// WARNING: only valid for a non-replaying run (no NTR_STATE_TEST, KQ9E_NET_ROLLBACK=0): shadow
 // state is not rewound, so a replayed frame is compared against a scheduler that moved on.
 class SchedShadow {
 public:

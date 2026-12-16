@@ -79,7 +79,7 @@ This product uses a **native 2D renderer**.
 ## M7: Online and LAN multiplayer
 **Result: relay-based play with up to four players, each with their own ROM and save.**
 - [x] WM stand-in and lockstep DataSharing (`kq9e/netplay/wm_net.cpp`), protocol 5
-- [x] Relay and client (`fsr-relay`, `kq9e/netplay/net_client.cpp`); rooms, passwords, pings, reconnect
+- [x] Relay and client (`kq9e-relay`, `kq9e/netplay/net_client.cpp`); rooms, passwords, pings, reconnect
 - [x] Rollback (optional, group-latched) and per-frame savestates ([ROLLBACK.md](ROLLBACK.md))
 - [x] 64-bit mod hash in the room protocol: different mod sets cannot join
 - [x] 2-player warp route verified under relay + rollback; 4-player join works

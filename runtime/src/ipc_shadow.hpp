@@ -12,7 +12,7 @@ namespace ntr {
 
 // Shadow comparator for ntr::Ipc against melonDS::NDS IPC handlers (NTR_IPC=shadow).
 // Off by default; never mutates emulator state.
-// Runtime refuses to start NTR_IPC=shadow when NTR_STATE_TEST is set or FSR_NET_ROLLBACK != "0".
+// Runtime refuses to start NTR_IPC=shadow when NTR_STATE_TEST is set or KQ9E_NET_ROLLBACK != "0".
 class IpcShadow {
 public:
     explicit IpcShadow(const uint64_t* frames);

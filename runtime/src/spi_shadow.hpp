@@ -12,7 +12,7 @@ namespace ntr {
 
 // Shadow comparator for ntr::Spi against melonDS::SPIHost (NTR_SPI=shadow).
 // Off by default; never mutates emulator state.
-// Runtime refuses to start NTR_SPI=shadow when NTR_STATE_TEST is set or FSR_NET_ROLLBACK != "0".
+// Runtime refuses to start NTR_SPI=shadow when NTR_STATE_TEST is set or KQ9E_NET_ROLLBACK != "0".
 class SpiShadow {
 public:
     SpiShadow(const uint64_t* frames, bool is_dsi, const uint8_t* fw_data, size_t fw_size);

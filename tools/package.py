@@ -138,7 +138,7 @@ def resolve_version(explicit: str | None) -> str:
 
 def check_net_switches(build_dir: Path):
     cache = build_dir / "CMakeCache.txt"
-    if not cache.is_file() or "FSR_DEV_NET_SWITCHES:BOOL=OFF" not in cache.read_text(encoding="utf-8").splitlines():
+    if not cache.is_file() or "KQ9E_DEV_NET_SWITCHES:BOOL=OFF" not in cache.read_text(encoding="utf-8").splitlines():
         sys.exit(f"{build_dir}: rebuild without --no-build to disable test-only network switches")
 
 
@@ -214,11 +214,11 @@ def build(target: str, root: Path, build_dir: Path, llvm: Path | None = None):
             extra = [f"-DCMAKE_C_COMPILER={(llvm / 'bin' / 'clang-cl.exe').as_posix()}", f"-DCMAKE_CXX_COMPILER={(llvm / 'bin' / 'clang-cl.exe').as_posix()}",
                      f"-DCMAKE_LINKER={(llvm / 'bin' / 'lld-link.exe').as_posix()}", f"-DCMAKE_RC_COMPILER={(llvm / 'bin' / 'llvm-rc.exe').as_posix()}",
                      f"-DCMAKE_MT={(llvm / 'bin' / 'llvm-mt.exe').as_posix()}"]
-        run(["cmake", "--preset", "release", "-B", build_dir, "-DKQ9E_PACKAGE=ON", "-DFSR_DEV_NET_SWITCHES=OFF", "-DKQ9E_ROM=", "-DCMAKE_BUILD_TYPE=RelWithDebInfo"] + extra, cwd=root)
+        run(["cmake", "--preset", "release", "-B", build_dir, "-DKQ9E_PACKAGE=ON", "-DKQ9E_DEV_NET_SWITCHES=OFF", "-DKQ9E_ROM=", "-DCMAKE_BUILD_TYPE=RelWithDebInfo"] + extra, cwd=root)
         if llvm is not None:
             check_build_compiler(build_dir, llvm)
     else:
-        run(["cmake", "--preset", "linux-release", "-B", build_dir, "-DKQ9E_PACKAGE=ON", "-DFSR_DEV_NET_SWITCHES=OFF", "-DKQ9E_ROM="], cwd=root)
+        run(["cmake", "--preset", "linux-release", "-B", build_dir, "-DKQ9E_PACKAGE=ON", "-DKQ9E_DEV_NET_SWITCHES=OFF", "-DKQ9E_ROM="], cwd=root)
     run(["cmake", "--build", build_dir], cwd=root)
     run(["ctest", "--test-dir", build_dir, "--output-on-failure"], cwd=root)
 
@@ -269,7 +269,7 @@ def copy_fonts(stage: Path):
         sys.exit(f"bundled fonts missing: {fonts_src}")
     out = stage / "fonts"
     out.mkdir(exist_ok=True)
-    wanted = {"selawk.ttf", "selawkb.ttf", "FSRPagella-Bold.ttf", "Inconsolata-Regular.ttf", "Inconsolata-Bold.ttf", "SOURCES.md"}
+    wanted = {"selawk.ttf", "selawkb.ttf", "KQ9EPagella-Bold.ttf", "Inconsolata-Regular.ttf", "Inconsolata-Bold.ttf", "SOURCES.md"}
     for name in sorted(wanted):
         src = fonts_src / name
         if not src.exists():
@@ -406,7 +406,7 @@ def package_linux(args):
     build_dir = Path("/build/pkg-linux")  # (inside the container: a bind-mounted folder is slow)
     if not args.no_build:
         run(["git", "config", "--global", "--add", "safe.directory", "*"])
-        run(["cmake", "--preset", "linux-release", "-S", "/src", "-B", build_dir, "-DKQ9E_PACKAGE=ON", "-DFSR_DEV_NET_SWITCHES=OFF", "-DKQ9E_ROM="], cwd="/src")
+        run(["cmake", "--preset", "linux-release", "-S", "/src", "-B", build_dir, "-DKQ9E_PACKAGE=ON", "-DKQ9E_DEV_NET_SWITCHES=OFF", "-DKQ9E_ROM="], cwd="/src")
         run(["cmake", "--build", build_dir], cwd="/src")
         env = dict(os.environ, LIBGL_ALWAYS_SOFTWARE="1")
         run(["xvfb-run", "-a", "-s", "-screen 0 1280x720x24", "ctest", "--test-dir", build_dir, "--output-on-failure"], cwd="/src", env=env)

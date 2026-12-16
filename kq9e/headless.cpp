@@ -240,7 +240,7 @@ public:
         }
     }
 
-    fsr::net::RbInput live;  // the script's input now (rollback records it per frame)
+    kq9e::net::RbInput live;  // the script's input now (rollback records it per frame)
 
     void refresh_input() {
         if (input_file.empty()) return;
@@ -283,12 +283,12 @@ public:
                 live.pressed = input_state.keys;
                 live.tx = input_state.touch ? input_state.tx : -1;
                 live.ty = input_state.ty;
-                if (!fsr::net::rollback_rerunning()) {  // (re-running: the recorded input instead, see rollback_point)
+                if (!kq9e::net::rollback_rerunning()) {  // (re-running: the recorded input instead, see rollback_point)
                     rt->set_buttons(input_state.keys, input_state.keys);
                     if (input_state.touch) rt->touch(input_state.tx, input_state.ty);
                     else rt->release_touch();
                 }
-            } else if (rt && !fsr::net::rollback_rerunning()) {
+            } else if (rt && !kq9e::net::rollback_rerunning()) {
                 rt->set_buttons(0, 0);
                 rt->release_touch();
             }
@@ -300,7 +300,7 @@ public:
             live.pressed = it->first == frame ? it->second.keys : 0;
             live.tx = it->second.touch ? it->second.tx : -1;
             live.ty = it->second.ty;
-            if (it->first == frame && !fsr::net::rollback_rerunning()) {
+            if (it->first == frame && !kq9e::net::rollback_rerunning()) {
                 rt->set_buttons(it->second.keys, it->second.keys);
                 if (it->second.touch) rt->touch(it->second.tx, it->second.ty);
                 else rt->release_touch();
@@ -310,51 +310,51 @@ public:
         if (shot_every && frame % shot_every == 0 && f.top && f.bottom) write_ppm(f);
         // Renderer checks (NTR_FRAME_HASHES=file): a hash of both screens per frame, to compare two renderers' runs.
         if (static FILE* hf = std::getenv("NTR_FRAME_HASHES") ? std::fopen(std::getenv("NTR_FRAME_HASHES"), "w") : nullptr;
-            hf && f.top && f.bottom && !fsr::net::rollback_rerunning()) {
+            hf && f.top && f.bottom && !kq9e::net::rollback_rerunning()) {
             const uint64_t h = frame_fb_hash(f);
             std::fprintf(hf, "%llu %016llx\n", (unsigned long long)frame, (unsigned long long)h);
             std::fflush(hf);
         }
         // State hash dump (NTR_STATE_HASHES=file): one line per frame with Frame::state_hash (includes cpu.cycles).
         if (static FILE* sf = std::getenv("NTR_STATE_HASHES") ? std::fopen(std::getenv("NTR_STATE_HASHES"), "w") : nullptr;
-            sf && !fsr::net::rollback_rerunning()) {
+            sf && !kq9e::net::rollback_rerunning()) {
             std::fprintf(sf, "%llu %016llx\n", (unsigned long long)frame, (unsigned long long)f.state_hash);
             std::fflush(sf);
         }
         if (frame % 300 == 0 && target_fps <= 0.0)
             std::fprintf(stderr, "frame %llu (%.2f ms emulation)\n", (unsigned long long)frame, f.emu_ms);
         // Online: held between frames while a player's data is missing, as the app does.
-        // Testing: FSR_NET_GIVEUP_MS=n presses "Return to lobby" after holding n ms for an away player.
-        static const long giveup = std::getenv("FSR_NET_GIVEUP_MS") ? std::atol(std::getenv("FSR_NET_GIVEUP_MS")) : -1;
+        // Testing: KQ9E_NET_GIVEUP_MS=n presses "Return to lobby" after holding n ms for an away player.
+        static const long giveup = std::getenv("KQ9E_NET_GIVEUP_MS") ? std::atol(std::getenv("KQ9E_NET_GIVEUP_MS")) : -1;
         auto t0 = std::chrono::steady_clock::now();
         int last_sec = -1;
-        while (fsr::net::holding()) {
-            fsr::net::idle();
-            const auto hi = fsr::net::hold_info();
+        while (kq9e::net::holding()) {
+            kq9e::net::idle();
+            const auto hi = kq9e::net::hold_info();
             const long ms = long(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
-            if (ms / 1000 != last_sec && hi.kind != fsr::net::HoldKind::Lag) {
+            if (ms / 1000 != last_sec && hi.kind != kq9e::net::HoldKind::Lag) {
                 last_sec = int(ms / 1000);
                 std::fprintf(stderr, "hold frame %llu: %s %s, %d s left\n", (unsigned long long)frame,
-                             hi.kind == fsr::net::HoldKind::Away ? "away" : "self-lost", hi.who.c_str(), hi.seconds_left);
+                             hi.kind == kq9e::net::HoldKind::Away ? "away" : "self-lost", hi.who.c_str(), hi.seconds_left);
             }
-            if (giveup >= 0 && hi.kind != fsr::net::HoldKind::Lag && ms >= giveup) {
+            if (giveup >= 0 && hi.kind != kq9e::net::HoldKind::Lag && ms >= giveup) {
                 std::fprintf(stderr, "return to lobby at frame %llu\n", (unsigned long long)frame);
-                fsr::net::return_to_lobby();
+                kq9e::net::return_to_lobby();
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        fsr::net::net_note_outer_hold_us(
+        kq9e::net::net_note_outer_hold_us(
             uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count()));
-        if (const std::string e = fsr::net::last_event(); !e.empty()) std::fprintf(stderr, "event: %s\n", e.c_str());
+        if (const std::string e = kq9e::net::last_event(); !e.empty()) std::fprintf(stderr, "event: %s\n", e.c_str());
         // Rollback: save the machine for this frame boundary, or go back (then this returns in an earlier frame).
-        if (static const char* off = std::getenv("FSR_NET_DIRECT_OFF_FRAME"); off && frame == uint64_t(std::atoll(off))) {
+        if (static const char* off = std::getenv("KQ9E_NET_DIRECT_OFF_FRAME"); off && frame == uint64_t(std::atoll(off))) {
             std::fprintf(stderr, "net: turning direct connections off at frame %llu (test)\n", (unsigned long long)frame);
-            fsr::net::set_direct(false);
+            kq9e::net::set_direct(false);
         }
-        if (rt) fsr::net::rollback_point(live, frame);
-        if (frame % 600 == 0 && fsr::net::rollback_active())
-            std::fprintf(stderr, "rollback: %s\n", fsr::net::rollback_stats().c_str());
-        if (target_fps > 0.0 && !fsr::net::rollback_rerunning()) {
+        if (rt) kq9e::net::rollback_point(live, frame);
+        if (frame % 600 == 0 && kq9e::net::rollback_active())
+            std::fprintf(stderr, "rollback: %s\n", kq9e::net::rollback_stats().c_str());
+        if (target_fps > 0.0 && !kq9e::net::rollback_rerunning()) {
             const auto now = std::chrono::steady_clock::now();
             const double busy_ms =
                 pace_init ? std::chrono::duration<double, std::milli>(now - frame_start_tp).count() : f.emu_ms;
@@ -455,10 +455,10 @@ int main(int argc, char** argv) {
     std::string rom_path, module_path, script_path, input_file_path, wav_path, mods_dir;
     HeadlessHost host;
     ntr::RuntimeOptions options;
-    options.music_volume = gain_env_percent("FSR_MUSIC_GAIN", 100);
-    options.sfx_volume = gain_env_percent("FSR_SFX_GAIN", 100);
-    options.low_health_volume = gain_env_percent("FSR_LOWHEALTH_GAIN", 100);
-    if (const char* hp = std::getenv("FSR_POKE_HP"); hp && *hp) {
+    options.music_volume = gain_env_percent("KQ9E_MUSIC_GAIN", 100);
+    options.sfx_volume = gain_env_percent("KQ9E_SFX_GAIN", 100);
+    options.low_health_volume = gain_env_percent("KQ9E_LOWHEALTH_GAIN", 100);
+    if (const char* hp = std::getenv("KQ9E_POKE_HP"); hp && *hp) {
         char* end = nullptr;
         const long value = std::strtol(hp, &end, 10);
         if (end != hp && !*end) options.debug_low_hp_value = static_cast<int>(std::clamp(value, 0l, 255l));
@@ -510,7 +510,7 @@ int main(int argc, char** argv) {
     if (!arm9i_is_plain(plain_rom)) ntr::vnand::modcrypt_decrypt(plain_rom);
     options.expected_rom_sha1 = ntr::to_hex(ntr::sha1(plain_rom));
     uint8_t requested_language = 1;
-    if (const char* language_env = std::getenv("FSR_LANGUAGE"); language_env && language_env[0]) {
+    if (const char* language_env = std::getenv("KQ9E_LANGUAGE"); language_env && language_env[0]) {
         char* end = nullptr;
         const long parsed = std::strtol(language_env, &end, 10);
         if (end != language_env && *end == '\0' && parsed >= 0 && parsed <= 255)
@@ -521,15 +521,15 @@ int main(int argc, char** argv) {
     // [MODS] Apply NitroFS mods before booting Runtime and expose the mod hash to netplay.
     {
         const std::filesystem::path cli_mods = mods_dir;
-        fsr::mods::ModSet mod_set = fsr::mods::scan_mods(
-            fsr::mods::resolve_mods_dir(mods_dir.empty() ? nullptr : &cli_mods, {}));
+        kq9e::mods::ModSet mod_set = kq9e::mods::scan_mods(
+            kq9e::mods::resolve_mods_dir(mods_dir.empty() ? nullptr : &cli_mods, {}));
         std::string mod_err;
-        if (!fsr::mods::apply_mods(rom, mod_set, &mod_err)) {
+        if (!kq9e::mods::apply_mods(rom, mod_set, &mod_err)) {
             std::fprintf(stderr, "mods error: %s\n", mod_err.c_str());
             return 1;
         }
-        fsr::net::set_game_region(rom.size() >= 0x10 ? reinterpret_cast<const char*>(rom.data() + 0x0C) : "");
-        fsr::net::set_mod_info(mod_set.hash, mod_set.summary);
+        kq9e::net::set_game_region(rom.size() >= 0x10 ? reinterpret_cast<const char*>(rom.data() + 0x0C) : "");
+        kq9e::net::set_mod_info(mod_set.hash, mod_set.summary);
     }
     if (!script_path.empty()) host.script = load_script(script_path);
     if (!input_file_path.empty()) {
@@ -571,11 +571,11 @@ int main(int argc, char** argv) {
         return 1;
     }
     host.rt = rt.get();
-    fsr::net::rollback_attach(rt.get());
-    // The GUI enables rollback from settings via fsr::net::set_rollback(...); headless has no settings UI,
-    // so read it from the FSR_NET_ROLLBACK env var ("0" disables, unset leaves it off = existing behaviour).
-    if (const char* rb = std::getenv("FSR_NET_ROLLBACK"); rb && std::strcmp(rb, "0") != 0) {
-        fsr::net::set_rollback(true);
+    kq9e::net::rollback_attach(rt.get());
+    // The GUI enables rollback from settings via kq9e::net::set_rollback(...); headless has no settings UI,
+    // so read it from the KQ9E_NET_ROLLBACK env var ("0" disables, unset leaves it off = existing behaviour).
+    if (const char* rb = std::getenv("KQ9E_NET_ROLLBACK"); rb && std::strcmp(rb, "0") != 0) {
+        kq9e::net::set_rollback(true);
     }
     int rc = rt->run();
     bool writes_ok = true;

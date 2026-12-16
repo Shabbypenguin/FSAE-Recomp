@@ -77,7 +77,7 @@ SchedLedger::SchedLedger(const std::string& path) : path_(path) {
     }
     std::setvbuf(fp_, nullptr, _IOFBF, 1u << 20);
     std::fprintf(fp_, "# NTR_SCHED_LEDGER v1\n");
-    std::fprintf(fp_, "# WARNING: Only valid for a non-replaying run (no NTR_STATE_TEST, FSR_NET_ROLLBACK=0).\n");
+    std::fprintf(fp_, "# WARNING: Only valid for a non-replaying run (no NTR_STATE_TEST, KQ9E_NET_ROLLBACK=0).\n");
     std::fprintf(fp_, "# Replayed frames are recorded twice and double-counted in the summary.\n");
     std::fprintf(fp_, "# D <sys_timestamp> <event_id> <funcid> <param> <lateness>\n");
 }

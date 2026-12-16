@@ -12,7 +12,7 @@ namespace kq9e {
 // Apply the Sanctuary Stone palette and rounding to the current ImGui context.
 void apply_theme();
 
-// Load the bundled UI fonts (Selawik body, FSR Pagella Bold headings,
+// Load the bundled UI fonts (Selawik body, KQ9E Pagella Bold headings,
 // Inconsolata mono) from fonts/ next to the executable into the current ImGui
 // font atlas at `ui_scale` times their base pixel sizes. Falls back to
 // ImGui's default font (and logs a clear message) when a file is missing.

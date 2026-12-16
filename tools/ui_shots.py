@@ -69,10 +69,10 @@ def check_modal_widths(exe, outdir):
         name = "{}_{}x{}.png".format(scene, w, h)
         outpath = outdir / name
         env = dict(os.environ)
-        env["FSR_UI_SCENE"] = scene
-        env["FSR_UI_SHOT"] = str(outpath)
-        env["FSR_UI_SCALE"] = "1"
-        env["FSR_UI_VIEWPORT"] = viewport
+        env["KQ9E_UI_SCENE"] = scene
+        env["KQ9E_UI_SHOT"] = str(outpath)
+        env["KQ9E_UI_SCALE"] = "1"
+        env["KQ9E_UI_VIEWPORT"] = viewport
         proc = subprocess.run([str(exe)], env=env, capture_output=True, text=True, timeout=120)
         stderr = proc.stderr or ""
         # collect modal item widths (may repeat per frame; keep last-seen per label)
@@ -146,11 +146,11 @@ def main():
                 name = "{}_{}x{}.png".format(scene, *map(int, args.viewport.lower().split("x")))
             outpath = outdir / name
             env = dict(os.environ)
-            env["FSR_UI_SCENE"] = scene
-            env["FSR_UI_SHOT"] = str(outpath)
-            env["FSR_UI_SCALE"] = str(scale)
+            env["KQ9E_UI_SCENE"] = scene
+            env["KQ9E_UI_SHOT"] = str(outpath)
+            env["KQ9E_UI_SCALE"] = str(scale)
             if args.viewport:
-                env["FSR_UI_VIEWPORT"] = args.viewport
+                env["KQ9E_UI_VIEWPORT"] = args.viewport
             # keep other env clean
             subprocess.run([str(exe)], env=env, check=False, timeout=120)
             produced.append(str(outpath))

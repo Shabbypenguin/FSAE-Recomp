@@ -4,7 +4,7 @@ All modding, archive-tooling, and netplay compatibility changes are tagged with 
 
 ## Stage A: `mods/` Folder & Runtime NitroFS Overrides
 
-Place mod folders under `mods/` next to `FourSwordsRecomp.exe` (or override the path via `--mods-dir <path>` or `FSR_MODS_DIR=<path>`):
+Place mod folders under `mods/` next to `FourSwordsRecomp.exe` (or override the path via `--mods-dir <path>` or `KQ9E_MODS_DIR=<path>`):
 
 ```
 mods/
@@ -31,7 +31,7 @@ mods/
 
 ## Multiplayer Mod-Hash Verification
 
-- After applying active mods, `fsr::mods::apply_mods()` hashes the effective sorted NitroFS overrides (`hash = 0` when vanilla).
+- After applying active mods, `kq9e::mods::apply_mods()` hashes the effective sorted NitroFS overrides (`hash = 0` when vanilla).
 - `kq9e_netplay` (`protocol.hpp`, `wm_net.cpp`, `online_ui.cpp`) broadcasts this 64-bit hash in `kPaths`, `kParentState`, and `kChildState` (as a backward-compatible trailing field: a reader that does not know it ignores the extra bytes; the current protocol is 5).
 - Mismatched players can still chat in the relay room (flagged `[mod mismatch]` in the Online panel with a warning banner), while `scan_tick()` and `on_child_state()` prevent mismatched players from joining the same in-game wireless group and silently desyncing.
 

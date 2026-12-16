@@ -24,18 +24,18 @@ into a scratch directory, verified, and copied here. Python was run with `-I`.
 - Source package: https://www.gust.org.pl/projects/e-foundry/tex-gyre/pagella/tg_pagella-otf-2_609-31_03_2026.zip (SHA-256 `1fa1284bf30aefa1885ec5ce6c26b24d160104b331b1978a85a2a8b3c781737d`, 493858 bytes)
 - Source font converted: `texgyrepagella-bold.otf` v2.609 (SHA-256 `81ec1eb07255f86216d89cb88af2193c7657d7595adaa15863aff82d42d3ab32`, 225176 bytes, 1621 glyphs, CFF outlines).
 
-**Conversion note (GFL):** the shipped `FSRPagella-Bold.ttf` was derived from
+**Conversion note (GFL):** the shipped `KQ9EPagella-Bold.ttf` was derived from
 `texgyrepagella-bold.otf` by converting CFF outlines to TrueType outlines
 (`fontTools` + `cu2qu`, Python `-I`, in a scratch directory) so it can be
 loaded by stb_truetype (our Dear ImGui build has no FreeType backend). Per the
-GFL, the derived font was renamed to "FSR Pagella Bold" / `FSRPagella-Bold`
+GFL, the derived font was renamed to "KQ9E Pagella Bold" / `KQ9EPagella-Bold`
 (name table family/full/postscript updated; original copyright preserved with a
 conversion note). The GFL text is kept in `GUST-FONT-LICENSE.txt`. No other
 glyph or metric changes were made.
 
 | File | SHA-256 | Size (bytes) | Source URL |
 |---|---|---:|---|
-| `FSRPagella-Bold.ttf` | `437a04183b7f81cbd559236a6e6788935cb0a86c9f8b4d5ebd1277105460ab87` | 306504 | derived from `texgyrepagella-bold.otf` (see above) |
+| `KQ9EPagella-Bold.ttf` | `437a04183b7f81cbd559236a6e6788935cb0a86c9f8b4d5ebd1277105460ab87` | 306504 | derived from `texgyrepagella-bold.otf` (see above) |
 | `GUST-FONT-LICENSE.txt` | `49ea6cb9257bbee0a3979c48a774cd221550ac1c20c95549efe45fc99cc18050` | 1377 | https://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt |
 
 ## Inconsolata (UI monospace)

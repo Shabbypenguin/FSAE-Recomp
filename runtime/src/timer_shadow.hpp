@@ -13,7 +13,7 @@ namespace ntr {
 
 // Shadow comparator for ntr::Timers against melonDS::NDS::RunTimers (NTR_TIMERS=shadow).
 // Off by default; never mutates emulator state.
-// Runtime refuses to start NTR_TIMERS=shadow when NTR_STATE_TEST is set or FSR_NET_ROLLBACK != "0".
+// Runtime refuses to start NTR_TIMERS=shadow when NTR_STATE_TEST is set or KQ9E_NET_ROLLBACK != "0".
 class TimerShadow {
 public:
     explicit TimerShadow(const uint64_t* frames);

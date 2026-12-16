@@ -205,7 +205,7 @@ selects the game language (ids 1–5, falling back as in the setup screen when t
 dump does not support it).
 
 The program lands at `build/release/kq9e/FourSwordsRecomp.exe` (with
-`kq9e-headless.exe` and `fsr-relay.exe` beside it).
+`kq9e-headless.exe` and `kq9e-relay.exe` beside it).
 
 To build the game module at build time instead of on first run (faster iteration):
 
@@ -299,7 +299,7 @@ build, but players may use different game languages. USA and Europe players stil
 share a room — the game's own wireless layer filters by a game ID that differs between
 regions — so cross-region play is impossible for now.
 
-To host your own relay instead, run `fsr-relay.exe --port 27400` and add `127.0.0.1` in
+To host your own relay instead, run `kq9e-relay.exe --port 27400` and add `127.0.0.1` in
 the same window; the relay list is saved to `settings.ini`.
 
 Rollback netcode is available and is what you want on any connection with latency. The

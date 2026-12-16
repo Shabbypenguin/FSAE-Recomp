@@ -94,7 +94,7 @@ The sources of evidence are:
   of the first replayed frame after a load can differ; `Native2D::PostSavestate()` re-takes `DrawSprites(0)`.
 - Netplay logs: `rollback: N steps on a guess, M rollbacks`, desync checks and their region counts,
   `hold frame ... away Pn`, and the harness's PASS/FAIL summary. Diagnostic switches
-  (`FSR_NET_HASH_EVERY`, `FSR_NET_RBDBG`, `FSR_NET_WRTRACE`, `FSR_NET_LAG_MS`) are listed in
+  (`KQ9E_NET_HASH_EVERY`, `KQ9E_NET_RBDBG`, `KQ9E_NET_WRTRACE`, `KQ9E_NET_LAG_MS`) are listed in
   [NETPLAY_TESTING.md](netplay.md) and in the netplay sources.
 - `logs/log-<pid>.txt` beside the executable (in the `logs/` folder, which keeps the
   last 10 `log-<pid>.txt` files - each capped at 2 MiB, the current run's file never

@@ -12,7 +12,7 @@ namespace ntr {
 
 // Shadow comparator for ntr::Dma against melonDS::DMA (NTR_DMA=shadow).
 // Off by default; never mutates emulator state.
-// Runtime refuses to start NTR_DMA=shadow when NTR_STATE_TEST is set or FSR_NET_ROLLBACK != "0".
+// Runtime refuses to start NTR_DMA=shadow when NTR_STATE_TEST is set or KQ9E_NET_ROLLBACK != "0".
 class DmaShadow {
 public:
     explicit DmaShadow(const uint64_t* frames);

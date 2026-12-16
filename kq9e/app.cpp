@@ -32,7 +32,7 @@
 #include <vector>
 
 #include "app_settings.hpp"
-#include "fsr_version.h"
+#include "kq9e_version.h"
 #include "game_language.hpp"
 #include "log_redaction.hpp"
 #include "log_retention.hpp"
@@ -310,7 +310,7 @@ public:
     // [MODS] In-app Mods manager window state.
     bool show_mods = false, mods_restart_needed = false;
     fs::path mods_dir;
-    fsr::mods::ModSet mod_ui_set;
+    kq9e::mods::ModSet mod_ui_set;
     kq9e::OnlineWindow online{settings, [this] { settings_changed(); }, [this](const std::string& m) { notify(m); }};
     enum PrefsTab { TabNone = -1, TabVideo, TabAudio, TabControls, TabGeneral };
     int open_tab = TabNone;       // select this Preferences tab on the next frame
@@ -386,7 +386,7 @@ public:
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         float scale = SDL_GetWindowDisplayScale(window);
         if (!(scale > 0.5f)) scale = 1.f;
-        if (const char* se = std::getenv("FSR_UI_SCALE")) {
+        if (const char* se = std::getenv("KQ9E_UI_SCALE")) {
             try { float s = std::stof(se); if (s == 1.f || s == 2.f || s == 3.f) scale = s; } catch (...) {}
         }
         ui_display_scale = scale;
@@ -418,17 +418,17 @@ public:
     }
 
     void run_ui_shot(const std::string& scene, const std::string& out_path) {
-        if (const char* code = std::getenv("FSR_UI_REGION"))
+        if (const char* code = std::getenv("KQ9E_UI_REGION"))
             game_region = kq9e::region_for_game_code(code);
         int ui_scale = 1;
-        if (const char* se = std::getenv("FSR_UI_SCALE")) {
+        if (const char* se = std::getenv("KQ9E_UI_SCALE")) {
             try { float s = std::stof(se); if (s == 1.f || s == 2.f || s == 3.f) ui_scale = int(s); } catch (...) {}
         }
         const bool is_setup = (scene.rfind("setup-", 0) == 0);
         const bool is_filter_scene = (scene.rfind("filter-", 0) == 0);
         float filter_dst_scale = 2.f;
         bool custom_filter_scale = false;
-        if (const char* se = std::getenv("FSR_UI_FILTER_SCALE")) {
+        if (const char* se = std::getenv("KQ9E_UI_FILTER_SCALE")) {
             try {
                 const float s = std::stof(se);
                 if (std::isfinite(s) && s >= 1.f && s <= 6.f) {
@@ -443,7 +443,7 @@ public:
         int base_h = is_setup ? 620 : (narrow ? 790 : (scene == "prefs-controls-short" ? 560 : 800));
         int w = base_w * ui_scale;
         int h = base_h * ui_scale;
-        if (const char* viewport = std::getenv("FSR_UI_VIEWPORT")) {
+        if (const char* viewport = std::getenv("KQ9E_UI_VIEWPORT")) {
             int vw = 0, vh = 0;
             if (std::sscanf(viewport, "%dx%d", &vw, &vh) == 2 && vw > 0 && vh > 0) {
                 w = vw;
@@ -492,14 +492,14 @@ public:
             else if (scene == "filter-dscolour") fidx = 10;
             settings.filter = fidx;
             settings.filter_strength = 85;
-            if (const char* se = std::getenv("FSR_UI_FILTER_STRENGTH")) {
+            if (const char* se = std::getenv("KQ9E_UI_FILTER_STRENGTH")) {
                 try {
                     const int value = std::stoi(se);
                     if (value >= 0 && value <= 100) settings.filter_strength = value;
                 } catch (...) {}
             }
             settings.smooth = false;
-            const char* pattern_env = std::getenv("FSR_UI_FILTER_PATTERN");
+            const char* pattern_env = std::getenv("KQ9E_UI_FILTER_PATTERN");
             const bool flat_pattern = pattern_env && std::string(pattern_env) == "flat";
             const bool gradient_x = pattern_env && std::string(pattern_env) == "gradient-x";
             void* px; int pitch;
@@ -546,11 +546,11 @@ kq9e::ui_shot::write_png(renderer, out_path);
             draw_menu_bar();
             if (show_prefs) draw_prefs();
             if (show_about) draw_help();
-            if (std::getenv("FSR_UI_SHOT") && (show_prefs || show_about)) {
-                std::ofstream log(std::string(std::getenv("FSR_UI_SHOT")) + ".layout.txt");
+            if (std::getenv("KQ9E_UI_SHOT") && (show_prefs || show_about)) {
+                std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
                 int overlaps = 0;
                 int text_outside_content = 0;
-                log << "scene=" << std::getenv("FSR_UI_SCENE") << " items=" << g_debug_items.size() << "\n";
+                log << "scene=" << std::getenv("KQ9E_UI_SCENE") << " items=" << g_debug_items.size() << "\n";
                 for (size_t i = 0; i < g_debug_items.size(); ++i) {
                     const auto& a = g_debug_items[i].second;
                     if (g_debug_items[i].first.rfind("text:", 0) == 0 && g_debug_content_valid &&
@@ -576,7 +576,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
             if (online.open) online.draw();
             static bool logged_fonts = false;
-            if (!logged_fonts && std::getenv("FSR_UI_SHOT")) {
+            if (!logged_fonts && std::getenv("KQ9E_UI_SHOT")) {
                 logged_fonts = true;
                 int measured_w = (int)std::lround(ImGui::CalcTextSize("Whole-number scaling only (sharpest)").x);
                 std::fprintf(stderr, "ui: scale=%d body=%dpx heading=%dpx mono=%dpx measured=%dpx\n",
@@ -1162,7 +1162,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         // [MODS] Mods menu for inspecting active hash, toggling mods, or opening mods/.
         if (ImGui::BeginMenu("Mods")) {
             if (ImGui::MenuItem("Manage mods...", nullptr, false, game_started)) {
-                mod_ui_set = fsr::mods::scan_mods(mods_dir, true);
+                mod_ui_set = kq9e::mods::scan_mods(mods_dir, true);
                 show_mods = true;
             }
             if (ImGui::MenuItem("Open mods folder")) {
@@ -1226,7 +1226,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const float em = ImGui::GetFontSize();
         const float ui = em / 13.f;
         const ImGuiViewport* vp = ImGui::GetMainViewport();
-        const bool ui_shot = (std::getenv("FSR_UI_SHOT") != nullptr);
+        const bool ui_shot = (std::getenv("KQ9E_UI_SHOT") != nullptr);
         if (ui_shot)
             ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f,
                                            vp->WorkPos.y + (vp->WorkSize.x < 700.f * kq9e::ui_scale() ? 24.f : 80.f)),
@@ -1248,7 +1248,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         g_debug_items.clear();
         g_debug_content_valid = false;
         auto record_item = [&](const char* name) {
-            if (!std::getenv("FSR_UI_SHOT")) return;
+            if (!std::getenv("KQ9E_UI_SHOT")) return;
             g_debug_items.emplace_back(name, DebugRect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
         };
         auto record_text = [&](const char* name) { record_item(name); };
@@ -1304,7 +1304,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
         bool changed = false;
         if (ImGui::BeginChild("##prefs_scroll", ImVec2(0, 0), ImGuiChildFlags_None)) {
-            if (const char* sc = std::getenv("FSR_UI_SCENE"))
+            if (const char* sc = std::getenv("KQ9E_UI_SCENE"))
                 if (std::string(sc).find("short") != std::string::npos) {
                     static int _frame = 0;
                     _frame++;
@@ -1562,7 +1562,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
                         if (ImGui::Combo("Online rollback", &rb, "Auto\0Off\0")) {
                             settings.rollback = rb == 0;
-                            fsr::net::set_rollback(settings.rollback);
+                            kq9e::net::set_rollback(settings.rollback);
                             changed = true;
                         }
                         ImGui::PushTextWrapPos(0.f);
@@ -1573,7 +1573,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         record_text("text: rollback help");
                         ImGui::Spacing();
                         if (ImGui::Checkbox("Allow direct connections", &settings.direct)) {
-                            fsr::net::set_direct(settings.direct);
+                            kq9e::net::set_direct(settings.direct);
                             changed = true;
                         }
                         ImGui::PushTextWrapPos(0.f);
@@ -1584,9 +1584,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                             "Only turn it on when playing with people you trust.");
                         ImGui::PopTextWrapPos();
                         record_text("text: direct connection help");
-                        if (!fsr::net::rollback_available())
+                        if (!kq9e::net::rollback_available())
                             ImGui::TextDisabled("(Not available here: this build cannot save the game's state.)");
-                        else if (fsr::net::rollback_too_slow())
+                        else if (kq9e::net::rollback_too_slow())
                             ImGui::TextDisabled("(Off for now: this PC could not keep up. Restart the game to try again.)");
                     }
                     ImGui::Separator();
@@ -1691,10 +1691,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                    {pos.x + size.x - pad.x, pos.y + size.y - pad.y}};
                 g_debug_content_valid = true;
                 ImGui::TextUnformatted(kTitle);
-                if (std::getenv("FSR_UI_SHOT"))
+                if (std::getenv("KQ9E_UI_SHOT"))
                     g_debug_items.emplace_back("text:About title",
                                                DebugRect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
-                ImGui::TextDisabled("Version %s", FSR_VERSION_STRING);
+                ImGui::TextDisabled("Version %s", KQ9E_VERSION_STRING);
                 ImGui::Spacing();
                 ImGui::TextWrapped("A static recompilation of The Legend of Zelda: Four Swords Anniversary Edition (DSiWare), "
                                    "built on this PC from your own ROM. Not affiliated with Nintendo.");
@@ -1703,7 +1703,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 ImGui::Spacing();
                 const char* url = "https://github.com/Shabbypenguin/FSAE-Recomp";
                 if (ImGui::TextLink(url) && !SDL_OpenURL(url)) notify(std::string("Could not open project link: ") + SDL_GetError());
-                if (std::getenv("FSR_UI_SHOT"))
+                if (std::getenv("KQ9E_UI_SHOT"))
                     g_debug_items.emplace_back("text:Project link",
                                                DebugRect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
             }
@@ -1720,10 +1720,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
             ImGui::End();
             return;
         }
-        ImGui::Text("Active: %s (hash %s)", fsr::net::local_mod_summary().c_str(),
-                    fsr::mods::format_hash(fsr::net::local_mod_hash()).c_str());
+        ImGui::Text("Active: %s (hash %s)", kq9e::net::local_mod_summary().c_str(),
+                    kq9e::mods::format_hash(kq9e::net::local_mod_hash()).c_str());
         ImGui::SameLine();
-        if (ImGui::Button("Rescan")) mod_ui_set = fsr::mods::scan_mods(mods_dir, true);
+        if (ImGui::Button("Rescan")) mod_ui_set = kq9e::mods::scan_mods(mods_dir, true);
         ImGui::SameLine();
         if (ImGui::Button("Open folder")) {
             std::error_code ec;
@@ -1758,7 +1758,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 ImGui::TableNextColumn();
                 bool on = m.enabled;
                 if (ImGui::Checkbox("##on", &on)) {
-                    if (fsr::mods::set_mod_enabled(m, on)) mods_restart_needed = true;
+                    if (kq9e::mods::set_mod_enabled(m, on)) mods_restart_needed = true;
                     else notify("Could not save the mod setting for " + m.name + ".");
                 }
                 ImGui::TableNextColumn();
@@ -1895,9 +1895,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
         game_started = true;
         // Rollback re-running frames after a wrong guess: as fast as possible, nothing shown or sampled (the recorded
         // input is replayed by rollback_point).
-        if (fsr::net::rollback_rerunning()) {
+        if (kq9e::net::rollback_rerunning()) {
             uint64_t hf = 0;
-            fsr::net::rollback_point({}, hf);
+            kq9e::net::rollback_point({}, hf);
             return true;
         }
         if (f.top && f.bottom) {
@@ -1916,7 +1916,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
         // Paused while a window or dialog is open: keep drawing the UI until it closes.
         // (Never while playing online: the others would wait too.)
-        while (settings.pause_in_menus && !fsr::net::online() && ui_blocks_game() && !stopping()) {
+        while (settings.pause_in_menus && !kq9e::net::online() && ui_blocks_game() && !stopping()) {
             SDL_Delay(15);
             handle_events();
             poll_dialog();
@@ -1928,20 +1928,20 @@ kq9e::ui_shot::write_png(renderer, out_path);
         // Holding Start (keyboard or controller) for 1.5 s presses "Return to lobby" in the drop popup.
         uint64_t start_since = 0;
         const auto hold_t0 = std::chrono::steady_clock::now();
-        while (fsr::net::holding() && !stopping()) {
-            fsr::net::idle();
+        while (kq9e::net::holding() && !stopping()) {
+            kq9e::net::idle();
             SDL_Delay(4);
             handle_events();
             poll_dialog();
-            const auto kind = fsr::net::hold_info().kind;
-            const bool popup = kind == fsr::net::HoldKind::Away || kind == fsr::net::HoldKind::SelfLost;
+            const auto kind = kq9e::net::hold_info().kind;
+            const bool popup = kind == kq9e::net::HoldKind::Away || kind == kq9e::net::HoldKind::SelfLost;
             const uint32_t held = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | (ui_blocks_game() ? 0 : pad_buttons());
             const uint64_t now = SDL_GetTicksNS();
             if (popup && (held & kq9e::button_info(kq9e::BtnStart).mask)) {
                 if (!start_since) start_since = now;
                 online.hold_progress = float(double(now - start_since) / 1.5e9);
                 if (online.hold_progress >= 1.f) {
-                    fsr::net::return_to_lobby();
+                    kq9e::net::return_to_lobby();
                     start_since = 0;
                     online.hold_progress = 0;
                 }
@@ -1952,7 +1952,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             render();
             next_frame = SDL_GetTicksNS();
         }
-        fsr::net::net_note_outer_hold_us(
+        kq9e::net::net_note_outer_hold_us(
             uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - hold_t0).count()));
         online.hold_progress = 0;
         if (stopping()) return false;
@@ -1984,13 +1984,13 @@ kq9e::ui_shot::write_png(renderer, out_path);
         // Rollback: save the machine at this frame boundary (or, after a wrong guess, go back: then this returns, true,
         // in the frame that state was saved in, and the frames since run again).
         {
-            fsr::net::RbInput live;
+            kq9e::net::RbInput live;
             live.held = keys;
             live.pressed = keys & ~prev_held;
             live.tx = hit ? tx : -1;
             live.ty = ty;
             uint64_t hf = 0;
-            if (fsr::net::rollback_point(live, hf)) return true;
+            if (kq9e::net::rollback_point(live, hf)) return true;
         }
 
         // Pace to the DS frame rate; let the audio queue (about 3 frames) absorb jitter.
@@ -2002,7 +2002,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     void on_audio(const int16_t* samples, size_t frames) override {
-        if (!audio || fsr::net::rollback_rerunning()) return;  // (frames run again after a rollback: heard already)
+        if (!audio || kq9e::net::rollback_rerunning()) return;  // (frames run again after a rollback: heard already)
         if (SDL_GetAudioStreamQueued(audio) > 48000 * 4 / 4) SDL_ClearAudioStream(audio);  // over 250 ms behind
         SDL_PutAudioStreamData(audio, samples, int(frames * 4));
     }
@@ -2026,7 +2026,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
 // The setup screen: asks for the ROM (file dialog or drag and drop) and builds the game. False if the player quits.
 bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebuild_now, fs::path initial_rom) {
-    const char* scene_env = std::getenv("FSR_UI_SCENE");
+    const char* scene_env = std::getenv("KQ9E_UI_SCENE");
     const std::string scene = scene_env ? scene_env : "";
     const bool dev = (scene.rfind("setup-", 0) == 0);
     struct Shared {
@@ -2219,7 +2219,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         ImDrawList* dl = ImGui::GetWindowDrawList();
         g_debug_items.clear();
         auto record_setup_text = [&](const char* name) {
-            if (std::getenv("FSR_UI_SHOT"))
+            if (std::getenv("KQ9E_UI_SHOT"))
                 g_debug_items.emplace_back(std::string("text:") + name,
                                            DebugRect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
         };
@@ -2552,8 +2552,8 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             kq9e::draw_corner_brackets(dl, wpos, ImVec2(wpos.x + wsz.x, wpos.y + wsz.y));
         }
         record_setup_text("Quit");
-        if (std::getenv("FSR_UI_SHOT")) {
-            std::ofstream report(std::string(std::getenv("FSR_UI_SHOT")) + ".layout.txt");
+        if (std::getenv("KQ9E_UI_SHOT")) {
+            std::ofstream report(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
             int overlaps = 0;
             int text_outside_content = 0;
             for (size_t i = 0; i < g_debug_items.size(); ++i) {
@@ -2640,16 +2640,16 @@ int main(int argc, char** argv) {
     prune_logs(log_dir, current_log_name);
     cap_existing_fatal_log(log_dir);
     {
-        std::string startup = std::string("Four Swords Recomp ") + FSR_VERSION_STRING + " started";
-        if (FSR_GIT_COMMIT[0] != '\0') {
+        std::string startup = std::string("Four Swords Recomp ") + KQ9E_VERSION_STRING + " started";
+        if (KQ9E_GIT_COMMIT[0] != '\0') {
             startup += " (commit ";
-            startup += FSR_GIT_COMMIT;
+            startup += KQ9E_GIT_COMMIT;
             startup += ")";
         }
         app.log(startup);
     }
     // Through App::log so netplay lines and runtime diagnostics share one lock on the same file.
-    fsr::net::set_net_log_sink([&app](const std::string& line) noexcept {
+    kq9e::net::set_net_log_sink([&app](const std::string& line) noexcept {
         try {
             app.log(line);
         } catch (...) {
@@ -2684,7 +2684,7 @@ int main(int argc, char** argv) {
     if (!app.init()) return 1;
     app.apply_settings();
 
-    const bool ui_shot_mode = (std::getenv("FSR_UI_SCENE") != nullptr) && (std::getenv("FSR_UI_SHOT") != nullptr);
+    const bool ui_shot_mode = (std::getenv("KQ9E_UI_SCENE") != nullptr) && (std::getenv("KQ9E_UI_SHOT") != nullptr);
     kq9e::setup::Status setup_status;
     if (!ui_shot_mode) {
     // The unattended option intentionally performs setup without the interactive confirmation state.
@@ -2703,8 +2703,8 @@ int main(int argc, char** argv) {
     app.enumerate_gamepads();
     }
     if (ui_shot_mode) {
-        std::string scene = std::getenv("FSR_UI_SCENE");
-        std::string shot = std::getenv("FSR_UI_SHOT");
+        std::string scene = std::getenv("KQ9E_UI_SCENE");
+        std::string shot = std::getenv("KQ9E_UI_SHOT");
         app.run_ui_shot(scene, shot);
         app.shutdown();
         return 0;
@@ -2720,20 +2720,20 @@ int main(int argc, char** argv) {
     } else {
         app.boot_language = 1;
     }
-    // [MODS] Scan base/mods (or --mods-dir / FSR_MODS_DIR), apply NitroFS overrides, and share mod hash with netplay.
-    app.mods_dir = fsr::mods::resolve_mods_dir(has_cli_mods_dir ? &cli_mods_dir : nullptr, base / "mods");
-    fsr::mods::ModSet mod_set = fsr::mods::scan_mods(app.mods_dir);
-    app.mod_ui_set = fsr::mods::scan_mods(app.mods_dir, true);
+    // [MODS] Scan base/mods (or --mods-dir / KQ9E_MODS_DIR), apply NitroFS overrides, and share mod hash with netplay.
+    app.mods_dir = kq9e::mods::resolve_mods_dir(has_cli_mods_dir ? &cli_mods_dir : nullptr, base / "mods");
+    kq9e::mods::ModSet mod_set = kq9e::mods::scan_mods(app.mods_dir);
+    app.mod_ui_set = kq9e::mods::scan_mods(app.mods_dir, true);
     {
         std::string mod_err;
-        if (!fsr::mods::apply_mods(rom, mod_set, &mod_err)) {
+        if (!kq9e::mods::apply_mods(rom, mod_set, &mod_err)) {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kTitle, ("Could not apply mods: " + mod_err).c_str(),
                                      app.window);
             app.shutdown();
             return 1;
         }
-        fsr::net::set_game_region(rom.size() >= 0x10 ? reinterpret_cast<const char*>(rom.data() + 0x0C) : "");
-        fsr::net::set_mod_info(mod_set.hash, mod_set.summary);
+        kq9e::net::set_game_region(rom.size() >= 0x10 ? reinterpret_cast<const char*>(rom.data() + 0x0C) : "");
+        kq9e::net::set_mod_info(mod_set.hash, mod_set.summary);
     }
     ntr::GameCode code;
     if (!kq9e::load_module(module_path, base, code, rom.size() >= 0x10 ? reinterpret_cast<const char*>(rom.data() + 0x0C) : "")) {
@@ -2765,9 +2765,9 @@ int main(int argc, char** argv) {
             return 1;
         }
         app.rt = rt.get();
-        fsr::net::rollback_attach(rt.get());
-        fsr::net::set_rollback(app.settings.rollback);
-        fsr::net::set_direct(app.settings.direct);
+        kq9e::net::rollback_attach(rt.get());
+        kq9e::net::set_rollback(app.settings.rollback);
+        kq9e::net::set_direct(app.settings.direct);
         rc = rt->run();
         app.save_window_size(true);
         app.rt = nullptr;
