@@ -8,10 +8,10 @@ their own dump.
 
 | Check | Result |
 |---|---|
-| `ctest --test-dir build/release` | **14/14** pass on Windows (counted on Windows; every configured test is ROM-free), including the `native2d` golden pixels and the `melonds_patch` guard |
-| Reduced build (`KQ9E_BUILD_GAME=OFF`, release preset) | **10/10** pass from a fresh configure (the reduced set configured when the game targets are omitted) |
-| Copyright guard (`tools/check_no_game_data.py`) | clean over at least **1,122** files (run it for the current count) |
-| Docs links (`python tools/check_docs_links.py`) | all OK |
+| `ctest --test-dir build/release` | **17/17** pass on Windows (counted on Windows; every configured test is ROM-free), including the `native2d` golden pixels, the `console_ui` and `update_check` tests, and the `melonds_patch` guard |
+| Reduced build (`KQ9E_BUILD_GAME=OFF`, release preset) | **13/13** pass from a fresh configure (the reduced set configured when the game targets are omitted) |
+| Copyright guard (`tools/check_no_game_data.py`) | clean over **1,145** files |
+| Docs links (`python tools/check_docs_links.py`) | **97 OK** |
 | melonDS patch reverse-check | clean against base `48afbe4`; the vendored melonDS gained only a notification hook for channel-enable writes (the patch is zero-context, so the checker uses `--unidiff-zero`) |
 | USA state-hash baseline | reproduces byte for byte (4,240 records, sha256 `9BE8CBCE99A25734A0919492F52DD47FBC5E845C6A38161C7CC36DB6A260430C`) |
 | Audio gains at 100% | bit-identical output; the per-group gains are host settings, never part of savestates or the desync hash |
@@ -21,7 +21,10 @@ their own dump.
 
 - Boots through the title screen, file select and the multiplayer lobby into the Chambers of
   Insight, in single player and online, from a USA or Europe dump.
-- Two-player online play with rollback, over a relay or a direct connection.
+- Two-player online play over a relay or a direct connection. This release is delay-based
+  lockstep: rollback netcode exists in the engine but is disabled here and its Preferences
+  control has been removed (headless tests enable it with `KQ9E_NET_ROLLBACK=1` /
+  `tools/netplay-test.ps1 -Rollback`; legacy `rollback = auto` in `settings.ini` is ignored).
 - USA and Europe game-language selection is saved in `settings.ini`. Mixed-language rooms are
   allowed: the desync check ignores the language-text blocks (15 USA / 14 Europe, plus shared
   block 8489) and the sprite-attribute (OAM) shadow tail. Verified over the public relay with
@@ -33,6 +36,21 @@ their own dump.
 - Keyboard and gamepad input, four screen layouts and ten screen filters plus None (Sharp
   pixels, Smooth edges, CRT, Scanlines (240p), LCD Grid (DSi Subpixel), Handheld Color
   (GBA LUT), LCD Grid + Handheld Color, CRT Plus, Edge Smoothing, DS Colour).
+- Optional Console UI mode (`console_ui` in `settings.ini`, Preferences > General checkbox, or
+  `KQ9E_CONSOLE_UI=1/0` persisted back to `settings.ini`; `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it
+  the default in console builds): a controller-first full-screen home screen with PLAY /
+  ONLINE / PREFERENCES / QUIT cards in their Link colours (green, red, blue, violet),
+  left/right + `A`/`B`, hold `A` ~1.2 s on Quit to quit; in game, `R3` toggles the Online
+  window, holding `L2`+`R2` shows the other screen only while held, and holding
+  `Start`+`Select` ~0.5 s returns home. The ONLINE card currently opens the legacy Online play
+  window; the dedicated console Online screen is the next slice. Off, the desktop app is
+  unchanged. See [README.md](README.md) Interface and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Update notices: one background GitHub releases check at launch (plain HTTPS GET, ~4 s
+  timeout, off the UI thread, once per run, nothing from the game or settings sent). A newer
+  stable release shows a gold notice in the desktop menu bar and in the console UI beside the
+  version; clicking opens the release page. Nothing is downloaded, failed/offline checks are
+  silent, and prereleases/drafts are ignored (Windows WinHTTP; Linux libcurl when available
+  at build time, otherwise disabled).
 - Redesigned Four Swords-era UI with bundled fonts; Preferences is fixed-size with only the
   tab content scrolling. The setup screen fits the default 514 px window and the Online play
   dialogs keep a fixed width. The app shows its version in Help > About (with the
@@ -80,9 +98,9 @@ describe this build. The game's ARM9 and ARM7 code runs as recompiled native cod
 ## Known limitations
 
 Six numbered limitations, plus five short residual limits, are recorded in
-[KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The most player-visible is that rollback disables
-itself on a machine too slow to snapshot every frame, and the session continues on the
-delay-based path.
+[KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). The most player-visible is that rollback is disabled
+in this release (the engine keeps it for headless tests only), so every online session runs
+on the delay-based path.
 
 ## Where to go next
 

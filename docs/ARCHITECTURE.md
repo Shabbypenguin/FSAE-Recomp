@@ -12,7 +12,7 @@
 | Two screens on one window | Layouts in `kq9e/app.cpp`: stacked, side-by-side, single screen, and large + small; screens can be swapped. |
 | Native 2D rendering | `RuntimeOptions::video.renderer` defaults to `Renderer::Native2D` in `kq9e/app.cpp`; `NTR_RENDERER=melonds` selects melonDS's software renderer for comparisons. |
 | Screen filters | `kq9e/screen_filter.cpp`: None, Sharp pixels, Smooth edges, CRT, Scanlines (240p), LCD Grid (DSi Subpixel), Handheld Color (GBA LUT), LCD Grid + Handheld Color, CRT Plus, Edge Smoothing and DS Colour, on SDL's GPU renderer when a Vulkan driver is present. |
-| Online multiplayer | The game's wireless layer is replaced by a native WM service, a lockstep DataSharing service and a small relay; rollback is optional. No WFC revival servers are used. |
+| Online multiplayer | The game's wireless layer is replaced by a native WM service, a lockstep DataSharing service and a small relay; rollback exists in the engine but is disabled in this release (test-only via `KQ9E_NET_ROLLBACK=1`). No WFC revival servers are used. |
 | Mods | NitroFS overrides and per-entry archive patches from `mods/`; the mod-set hash is announced in rooms. |
 | Controller and keyboard play | SDL3 input, rebindable in Preferences; the bottom screen accepts mouse touches. |
 
@@ -57,7 +57,7 @@ engine code behind those features; none of it is exposed by `kq9e/`.
 ├── common/src/        # ROM parsing, AES, SHA-1, BLZ/LZ11, NitroFS patching, process
 ├── tools/             # package.py, check_no_game_data.py, rominfo, mod asset tools,
 │   │                 #   netplay-test.ps1
-├── tests/             # fourteen tests in the full Windows build (13 on Linux), every configured test ROM-free
+├── tests/             # seventeen tests in the full Windows build (16 on Linux), every configured test ROM-free
 ├── third_party/       # melonDS (vendored snapshot), SDL3, Dear ImGui; patches under kq9e/patches/
 └── docs/
 ```
@@ -236,11 +236,45 @@ for headings and Inconsolata for monospace, so the UI does not read Windows font
   pruned, plus `ntr-fatal.log`, truncated at start when oversized;
   credential-style values and absolute paths in both logs are redacted), `mods/` (`kq9e/paths.cpp`,
   [README.md](../README.md)).
-- **Online play window**: `kq9e/online_ui.cpp` - relay choice, room create/join, seats and rollback
-  state; details in [NETPLAY.md](NETPLAY.md).
+- **Online play window**: `kq9e/online_ui.cpp` - relay choice, room create/join, seats, pings and
+  room chat; details in [NETPLAY.md](NETPLAY.md).
+- **Console UI mode (optional)**: `kq9e/console_ui.cpp` (+ `console_ui_logic.hpp`) drawn from
+  `kq9e/app.cpp`; see the subsection below.
+- **Update notice**: `kq9e/update_check.cpp`; see the subsection below.
 
 Not present: a start screen with presets, an icon patched into the executable, a crash dialog, a *Report an
-issue* button, an update banner, and TOML settings.
+issue* button, and TOML settings.
+
+### Console UI mode
+
+When `console_ui` is enabled the desktop menu bar is replaced by a controller-first, full-screen
+home screen in the original storybook style: four cards — PLAY, ONLINE, PREFERENCES, QUIT — with the
+selected card in its Link colour (Play green, Online red, Preferences blue, Quit violet). Left/right
+navigate, `A` selects, `B` goes back (on the home screen it closes the Preferences/Online windows);
+Quit needs `A` held for about 1.2 s while a ring fills. Enable it with the `console_ui` key in
+`settings.ini`, the **Console UI** checkbox in Preferences > General, or `KQ9E_CONSOLE_UI=1`/`0`
+(persisted to `settings.ini`); building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default
+(console builds). Enabling it switches the Stacked layout to **Single screen** (top screen, main).
+In game the pad chords are: `R3` toggles the Online window, holding `L2`+`R2` shows the other screen
+only while held (momentary, after ~150 ms), and holding `Start`+`Select` for ~0.5 s returns to the
+home screen — closing the Online/Preferences windows and stopping game input, including from an
+online room (it does not itself leave the room; **Leave room** does). `Select`/`Start` alone stay
+game buttons. Offline the game waits behind the home screen; online the session keeps running
+behind it with input suppressed. The ONLINE card currently opens the legacy Online play window; the
+dedicated console Online screen (relay list, rooms, chat, Launch game) is being built in the next
+slice and is not described here. With `console_ui` off the desktop app is unchanged (the game boots
+straight in, menu bar, `F2`/`F3`). Design mockups are in `design/` (`design/png/console-home-anim.gif`).
+
+### Update notice
+
+At launch the app makes one background check of the GitHub releases API
+(`api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest`): a plain HTTPS GET with a ~4 s
+timeout, off the UI thread, once per run, sending nothing from the game or settings. If a newer
+stable release exists, a gold notice shows on the right of the desktop menu bar (`Update: vX`) and
+at the top right of the console home screen beside the version (`Update available: vX`); clicking
+either opens the release page in the browser. Nothing is downloaded, offline/failed checks are
+silent, and prereleases/drafts are ignored. Windows uses WinHTTP; Linux uses libcurl when available
+at build time, otherwise the check is disabled.
 
 ## 8. Networking
 
@@ -254,10 +288,13 @@ own ROM, save and build; see [NETPLAY.md](NETPLAY.md) and [ROLLBACK.md](ROLLBACK
   host. A desync check hashes RAM regions and warns when four or more regions differ on three checks.
 - **Relay** (`kq9e/netplay/relay_main.cpp`, executable `kq9e-relay`): rooms, passwords, pings and packet
   forwarding; it runs no game code and stores no game data. The client is `kq9e/netplay/net_client.cpp`.
-- **Rollback** is optional and group-latched: guesses for missing sets are saved and re-run with real
-  data when it arrives. `KQ9E_NET_ROLLBACK` controls it in headless tests; the app's Auto / Off control is in Preferences → General
-  and shows the current state in the online window. Known open issues: the 3- and 4-player warp routes and
-  a 60 s hold when a peer disappears ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+- **Rollback** exists in the engine but is disabled in this release: the Preferences
+  Auto / Off control has been removed, the desktop app forces rollback off, and an existing
+  `settings.ini` value (`rollback = auto`) is ignored. It is group-latched and enabled only
+  for headless tests (`KQ9E_NET_ROLLBACK=1`; `tools/netplay-test.ps1 -Rollback`): guesses for
+  missing sets are saved and re-run with real data when it arrives. Known open issues: the 3-
+  and 4-player warp routes and a 60 s hold when a peer disappears
+  ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 - **Protocol** `kProtocol = 5` (`kq9e/netplay/protocol.hpp`), including a 64-bit mod-set hash: players
   with different mods cannot join the same group. Rooms are also tagged per game region, so USA
   and Europe players cannot share a room — the game's wireless layer filters by a game ID that
@@ -274,19 +311,20 @@ through the relay only.
 ## 9. Quality-of-life backlog (initial)
 
 Implemented: save import/export/delete and `saves/backups/`; screen layouts and screen filters; mod
-loading and the Mods menu; room chat and optional direct connections in the online UI; rollback; and the
-fixed hotkeys above. Open: the 3- and 4-player warp routes and the "communication error" drop
-in automated runs.
+loading and the Mods menu; room chat and optional direct connections in the online UI; the engine
+rollback implementation (disabled in this release, test-only); the optional console UI mode and the
+update notice; and the fixed hotkeys above. Open: the 3- and 4-player warp routes and the
+"communication error" drop in automated runs.
 
 ## 10. Testing strategy
 
-- **Unit tests**: `ctest --test-dir build/release` runs fourteen tests in the full Windows
-  build (counted on Windows; the Linux build configures 13, without the Windows-only
-  `ui_smoke`) — `common`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`,
-  `game_language`, `settings`, `protocol`, `desync_blocks`, `ui_smoke` (Windows) and the
-  `melonds_patch` guard. Every configured test is ROM-free; the reduced
-  `KQ9E_BUILD_GAME=OFF` build configures ten of them (`tests/CMakeLists.txt`,
-  [README.md](../README.md)).
+- **Unit tests**: `ctest --test-dir build/release` runs seventeen tests in the full Windows
+  build (counted on Windows; the Linux build configures 16, without the Windows-only
+  `ui_smoke`) — `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`,
+  `kq9e_layout`, `game_language`, `settings`, `protocol`, `console_ui`, `desync_blocks`,
+  `update_check`, `ui_smoke` (Windows) and the `melonds_patch` guard. Every configured test
+  is ROM-free; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen of them
+  (`tests/CMakeLists.txt`, [README.md](../README.md)).
 - **State and renderer checks**: `NTR_STATE_TEST=1` in `kq9e-headless` prints `0 differ` when a
   savestate round trip matches; `NTR_FRAME_HASHES` compares rendered frames; `NTR_ARM7=interp` and
   `NTR_RENDERER=melonds` provide bisection and renderer parity checks.

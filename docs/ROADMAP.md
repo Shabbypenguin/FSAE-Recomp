@@ -68,6 +68,9 @@ This product uses a **native 2D renderer**.
 - [x] Preferences tabs: Video, Audio, Controls, General; settings in `settings.ini`
 - [x] Rebindable keyboard/gamepad inputs; mouse on the bottom screen as touch
 - [x] Hotkeys: F1 Preferences, F2 layout, F3 / right-stick click swap, F11 / Alt+Enter fullscreen, Esc menu bar
+- [x] Optional console UI mode: controller-first home screen (PLAY / ONLINE / PREFERENCES / QUIT),
+  in-game `R3` / hold `L2`+`R2` / hold `Start`+`Select` chords; off by default,
+  `KQ9E_CONSOLE_UI_DEFAULT=ON` for console builds ([ARCHITECTURE.md](ARCHITECTURE.md))
 - [x] Built-in setup screen and native file dialog; a chosen ROM path or dropped file is verified and
   held at a **Ready to build** confirmation until **Build** is pressed (unattended forms: `--setup-only`,
   `--setup-and-run`)
@@ -80,9 +83,12 @@ This product uses a **native 2D renderer**.
 **Result: relay-based play with up to four players, each with their own ROM and save.**
 - [x] WM stand-in and lockstep DataSharing (`kq9e/netplay/wm_net.cpp`), protocol 5
 - [x] Relay and client (`kq9e-relay`, `kq9e/netplay/net_client.cpp`); rooms, passwords, pings, reconnect
-- [x] Rollback (optional, group-latched) and per-frame savestates ([ROLLBACK.md](ROLLBACK.md))
+- [x] Rollback in the engine (group-latched, per-frame savestates); verified in headless tests,
+  disabled in this release's desktop app — test-only via `KQ9E_NET_ROLLBACK=1`
+  ([ROLLBACK.md](ROLLBACK.md))
 - [x] 64-bit mod hash in the room protocol: different mod sets cannot join
-- [x] 2-player warp route verified under relay + rollback; 4-player join works
+- [x] 2-player warp route verified under relay + rollback (rollback enabled in the test harness);
+  4-player join works
 - [x] `tools/netplay-test.ps1` drives 2-4 instances; `-Warp` is 2-player only ([NETPLAY_TESTING.md](testing/netplay.md))
 - [x] Stutter at lobby launch and room transitions fixed: menu payloads are chained at `2 x ds_delay`
   steps, so a stall occurs when `2 x delay x 16.67 ms < RTT`; fixed by freezing the RTT-negotiated delay
@@ -105,13 +111,15 @@ This product uses a **native 2D renderer**.
 ## M8: Release packaging
 **Result: a package with no game code, data or keys.**
 - [x] `FourSwordsRecomp.exe` builds with `cmake --preset release` / `cmake --build --preset release`
-- [x] Fourteen tests are configured in the full Windows build (counted on Windows; 13 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows) and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures ten ([README.md](../README.md), [TESTING.md](testing/README.md))
+- [x] Seventeen tests are configured in the full Windows build (counted on Windows; 16 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows), the `console_ui` and `update_check` tests, and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen ([README.md](../README.md), [TESTING.md](testing/README.md))
 - [x] `tools/package.py windows` builds a zip with the program, compiler and licences
 - [x] `python tools/package.py linux` builds an AppImage in Docker; not verified here
 - [x] `.github/workflows/release.yml` attaches both packages and checksums to a draft pre-release on `v*` tags
 - [x] Package scan plus `tools/check_no_game_data.py` guard
 - [ ] Verify the Linux package and publish a draft release
-- [ ] No update checker or in-app issue reporting in this product
+- [x] Update checker ([PACKAGING.md](PACKAGING.md)): one background GitHub releases check at
+  launch, notice only — nothing is downloaded
+- [ ] No in-app issue reporting in this product
 
 ## M9: Native hardware
 **Result: all game code and hardware run as native code, with melonDS kept only as the reference to

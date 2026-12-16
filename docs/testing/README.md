@@ -92,7 +92,8 @@ The sources of evidence are:
   renderer comparisons. Note: under `NTR_RENDERER=melonds` (or `NTR_RENDER_CHECK=1`, whose `GetFramebuffers()`
   exposes `SoftRenderer`'s buffers), `SoftRenderer::PostSavestate()` does not re-take line 0 sprites, so line 0
   of the first replayed frame after a load can differ; `Native2D::PostSavestate()` re-takes `DrawSprites(0)`.
-- Netplay logs: `rollback: N steps on a guess, M rollbacks`, desync checks and their region counts,
+- Netplay logs: `rollback: N steps on a guess, M rollbacks` (only when a headless test enables
+  rollback; it is disabled in the desktop app), desync checks and their region counts,
   `hold frame ... away Pn`, and the harness's PASS/FAIL summary. Diagnostic switches
   (`KQ9E_NET_HASH_EVERY`, `KQ9E_NET_RBDBG`, `KQ9E_NET_WRTRACE`, `KQ9E_NET_LAG_MS`) are listed in
   [NETPLAY_TESTING.md](netplay.md) and in the netplay sources.
@@ -161,15 +162,16 @@ therefore run both sides on the same slot, back-to-back with nothing else runnin
 
 ## Checks that run without a ROM
 
-`ctest --test-dir build/release` runs the configured tests, every one of which is ROM-free: fourteen
-in the full Windows build (counted on Windows; the Linux build configures 13, without the
-Windows-only `ui_smoke`) — `common`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`,
-`kq9e_layout`, `game_language`, `settings`, `protocol`, `desync_blocks`, `ui_smoke` (Windows)
-and the `melonds_patch` guard (`tests/CMakeLists.txt`). The reduced `KQ9E_BUILD_GAME=OFF`
-build configures ten of them. `mods` uses
+`ctest --test-dir build/release` runs the configured tests, every one of which is ROM-free: seventeen
+in the full Windows build (counted on Windows; the Linux build configures 16, without the
+Windows-only `ui_smoke`) — `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`,
+`kq9e_layout`, `game_language`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`,
+`ui_smoke` (Windows) and the `melonds_patch` guard (`tests/CMakeLists.txt`). The reduced `KQ9E_BUILD_GAME=OFF`
+build configures thirteen of them. `mods` uses
 synthetic fixtures for the BLZ/LZ11 codecs and NitroFS patching; `cia` validates synthetic CIA
 container metadata only; `desync_blocks` uses synthetic table data only; `protocol` checks the relay wire format
-and mod hash; `kq9e_layout` pins the on-disk paths. `python tools/check_no_game_data.py` must report
+and mod hash; `console_ui` checks card selection and the in-game chords; `update_check` checks
+semver/version comparison and GitHub release JSON parsing (no network); `kq9e_layout` pins the on-disk paths. `python tools/check_no_game_data.py` must report
 clean before a commit. `input` also carries the per-module unit tests (`lcd_state`, `sched`, `timers`,
 `ipc`, `dma`, `spi`, `rtc`, `mem_map`). Configure the ROM-free build **with the release preset**
 (`cmake --preset release -B build/nogame -DKQ9E_BUILD_GAME=OFF`): without it the default generator is

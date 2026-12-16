@@ -72,7 +72,7 @@ game is a module loaded at run time, not code linked into the distributed execut
 | Setup UI | An ImGui setup screen inside the application (`kq9e/app.cpp`), with a native file dialog. A dump chosen in the dialog, dropped on the window, or given as a command-line ROM path is checked first; the screen then shows a **Ready to build** confirmation with the detected dump and the languages it supports, and the recompile starts only when **Build** is pressed. Unattended: `FourSwordsRecomp.exe --setup-only <rom-or-cia> [--language <id>]` builds and exits, and `--setup-and-run <rom-or-cia>` then starts the game. |
 | Data location | Everything lives beside the executable: `game/`, `saves/`, `settings.ini`, `logs/` (the last 10 `log-<pid>.txt` files, one per running instance, truncated at start and each capped at 2 MiB - the current run's file is never pruned - plus `ntr-fatal.log`, truncated at start when oversized; credential-style values and absolute paths in both logs are redacted to `<redacted>` / `<path>` by the shared scrubber), `mods/`. There is no per-user AppData directory and no `portable.txt` mode. |
 | Rebuild trigger | `game/manifest.ini` records `format`, `generator`, `region`, `abi`, `rom_plain_sha1`, `rom` and `module`; `generator` hashes the recompiler revision, ABI version, embedded config and module header. The generated module also embeds its ROM SHA-1 and config id (module ABI version 3) and the runtime checks them at startup; a mismatch is reported as a message instead of crashing. A manifest or identity mismatch asks for setup again — from an earlier build, Setup rebuilds the rejected `game/` folder once from the kept `game/rom.nds` copy. |
-| Updates | Not present: no update-check or self-replacement code was found in `kq9e/`. |
+| Updates | Notice only (`kq9e/update_check.cpp`): one background GitHub releases check at launch; a newer stable release shows a clickable notice (desktop menu bar / console home screen). Nothing is downloaded and there is no self-replacement. Windows uses WinHTTP; Linux uses libcurl when available at build time, otherwise the check is disabled. |
 | Licence | GPL-3.0-or-later; `NOTICE.md` carries the notices. |
 
 ## 3. Shape of the solution
@@ -119,8 +119,21 @@ option for mods (README.md).
 
 ### Update check
 
-No update check exists in this tree. The release workflow creates draft releases; the application does not
-check for updates.
+At launch the app makes one background check of the GitHub releases API
+(`api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest`): a plain HTTPS GET with a ~4 s
+timeout, off the UI thread, once per run, sending nothing from the game or settings. If a newer
+stable release exists, a gold notice shows in the desktop menu bar (`Update: vX`) and at the top
+right of the console home screen (`Update available: vX`); clicking opens the release page. Nothing
+is downloaded, offline/failed checks are silent, and prereleases/drafts are ignored. Windows uses
+WinHTTP; Linux uses libcurl when available at build time, otherwise the check is disabled. The
+release workflow still creates draft releases; the app only ever sees a published latest release.
+
+### Console UI builds
+
+The controller-first console UI is off by default in packaged builds: enable it with `console_ui`
+in `settings.ini`, Preferences > General > **Console UI**, or `KQ9E_CONSOLE_UI=1`/`0` (persisted to
+`settings.ini`). `-DKQ9E_CONSOLE_UI_DEFAULT=ON` at configure time makes it the default instead
+(console builds). With it off, the desktop app is unchanged. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 4. Compiler choice
 
@@ -183,7 +196,7 @@ uses Dear ImGui on SDL3's renderer and keeps its files beside the executable.
 3. In-app setup screen with a native file dialog, a **Ready to build** confirmation before building, and
    unattended `--setup-only` / `--setup-and-run` modes: done (`kq9e/app.cpp`). No gamepad-only file
    browser; no "run setup again" entry.
-4. Update check and banner: not implemented.
+4. Update check and banner: done (`kq9e/update_check.cpp`; notice only, nothing downloaded).
 5. Windows package and draft-release workflow: implemented (`tools/package.py`,
    `.github/workflows/release.yml`); not published automatically.
 6. Linux package: implemented in Docker, unverified here.

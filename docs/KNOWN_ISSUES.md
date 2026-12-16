@@ -15,15 +15,19 @@ symptom, the cause in one sentence, and the workaround (or that there is none).
 - **Impact:** Cosmetic for players on the tested routes; an architectural risk only for
   removing melonDS.
 
-## 2. Rollback can switch itself off
+## 2. Rollback is disabled in this release
 
-- **Symptom:** Rollback turns itself off for the group and announces it in chat; the session
-  continues on delay-based netplay.
-- **Cause:** The whole machine is serialised to a savestate every frame — measured at 19.2 MB
-  — and on a PC where that save takes longer than roughly 8 ms per frame (measured here), the
-  client falls behind.
-- **Workaround:** None. A player on a slower machine simply gets the delay path.
-- **Impact:** Degraded-but-playable.
+- **Symptom:** Every online session runs on delay-based lockstep. Rollback netcode exists in
+  the engine but cannot be turned on in the desktop app.
+- **Cause:** Disabled for this release: the Preferences control has been removed, the desktop
+  app forces rollback off, and a legacy `rollback = auto` value in `settings.ini` is ignored.
+  The engine path remains for headless tests (`KQ9E_NET_ROLLBACK=1`;
+  `tools/netplay-test.ps1 -Rollback`); when enabled there, a PC too slow to serialise the
+  machine (measured at 19.2 MB) every frame falls back to delay-based play for the session.
+- **Workaround:** None in the desktop app. Latency is absorbed by the negotiated input delay;
+  if the network gets slower than that delay the game slows down instead of desyncing.
+- **Impact:** Degraded-but-playable on high-latency connections (extra input delay instead of
+  prediction).
 
 ## 3. Direct connections have only limited real-network coverage
 

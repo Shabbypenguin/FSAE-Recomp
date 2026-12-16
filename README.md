@@ -6,7 +6,8 @@ and compiled on your PC, not emulated.
 
 > **Status: beta, and honest about it.** The game boots through the title
 > screen, file select and the multiplayer lobby into the Chambers of Insight, with
-> two-player online play and rollback verified. It has not been played to completion.
+> two-player online play verified (delay-based; rollback is disabled in this release — see
+> Online play). It has not been played to completion.
 > See [STATUS.md](STATUS.md) for what is verified and what is not, and
 > [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) for its known limitations.
 
@@ -102,6 +103,11 @@ Preferences menu.
 
 Mouse on the bottom screen acts as the touch screen.
 
+With the optional Console UI enabled (below), the pad shortcuts change: `R3` toggles the
+Online window, holding `L2`+`R2` shows the other screen only while held, and holding
+`Start`+`Select` for about 0.5 s returns to the home screen. `Select` and `Start` on their
+own stay game buttons.
+
 ## Interface
 
 The UI uses a redesigned Four Swords-era theme (original art only) and an embedded PNG window
@@ -121,6 +127,36 @@ Video filters (Preferences → Video → Filter): None, Sharp pixels, Smooth edg
 Scanlines (240p), LCD Grid (DSi Subpixel), Handheld Color (GBA LUT), LCD Grid + Handheld
 Color, CRT Plus, Edge Smoothing and DS Colour. Scanlines and CRT place the dark band in the
 lower part of each source row, so they show at exactly 2x window scale.
+
+**Console UI (optional).** A controller-first, full-screen home screen in the original
+storybook style, with four cards — **PLAY**, **ONLINE**, **PREFERENCES** and **QUIT**. The
+selected card takes its Link colour (Play green, Online red, Preferences blue, Quit violet);
+left/right moves the selection, `A` selects and `B` goes back. Quit needs a hold: keep `A`
+pressed on the Quit card for about 1.2 s while a ring fills. Enable it with `console_ui` in
+`settings.ini`, the **Console UI** checkbox in Preferences > General, or the environment
+variable `KQ9E_CONSOLE_UI=1` (or `0` to turn it off; the value is persisted to `settings.ini`).
+Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds). When it is
+enabled, the Stacked layout switches to **Single screen** (top screen, main) and the pad
+shortcuts above apply: `R3` toggles the Online window, holding `L2`+`R2` momentarily shows
+the other screen, and holding `Start`+`Select` for about 0.5 s returns to the home screen —
+including from an online room, where it closes the Online window and stops game input without
+itself leaving the room (use **Leave room** in the Online window to disconnect). Offline, the
+game waits behind the home screen; online, the session keeps running behind it with no game
+input. The **ONLINE** card currently opens the legacy Online play window; the dedicated
+console Online screen (relay list, rooms, chat, Launch game) is the next slice and is not
+described here because it does not exist yet. Design mockups are in `design/`
+(`design/png/console-home-anim.gif`). With `console_ui` off the desktop app is unchanged: the
+game boots straight in, with the menu bar and `F2`/`F3`.
+
+**Update notices.** At launch the app makes one background check of the GitHub releases API
+(`api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest`, a plain HTTPS GET with a
+~4 s timeout, off the UI thread, once per run, sending nothing from the game or settings).
+If a newer stable release exists, a gold **Update: vX** notice shows at the right of the
+desktop menu bar, and **Update available: vX** shows at the top right of the console home
+screen beside the version; clicking either opens the release page in your browser. Nothing is
+downloaded. Offline or failed checks are silent, and prereleases and drafts are ignored.
+Windows uses WinHTTP; Linux uses libcurl when it is available at build time, otherwise the
+check is disabled.
 
 ## Building from source
 
@@ -230,10 +266,10 @@ ctest --test-dir build/release --output-on-failure
 `KQ9E_BUILD_GAME=OFF` leaves out the runtime and the game executable, so this
 configuration needs neither the vendored melonDS source nor a ROM (SDL3 is not fetched
 either), and the library and recompiler targets build and test without them.
-With `KQ9E_BUILD_GAME=OFF`, configure and build succeed and the reduced set of 10
+With `KQ9E_BUILD_GAME=OFF`, configure and build succeed and the reduced set of 13
 tests runs and passes; the rest are correctly omitted because their dependencies
 are not built. With it ON (the default), the full Windows build configures and
-passes all 14 tests (counted on Windows); every configured test is ROM-free.
+passes all 17 tests (counted on Windows); every configured test is ROM-free.
 Run `ctest` in the same shell you configured in, so `ctest` is on `PATH`.
 
 **Linux** builds are supported in the code but are **not verified here**. The AppImage is
@@ -249,13 +285,14 @@ ctest --test-dir build/release --output-on-failure
 
 Run this in the same shell used for the build above, so `ctest` is on `PATH`.
 
-Fourteen tests are configured in the full Windows build (counted on Windows; the
-Linux build configures 13, without the Windows-only `ui_smoke`), and ten in the
+Seventeen tests are configured in the full Windows build (counted on Windows; the
+Linux build configures 16, without the Windows-only `ui_smoke`), and thirteen in the
 reduced `KQ9E_BUILD_GAME=OFF` build. Every configured test is ROM-free (no game
 data):
 
-`common`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`, `game_language`,
-`settings`, `protocol`, `desync_blocks`, plus `ui_smoke` (Windows) and the `melonds_patch` guard
+`common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`,
+`game_language`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`, plus
+`ui_smoke` (Windows) and the `melonds_patch` guard
 
 `mods` covers the mod loader, BLZ/LZ11 codecs and NitroFS patching; `kq9e_layout` pins
 the on-disk layout above; `protocol` covers the relay wire format and the mod hash.
@@ -302,10 +339,13 @@ regions — so cross-region play is impossible for now.
 To host your own relay instead, run `kq9e-relay.exe --port 27400` and add `127.0.0.1` in
 the same window; the relay list is saved to `settings.ini`.
 
-Rollback netcode is available and is what you want on any connection with latency. The
-relay and the clients must speak the same protocol version (currently 5, `kProtocol` in
-`kq9e/netplay/protocol.hpp`); a mismatch is refused silently, so if joining fails with no
-error, check versions first.
+Online play in this release is delay-based lockstep. Rollback netcode exists in the engine
+but is disabled in this release and its Preferences control has been removed; it is enabled
+only for headless tests (`KQ9E_NET_ROLLBACK=1`, or `tools/netplay-test.ps1 -Rollback`). An
+existing `rollback = auto` value in `settings.ini` is ignored (the saver writes
+`rollback = off`). The relay and the clients must speak the same protocol version
+(currently 5, `kProtocol` in `kq9e/netplay/protocol.hpp`); a mismatch is refused silently, so
+if joining fails with no error, check versions first.
 
 See [docs/NETPLAY.md](docs/NETPLAY.md) and [docs/ROLLBACK.md](docs/ROLLBACK.md).
 
