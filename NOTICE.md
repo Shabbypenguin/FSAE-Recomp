@@ -13,6 +13,7 @@ sponsored or endorsed by Nintendo.
 
 | Component | Used for | Licence |
 |---|---|---|
+| TinyCC (source included at `third_party/tinycc/`) | In-process compiler for recompiled modules | LGPL-2.1; relinkable library and corresponding source are included |
 | melonDS | DS hardware model: video, audio, DMA, timers, cartridge, Wi-Fi | GPL-3.0-or-later |
 | blip-buf (vendored at `third_party/blip-buf/` and built from there; a direct dependency of this project, not built from melonDS's copy) | Band-limited resampling of the audio mixer's output to the host's sample rate | LGPL-2.1-or-later |
 | teakra (bundled with melonDS) | DSP emulation | MIT |

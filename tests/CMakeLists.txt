@@ -1,3 +1,9 @@
+add_executable(test_tcc test_tcc.cpp)
+target_link_libraries(test_tcc PRIVATE tcc)
+target_compile_definitions(test_tcc PRIVATE
+    KQ9E_TCC_INCLUDE_DIR="${CMAKE_SOURCE_DIR}/third_party/tinycc/include")
+add_test(NAME tcc COMMAND test_tcc)
+
 add_executable(test_common test_common.cpp)
 target_link_libraries(test_common PRIVATE ntr_common)
 add_test(NAME common COMMAND test_common)

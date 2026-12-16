@@ -12,7 +12,12 @@
 #include <stdint.h>
 #ifdef NTR_GAME_MODULE
 /* The generated game module is built freestanding (no C library, nothing to link against but itself). */
+#if defined(__TINYC__)
+void *memcpy(void *, const void *, size_t);
+#define NTR_MEMCPY memcpy
+#else
 #define NTR_MEMCPY __builtin_memcpy
+#endif
 #else
 #include <string.h>
 #define NTR_MEMCPY memcpy

@@ -1,4 +1,5 @@
 # Third-party code built from vendored/fetched sources.
+add_subdirectory(tinycc)
 
 # Configure-time text patches of third-party sources: `var` holds a file's text, and each call replaces `from` with
 # `to` in it, failing the configure if `from` is gone (the file changed upstream). The patched copy is written to the
