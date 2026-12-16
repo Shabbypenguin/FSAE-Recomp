@@ -10,7 +10,72 @@
 
 namespace kq9e::console_ui {
 
+enum class Action { None, Play, Online, Preferences, Quit };
 enum class Item : int { Play, Online, Preferences, Quit, Count };
+constexpr Action action_for_item(int item) {
+    switch(item) {
+    case 0: return Action::Play;
+    case 1: return Action::Online;
+    case 2: return Action::Preferences;
+    case 3: return Action::Quit;
+    default: return Action::None;
+    }
+}
+constexpr float card_height(float height, bool) { return height; }
+constexpr float card_y(float top, int row, float height, float gap, bool) {
+    return top+row*(height+gap);
+}
+
+enum class ControllerFamily { Generic, Xbox, PlayStation, Nintendo };
+enum class ControllerKind { Xbox360, XboxOne, Ps3, Ps4, Ps5, SwitchPro,
+                            SwitchJoyconLeft, SwitchJoyconRight, SwitchJoyconPair, Unknown };
+enum class FacePosition { South, East, West, North };
+enum class ConsoleButton { Confirm, Back, X, Y };
+enum class InputSource { Keyboard, Mouse, Gamepad };
+constexpr ControllerFamily classify_controller(ControllerKind kind) {
+    switch(kind) {
+    case ControllerKind::Xbox360: case ControllerKind::XboxOne: return ControllerFamily::Xbox;
+    case ControllerKind::Ps3: case ControllerKind::Ps4: case ControllerKind::Ps5: return ControllerFamily::PlayStation;
+    case ControllerKind::SwitchPro: case ControllerKind::SwitchJoyconLeft:
+    case ControllerKind::SwitchJoyconRight: case ControllerKind::SwitchJoyconPair: return ControllerFamily::Nintendo;
+    default: return ControllerFamily::Generic;
+    }
+}
+constexpr ConsoleButton console_button_for_face(ControllerFamily family, FacePosition face) {
+    if(family==ControllerFamily::Nintendo) {
+        switch(face) {
+        case FacePosition::East: return ConsoleButton::Confirm;
+        case FacePosition::South: return ConsoleButton::Back;
+        case FacePosition::North: return ConsoleButton::X;
+        case FacePosition::West: return ConsoleButton::Y;
+        }
+    } else {
+        switch(face) {
+        case FacePosition::South: return ConsoleButton::Confirm;
+        case FacePosition::East: return ConsoleButton::Back;
+        case FacePosition::West: return ConsoleButton::X;
+        case FacePosition::North: return ConsoleButton::Y;
+        }
+    }
+    return ConsoleButton::Confirm;
+}
+constexpr std::string_view button_label(ControllerFamily family, ConsoleButton button) {
+    if(family==ControllerFamily::PlayStation) {
+        switch(button) {
+        case ConsoleButton::Confirm: return "Cross";
+        case ConsoleButton::Back: return "Circle";
+        case ConsoleButton::X: return "Square";
+        case ConsoleButton::Y: return "Triangle";
+        }
+    }
+    switch(button) {
+    case ConsoleButton::Confirm: return "A";
+    case ConsoleButton::Back: return "B";
+    case ConsoleButton::X: return "X";
+    case ConsoleButton::Y: return "Y";
+    }
+    return "?";
+}
 
 struct LinkColour {
     uint8_t r, g, b;

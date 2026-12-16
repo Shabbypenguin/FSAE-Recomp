@@ -12,6 +12,29 @@ int main() {
         }
     };
     check(wrap_selection(-1) == 3 && wrap_selection(4) == 0, "selection wraps");
+    check(action_for_item(0)==Action::Play && action_for_item(1)==Action::Online &&
+              action_for_item(2)==Action::Preferences && action_for_item(3)==Action::Quit &&
+              action_for_item(-1)==Action::None && action_for_item(4)==Action::None,
+          "card actions map explicitly");
+    check(card_height(310.f,false)==card_height(310.f,true) &&
+              card_y(120.f,2,310.f,20.f,false)==card_y(120.f,2,310.f,20.f,true) &&
+              card_y(120.f,2,310.f,20.f,true)==780.f,
+          "card geometry does not depend on selection");
+    check(classify_controller(ControllerKind::XboxOne)==ControllerFamily::Xbox &&
+              classify_controller(ControllerKind::Ps5)==ControllerFamily::PlayStation &&
+              classify_controller(ControllerKind::SwitchJoyconPair)==ControllerFamily::Nintendo &&
+              classify_controller(ControllerKind::Unknown)==ControllerFamily::Generic,
+          "SDL controller kinds classify by family");
+    check(console_button_for_face(ControllerFamily::Xbox,FacePosition::South)==ConsoleButton::Confirm &&
+              console_button_for_face(ControllerFamily::Nintendo,FacePosition::East)==ConsoleButton::Confirm &&
+              console_button_for_face(ControllerFamily::Nintendo,FacePosition::South)==ConsoleButton::Back,
+          "controller face positions map to console actions");
+    check(button_label(ControllerFamily::PlayStation,ConsoleButton::Confirm)=="Cross" &&
+              button_label(ControllerFamily::PlayStation,ConsoleButton::Back)=="Circle" &&
+              button_label(ControllerFamily::PlayStation,ConsoleButton::X)=="Square" &&
+              button_label(ControllerFamily::PlayStation,ConsoleButton::Y)=="Triangle" &&
+              button_label(ControllerFamily::Nintendo,ConsoleButton::Confirm)=="A",
+          "controller-specific action labels");
     check(clamp_room_selection(-1, 3) == 0 && clamp_room_selection(4, 3) == 2 &&
               clamp_room_selection(1, 0) == 0,
           "room selection clamps and handles empty list");

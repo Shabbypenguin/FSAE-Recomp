@@ -24,6 +24,23 @@ constexpr std::array<const char*, 4> names{"PLAY", "ONLINE", "PREFERENCES", "QUI
 constexpr std::array<const char*, 4> subtitles{
     "Begin your quest", "Rooms, relays and chat", "Video, audio, controls", "Leave the game"};
 LayoutStats g_layout_stats;
+InputSource g_input_source=InputSource::Keyboard;
+ControllerFamily g_controller_family=ControllerFamily::Generic;
+std::array<std::string,kq9e::BtnCount> g_keyboard_keys{};
+
+std::string hint_label(const char* key) {
+    const int slot = std::strcmp(key,"A")==0 ? kq9e::BtnA :
+        std::strcmp(key,"B")==0 ? kq9e::BtnB : std::strcmp(key,"X")==0 ? kq9e::BtnX :
+        std::strcmp(key,"Y")==0 ? kq9e::BtnY : std::strcmp(key,"Start")==0 ? kq9e::BtnStart :
+        std::strcmp(key,"Select")==0 ? kq9e::BtnSelect : -1;
+    if(g_input_source!=InputSource::Gamepad && slot>=0 && !g_keyboard_keys[size_t(slot)].empty())
+        return g_keyboard_keys[size_t(slot)];
+    if(slot==kq9e::BtnA) return std::string(button_label(g_controller_family,ConsoleButton::Confirm));
+    if(slot==kq9e::BtnB) return std::string(button_label(g_controller_family,ConsoleButton::Back));
+    if(slot==kq9e::BtnX) return std::string(button_label(g_controller_family,ConsoleButton::X));
+    if(slot==kq9e::BtnY) return std::string(button_label(g_controller_family,ConsoleButton::Y));
+    return key;
+}
 
 ImU32 rgba(ImVec4 c, float alpha = 1.f) {
     return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * alpha));
@@ -55,21 +72,25 @@ void line_icon(ImDrawList* dl, int item, ImVec2 c, float s, ImU32 color) {
         dl->AddTriangleFilled(ImVec2(c.x - 10*s,c.y - 13*s), ImVec2(c.x + 12*s,c.y),
                               ImVec2(c.x - 10*s,c.y + 13*s), rgba(ImGui::ColorConvertU32ToFloat4(color), .22f));
     } else if (item == 1) {
-        dl->AddCircle(c, 23*s, color, 32, w);
-        dl->AddLine(ImVec2(c.x - 23*s,c.y), ImVec2(c.x + 23*s,c.y), color, w);
-        dl->PathClear(); dl->PathArcTo(c, 23*s, -kPi*.5f, kPi*.5f, 20); dl->PathStroke(color, 0, w);
-        dl->PathClear(); dl->PathArcTo(c, 23*s, kPi*.5f, kPi*1.5f, 20); dl->PathStroke(color, 0, w);
-        dl->AddLine(ImVec2(c.x,c.y - 23*s), ImVec2(c.x,c.y + 23*s), color, w);
-        dl->AddLine(ImVec2(c.x,c.y - 31*s), ImVec2(c.x,c.y - 23*s), color, w);
-        dl->AddCircleFilled(ImVec2(c.x,c.y - 32*s), 3*s, color);
-    } else if (item == 2) {
-        dl->AddCircle(c, 11*s, color, 24, w);
-        dl->AddCircle(c, 4*s, color, 16, w);
-        for (int i=0;i<8;++i) {
-            const float a=kPi*float(i)/4.f, cs=std::cos(a), sn=std::sin(a);
-            dl->AddLine(ImVec2(c.x+16*s*cs,c.y+16*s*sn),ImVec2(c.x+25*s*cs,c.y+25*s*sn),color,4*s);
+        dl->AddCircle(c,24*s,color,40,w);
+        dl->AddLine({c.x-22*s,c.y},{c.x+22*s,c.y},color,w);
+        dl->PathClear();
+        for(int i=0;i<32;++i) {
+            const float a=2*kPi*float(i)/32.f;
+            const float x=c.x+10*s*std::cos(a), y=c.y+24*s*std::sin(a);
+            if(i==0) dl->PathLineTo({x,y}); else dl->PathLineTo({x,y});
         }
-        dl->AddCircle(c, 21*s, color, 24, w);
+        dl->PathStroke(color,ImDrawFlags_Closed,w);
+    } else if (item == 2) {
+        ImVec2 teeth[32];
+        for(int i=0;i<32;++i) {
+            const float a=-kPi*.5f+2*kPi*float(i)/32.f;
+            const float r=(i%4==1||i%4==2?25.f:19.f)*s;
+            teeth[i]={c.x+r*std::cos(a),c.y+r*std::sin(a)};
+        }
+        dl->AddConvexPolyFilled(teeth,32,rgba(ImGui::ColorConvertU32ToFloat4(color),.20f));
+        dl->AddPolyline(teeth,32,color,ImDrawFlags_Closed,w);
+        dl->AddCircle(c,10*s,color,24,w);
     } else {
         dl->AddRect(ImVec2(c.x+4*s,c.y-24*s),ImVec2(c.x+24*s,c.y+24*s),color,0.f,0,w);
         dl->AddLine(ImVec2(c.x-25*s,c.y),ImVec2(c.x+10*s,c.y),color,w);
@@ -165,19 +186,23 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
     const ImVec2 mouse=ImGui::GetIO().MousePos;
     for(int i=0;i<int(Item::Count);++i) {
         const bool selected=i==selection;
-        const float card_h=selected?ch:(portrait?ch*.89f:310*s);
-        const float cy=portrait?top+i*(ch+gap):(selected?top:top+(ch-card_h)*.5f);
+        const float card_h=card_height(ch,selected);
+        const float cy=portrait?card_y(top,i,ch,gap,selected):top;
         const float cx=portrait?left:left+i*(cw+gap);
         const ImVec2 lo(cx,cy), hi(cx+cw,cy+card_h);
         for(int j=0;j<i;++j) {
-            const float prior_h=j==selection?ch:(portrait?ch*.89f:310*s);
-            const float prior_y=portrait?top+j*(ch+gap):(j==selection?top:top+(ch-prior_h)*.5f);
+            const float prior_h=card_height(ch,j==selection);
+            const float prior_y=portrait?card_y(top,j,ch,gap,j==selection):top;
             const float prior_x=portrait?left:left+j*(cw+gap);
             if(cx<prior_x+cw&&cx+cw>prior_x&&cy<prior_y+prior_h&&cy+card_h>prior_y) ++g_layout_stats.overlaps;
         }
-        if(mouse.x>=lo.x&&mouse.x<=hi.x&&mouse.y>=lo.y&&mouse.y<=hi.y) {
+        const ImVec2 mouse_delta=ImGui::GetIO().MouseDelta;
+        const bool mouse_moved=std::isfinite(mouse_delta.x)&&std::isfinite(mouse_delta.y)&&
+                               (std::abs(mouse_delta.x)>.1f||std::abs(mouse_delta.y)>.1f);
+        if(g_input_source==InputSource::Mouse&&(mouse_moved||ImGui::IsMouseClicked(ImGuiMouseButton_Left))&&
+           mouse.x>=lo.x&&mouse.x<=hi.x&&mouse.y>=lo.y&&mouse.y<=hi.y) {
             selection=i;
-            if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)) action=Action(i);
+            if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)) action=action_for_item(i);
         }
         const ImU32 shadow=IM_COL32(0,0,0,selected?75:45);
         dl->AddRectFilled(ImVec2(lo.x,lo.y+5*s),ImVec2(hi.x,hi.y+5*s),shadow,2*s);
@@ -229,19 +254,73 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
     check_text(g_layout_stats,origin,vp_max,body_font,chord_size,chord_at,chord);
     text(dl,body_font,chord_size,chord_at,IM_COL32(177,166,112,255),chord);
     dl->AddLine(ImVec2(x0+90*s,y0+h-103*s),ImVec2(x0+w-90*s,y0+h-103*s),IM_COL32(207,177,78,75),1*s);
-    const char* nav="Navigate",*select="Select",*back="Back";
-    const float keyh=28*s, keyw=30*s, spacing=10*s;
-    const float textsize=15*s, navw=text_width(body_font,textsize,nav), selw=text_width(body_font,textsize,select), backw=text_width(body_font,textsize,back);
-    const float group=2*keyw+4*s+spacing+navw+30*s+keyw+spacing+selw+30*s+keyw+spacing+backw;
+    const float keyh=28*s,textsize=15*s,keysize=13*s;
+    const std::string left_key=g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnLeft];
+    const std::string right_key=g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnRight];
+    const std::string confirm=hint_label("A"),back=hint_label("B");
+    const auto kw=[&](const std::string& value){return std::max(30*s,text_width(body_font,keysize,value.c_str())+12*s);};
+    const char* captions[]={"Navigate","Select","Back"};
+    const float group=(kw(left_key)+kw(right_key)+32*s+text_width(body_font,textsize,captions[0]))+
+        (kw(confirm)+text_width(body_font,textsize,captions[1]))+28*s+
+        (kw(back)+text_width(body_font,textsize,captions[2]));
     float fx=x0+(w-group)*.5f, fy=y0+h-68*s;
-    const auto key=[&](const char* v,int arrow=0){dl->AddRectFilled(ImVec2(fx,fy-keyh),ImVec2(fx+keyw,fy),IM_COL32(49,79,53,255),5*s);dl->AddRect(ImVec2(fx,fy-keyh),ImVec2(fx+keyw,fy),IM_COL32(216,188,99,210),5*s,0,1*s);if(arrow){const float cy=fy-keyh*.5f, cx=fx+keyw*.5f, d=float(arrow);dl->AddLine(ImVec2(cx-6*s*d,cy),ImVec2(cx+6*s*d,cy),gold,1.8f*s);dl->AddLine(ImVec2(cx+6*s*d,cy),ImVec2(cx+1*s*d,cy-5*s),gold,1.8f*s);dl->AddLine(ImVec2(cx+6*s*d,cy),ImVec2(cx+1*s*d,cy+5*s),gold,1.8f*s);}else{const ImVec2 p=centered(ImVec2(fx,fy-keyh),keyw,keyh,v,body_font,13*s);check_text(g_layout_stats,origin,vp_max,body_font,13*s,p,v);text(dl,body_font,13*s,p,gold,v);}fx+=keyw+4*s;};
-    key("",-1);key("",1);const ImVec2 nav_at(fx,fy-keyh+(keyh-textsize)*.5f);check_text(g_layout_stats,origin,vp_max,body_font,textsize,nav_at,nav);text(dl,body_font,textsize,nav_at,IM_COL32(239,225,185,255),nav);fx+=navw+30*s;
-    key("A");const ImVec2 select_at(fx,fy-keyh+(keyh-textsize)*.5f);check_text(g_layout_stats,origin,vp_max,body_font,textsize,select_at,select);text(dl,body_font,textsize,select_at,IM_COL32(239,225,185,255),select);fx+=selw+30*s;
-    key("B");const ImVec2 back_at(fx,fy-keyh+(keyh-textsize)*.5f);check_text(g_layout_stats,origin,vp_max,body_font,textsize,back_at,back);text(dl,body_font,textsize,back_at,IM_COL32(239,225,185,255),back);
+    const auto key=[&](const std::string& label,int arrow=0) {
+        const float keyw=kw(label); const ImVec2 lo(fx,fy-keyh),hi(fx+keyw,fy);
+        dl->AddRectFilled(lo,hi,IM_COL32(49,79,53,255),5*s);
+        dl->AddRect(lo,hi,IM_COL32(216,188,99,210),5*s,0,1*s);
+        if(arrow&&g_input_source==InputSource::Gamepad) {
+            const float cy=fy-keyh*.5f,cx=fx+keyw*.5f,d=float(arrow);
+            const ImVec2 tail(cx-5*s*d,cy),head(cx+5*s*d,cy);
+            dl->AddLine(tail,head,gold,1.8f*s);
+            dl->AddLine(head,{head.x-5*s*d,head.y-4*s},gold,1.8f*s);
+            dl->AddLine(head,{head.x-5*s*d,head.y+4*s},gold,1.8f*s);
+        } else {
+            const ImVec2 at=centered(lo,keyw,keyh,label.c_str(),body_font,keysize);
+            text(dl,body_font,keysize,at,gold,label.c_str());
+            check_text(g_layout_stats,origin,vp_max,body_font,keysize,at,label.c_str());
+        }
+        fx+=keyw+4*s;
+    };
+    const auto caption=[&](const char* value) {
+        const ImVec2 at(fx,fy-keyh+(keyh-textsize)*.5f);
+        text(dl,body_font,textsize,at,IM_COL32(239,225,185,255),value);
+        check_text(g_layout_stats,origin,vp_max,body_font,textsize,at,value);
+        fx+=text_width(body_font,textsize,value)+28*s;
+    };
+    key(left_key,-1);key(right_key,1);fx-=4*s;caption(captions[0]);
+    key(confirm);fx-=4*s;caption(captions[1]);
+    key(back);fx-=4*s;
+    const ImVec2 back_at(fx,fy-keyh+(keyh-textsize)*.5f);
+    text(dl,body_font,textsize,back_at,IM_COL32(239,225,185,255),captions[2]);
+    check_text(g_layout_stats,origin,vp_max,body_font,textsize,back_at,captions[2]);
     return action;
 }
 
 LayoutStats last_layout_stats() { return g_layout_stats; }
+
+void set_input_hints(InputSource source, ControllerFamily family,
+                     const std::array<std::string,kq9e::BtnCount>& keyboard_keys) {
+    g_input_source=source;
+    g_controller_family=family;
+    g_keyboard_keys=keyboard_keys;
+}
+
+bool quit_card_mouse_down(int selection) {
+    if(selection!=int(Item::Quit)||!ImGui::IsMouseDown(ImGuiMouseButton_Left)) return false;
+    const ImGuiViewport* vp=ImGui::GetMainViewport();
+    const ImVec2 o=vp->Pos,z=vp->Size;
+    const bool portrait=z.y>z.x;
+    const float s=std::max(.25f,std::min(z.x/1280.f,z.y/800.f));
+    const float gap=(portrait?12.f:22.f)*s,row_w=std::min(1064*s,z.x-64*s);
+    const float cw=portrait?row_w:std::max(1.f,std::min(240*s,(row_w-3*gap)/4.f));
+    const float ch=portrait?std::min(350*s,(z.y-500*s-3*gap)/4.f):350*s;
+    const float total=portrait?cw:4*cw+3*gap;
+    const float left=portrait?o.x+32*s:o.x+(z.x-total)*.5f;
+    const float top=portrait?o.y+145*s:o.y+z.y*.49f-ch*.5f;
+    const float x=portrait?left:left+3*(cw+gap), y=portrait?card_y(top,3,ch,gap,false):top;
+    const ImVec2 m=ImGui::GetIO().MousePos;
+    return m.x>=x&&m.x<=x+cw&&m.y>=y&&m.y<=y+ch;
+}
 
 LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& state, std::string_view) {
     LayoutStats stats{};
@@ -297,13 +376,14 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     ImGui::TextDisabled("In game: use the game's multiplayer menu to create or join a group.");
     const auto room_key=[&](const char* key,const char* label) {
         const ImVec2 at=ImGui::GetCursorScreenPos();
-        const ImVec2 pill((std::strlen(key)>3?42.f:28.f)*s,24.f*s);
+        const std::string shown=hint_label(key);
+        const ImVec2 key_size=font_body()->CalcTextSizeA(12.f*s,FLT_MAX,0.f,shown.c_str());
+        const ImVec2 pill(std::max(28.f*s,key_size.x+12.f*s),24.f*s);
         ImDrawList* draw=ImGui::GetWindowDrawList();
         draw->AddRectFilled(at,{at.x+pill.x,at.y+pill.y},IM_COL32(49,79,53,255),4.f*s);
         draw->AddRect(at,{at.x+pill.x,at.y+pill.y},IM_COL32(216,188,99,220),4.f*s,0,1.f*s);
-        const ImVec2 key_size=font_body()->CalcTextSizeA(12.f*s,FLT_MAX,0.f,key);
         draw->AddText(font_body(),12.f*s,{at.x+(pill.x-key_size.x)*.5f,at.y+(pill.y-key_size.y)*.5f},
-                      IM_COL32(240,215,131,255),key);
+                      IM_COL32(240,215,131,255),shown.c_str());
         ImGui::Dummy(pill); ImGui::SameLine(0,4.f*s); ImGui::TextUnformatted(label);
         ImGui::SameLine(0,12.f*s);
     };
@@ -366,13 +446,14 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
     const auto footer_key = [&](const char* key, const char* label) {
         ImGui::SameLine(0,8.f*scale);
         const ImVec2 at=ImGui::GetCursorScreenPos();
-        const ImVec2 size((std::strlen(key)>3?42.f:28.f)*scale,24.f*scale);
+        const std::string shown=hint_label(key);
+        const ImVec2 ts=font_body()->CalcTextSizeA(12.f*scale,FLT_MAX,0.f,shown.c_str());
+        const ImVec2 size(std::max(28.f*scale,ts.x+12.f*scale),24.f*scale);
         ImDrawList* draw=ImGui::GetWindowDrawList();
         draw->AddRectFilled(at,ImVec2(at.x+size.x,at.y+size.y),IM_COL32(49,79,53,255),4.f*scale);
         draw->AddRect(at,ImVec2(at.x+size.x,at.y+size.y),IM_COL32(216,188,99,220),4.f*scale,0,1.f*scale);
-        const ImVec2 ts=font_body()->CalcTextSizeA(12.f*scale,FLT_MAX,0.f,key);
         draw->AddText(font_body(),12.f*scale,ImVec2(at.x+(size.x-ts.x)*.5f,at.y+(size.y-ts.y)*.5f),
-                      IM_COL32(240,215,131,255),key);
+                      IM_COL32(240,215,131,255),shown.c_str());
         ImGui::Dummy(size);
         record();
         ImGui::SameLine(0,4.f*scale);
@@ -491,18 +572,23 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     const std::string message=!snapshot.notice.empty()?snapshot.notice:snapshot.relay_error;
     if(!message.empty()) text(dl,body,14*s,ImVec2(x,top+width*.0f+std::min(440*s,float(snapshot.rooms.size())*rh+65*s)),
                                IM_COL32(177,166,112,255),message.c_str());
-    const float keyh=28*s, keyw=30*s, gap=10*s, text_size=15*s;
+    const float keyh=28*s,text_size=15*s;
     const char* labels[]={"Select","Relay","Join","Back","Refresh","Relays","Create"};
+    const std::string key_select=hint_label("A"),key_back=hint_label("B"),key_relay=hint_label("X"),key_create=hint_label("Y");
     const float widths[]={text_width(body,text_size,labels[0]),text_width(body,text_size,labels[1]),
         text_width(body,text_size,labels[2]),text_width(body,text_size,labels[3]),
         text_width(body,text_size,labels[4]),text_width(body,text_size,labels[5]),
         text_width(body,text_size,labels[6])};
-    const float group=(2*keyw+4*s+gap+widths[0])+22*s+
-        (2*keyw+4*s+gap+widths[1])+22*s+
-        (keyw+gap+widths[2])+22*s+(keyw+gap+widths[3])+22*s+(keyw+gap+widths[4])+22*s+
-        (keyw+gap+widths[5])+22*s+(keyw+gap+widths[6]);
+    const auto pill_width=[&](const std::string& label){return std::max(30*s,text_width(body,13*s,label.c_str())+12*s);};
+    const float nav_group=2*30*s+8*s+18*s+widths[0];
+    const float relay_group=2*30*s+8*s+18*s+widths[1];
+    const float group=nav_group+22*s+relay_group+22*s+
+        (pill_width(key_select)+10*s+widths[2])+22*s+(pill_width(key_back)+10*s+widths[3])+22*s+
+        (pill_width("R")+10*s+widths[4])+22*s+(pill_width("X")+10*s+widths[5])+22*s+
+        (pill_width(key_create)+10*s+widths[6]);
     float fx=o.x+(z.x-group)*.5f, fy=o.y+z.y-36*s;
-    const auto pill=[&](const char* label,int arrow=0) {
+    const auto pill=[&](const std::string& label,int arrow=0) {
+        const float keyw=arrow?30*s:pill_width(label);
         const ImVec2 lo(fx,fy-keyh), hi(fx+keyw,fy);
         dl->AddRectFilled(lo,hi,IM_COL32(49,79,53,255),5*s);
         dl->AddRect(lo,hi,IM_COL32(216,188,99,210),5*s,0,1*s);
@@ -511,8 +597,8 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
             const ImVec2 tri[3]={{cx+(arrow<0?-d:d),cy},{cx+(arrow<0?d:-d),cy-d},{cx+(arrow<0?d:-d),cy+d}};
             dl->AddTriangleFilled(tri[0],tri[1],tri[2],IM_COL32(240,215,131,255));
         } else {
-            const ImVec2 p=centered(lo,keyw,keyh,label,body,13*s);
-            text(dl,body,13*s,p,IM_COL32(240,215,131,255),label);
+            const ImVec2 p=centered(lo,keyw,keyh,label.c_str(),body,13*s);
+            text(dl,body,13*s,p,IM_COL32(240,215,131,255),label.c_str());
         }
         fx+=keyw+4*s;
     };
@@ -524,11 +610,11 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     const auto group_gap=[&] { fx+=22*s; };
     pill("",-1); pill("",1); fx-=4*s; caption(labels[0],widths[0]); group_gap();
     pill("",-1); pill("",1); fx-=4*s; caption(labels[1],widths[1]); group_gap();
-    pill("A"); caption(labels[2],widths[2]); group_gap();
-    pill("B"); caption(labels[3],widths[3]); group_gap();
+    pill(key_select); caption(labels[2],widths[2]); group_gap();
+    pill(key_back); caption(labels[3],widths[3]); group_gap();
     pill("R"); caption(labels[4],widths[4]); group_gap();
-    pill("X"); caption(labels[5],widths[5]); group_gap();
-    pill("Y"); caption(labels[6],widths[6]);
+    pill(key_relay); caption(labels[5],widths[5]); group_gap();
+    pill(key_create); caption(labels[6],widths[6]);
 }
 
 }  // namespace kq9e::console_ui

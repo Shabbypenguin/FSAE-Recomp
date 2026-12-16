@@ -337,6 +337,8 @@ public:
     bool console_text_input = false;
     int console_selection = 0;
     uint32_t console_last_keys = 0;
+    kq9e::console_ui::InputSource console_input_source=kq9e::console_ui::InputSource::Keyboard;
+    kq9e::console_ui::ControllerFamily console_controller_family=kq9e::console_ui::ControllerFamily::Generic;
     float console_quit_progress = 0.f;
     bool console_flip_screen = false, swallow_start_select = false, suppress_game_input_frame = false;
     kq9e::console_ui::ChordState console_chords;
@@ -597,6 +599,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if (console_online && settings.console_ui) {
                 draw_console_online_page();
             } else if (console_home && settings.console_ui) {
+                set_console_hint_mode();
                 const std::string notice = update_result.state == kq9e::UpdateState::Available
                     ? "Update available: " + update_result.latest_tag : "";
                 (void)kq9e::console_ui::draw(console_selection, console_quit_progress, notice,
@@ -904,6 +907,66 @@ kq9e::ui_shot::write_png(renderer, out_path);
         return k;
     }
 
+    static kq9e::console_ui::ControllerKind console_controller_kind(SDL_GamepadType type) {
+        using K=kq9e::console_ui::ControllerKind;
+        switch(type) {
+        case SDL_GAMEPAD_TYPE_XBOX360: return K::Xbox360;
+        case SDL_GAMEPAD_TYPE_XBOXONE: return K::XboxOne;
+        case SDL_GAMEPAD_TYPE_PS3: return K::Ps3;
+        case SDL_GAMEPAD_TYPE_PS4: return K::Ps4;
+        case SDL_GAMEPAD_TYPE_PS5: return K::Ps5;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: return K::SwitchPro;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT: return K::SwitchJoyconLeft;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: return K::SwitchJoyconRight;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return K::SwitchJoyconPair;
+        default: return K::Unknown;
+        }
+    }
+
+    uint32_t console_pad_buttons() const {
+        using namespace kq9e::console_ui;
+        const uint32_t face_mask=kq9e::button_info(kq9e::BtnA).mask|kq9e::button_info(kq9e::BtnB).mask|
+            kq9e::button_info(kq9e::BtnX).mask|kq9e::button_info(kq9e::BtnY).mask;
+        uint32_t result=pad_buttons()&~face_mask;
+        for(SDL_Gamepad* pad:pads) {
+            const ControllerFamily family=classify_controller(console_controller_kind(SDL_GetGamepadType(pad)));
+            const auto press=[&](FacePosition pos,SDL_GamepadButton physical) {
+                if(!SDL_GetGamepadButton(pad,physical)) return;
+                const ConsoleButton action=console_button_for_face(family,pos);
+                const int slot=action==ConsoleButton::Confirm?kq9e::BtnA:action==ConsoleButton::Back?kq9e::BtnB:
+                    action==ConsoleButton::X?kq9e::BtnX:kq9e::BtnY;
+                result|=kq9e::button_info(slot).mask;
+            };
+            press(FacePosition::South,SDL_GAMEPAD_BUTTON_SOUTH);
+            press(FacePosition::East,SDL_GAMEPAD_BUTTON_EAST);
+            press(FacePosition::West,SDL_GAMEPAD_BUTTON_WEST);
+            press(FacePosition::North,SDL_GAMEPAD_BUTTON_NORTH);
+        }
+        return result;
+    }
+
+    void set_console_hint_mode() {
+        using namespace kq9e::console_ui;
+        InputSource source=console_input_source;
+        ControllerFamily family=console_controller_family;
+        if(const char* forced=std::getenv("KQ9E_UI_PAD")) {
+            const std::string mode(forced);
+            if(mode=="keyboard") source=InputSource::Keyboard;
+            else {
+                source=InputSource::Gamepad;
+                family=mode=="playstation"?ControllerFamily::PlayStation:
+                    mode=="nintendo"?ControllerFamily::Nintendo:
+                    mode=="xbox"?ControllerFamily::Xbox:ControllerFamily::Generic;
+            }
+        }
+        std::array<std::string,kq9e::BtnCount> keys;
+        for(int i=0;i<kq9e::BtnCount;++i) {
+            const char* name=settings.keys[size_t(i)]==SDLK_UNKNOWN?"":SDL_GetKeyName(settings.keys[size_t(i)]);
+            keys[size_t(i)]=name?name:"";
+        }
+        set_input_hints(source,family,keys);
+    }
+
     bool physical_pad_button(SDL_GamepadButton button) const {
         for (SDL_Gamepad* p : pads)
             if (SDL_GetGamepadButton(p, button)) return true;
@@ -1053,7 +1116,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
     void tick_console_ui() {
         if (!settings.console_ui) return;
-        const uint32_t keys = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | pad_buttons();
+        const uint32_t keys = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | console_pad_buttons();
         const uint32_t a = kq9e::button_info(kq9e::BtnA).mask;
         const uint32_t b = kq9e::button_info(kq9e::BtnB).mask;
         const uint32_t x_button = kq9e::button_info(kq9e::BtnX).mask;
@@ -1067,7 +1130,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const bool start_down = (keys & start) != 0;
         const bool select_down = (keys & select) != 0;
         const bool menu_chord = start_down && select_down;
-        const bool quit_confirm = console_home && console_selection == int(kq9e::console_ui::Item::Quit) && (keys & a);
+        const bool quit_confirm = console_home && console_selection == int(kq9e::console_ui::Item::Quit) &&
+            (((keys & a) != 0) || kq9e::console_ui::quit_card_mouse_down(console_selection));
         const auto events = console_chords.update(physical_pad_button(SDL_GAMEPAD_BUTTON_RIGHT_STICK),
             physical_trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), physical_trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER),
             start_down, select_down, quit_confirm, SDL_GetTicksNS());
@@ -1159,7 +1223,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if ((keys & right) && !(console_last_keys & right))
                 console_selection = kq9e::console_ui::wrap_selection(console_selection + 1);
             if ((keys & a) && !(console_last_keys & a) && !quit_confirm) {
-                activate_console_item(static_cast<kq9e::console_ui::Action>(console_selection));
+            activate_console_item(kq9e::console_ui::action_for_item(console_selection));
             }
             if (events.quit) quit = true;
         } else {
@@ -1379,6 +1443,19 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     continue;
                 }
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP || e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) continue;
+            }
+            if(e.type==SDL_EVENT_KEY_DOWN&&!e.key.repeat) console_input_source=kq9e::console_ui::InputSource::Keyboard;
+            else if(e.type==SDL_EVENT_MOUSE_MOTION||e.type==SDL_EVENT_MOUSE_BUTTON_DOWN)
+                console_input_source=kq9e::console_ui::InputSource::Mouse;
+            else if(e.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+                    (e.type==SDL_EVENT_GAMEPAD_AXIS_MOTION&&std::abs(int(e.gaxis.value))>10000)) {
+                console_input_source=kq9e::console_ui::InputSource::Gamepad;
+                const SDL_JoystickID id=e.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN?e.gbutton.which:e.gaxis.which;
+                for(SDL_Gamepad* pad:pads) if(SDL_GetGamepadID(pad)==id) {
+                    console_controller_family=kq9e::console_ui::classify_controller(
+                        console_controller_kind(SDL_GetGamepadType(pad)));
+                    break;
+                }
             }
             ImGui_ImplSDL3_ProcessEvent(&e);
             switch (e.type) {
@@ -2191,6 +2268,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     void draw_console_online_page() {
+        set_console_hint_mode();
         kq9e::OnlineSnapshot snap=online.snapshot();
         if (!snap.in_room) online.tick_browser();
         snap=online.snapshot();
@@ -2241,6 +2319,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if (console_online && settings.console_ui) {
             draw_console_online_page();
         } else if (console_home && settings.console_ui) {
+            set_console_hint_mode();
             const std::string notice = update_result.state == kq9e::UpdateState::Available
                 ? "Update available: " + update_result.latest_tag : "";
             const auto action = kq9e::console_ui::draw(console_selection, console_quit_progress, notice,

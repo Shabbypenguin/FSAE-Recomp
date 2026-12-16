@@ -140,6 +140,8 @@ def main():
     ap.add_argument("--compare", action="store_true", help="run ui_compare.py after capturing")
     ap.add_argument("--only", choices=SCENES, help="capture one scene only")
     ap.add_argument("--viewport", help="capture at a specific width x height (for example 514x822)")
+    ap.add_argument("--pad", choices=("xbox", "playstation", "nintendo", "keyboard"),
+                    help="force console footer/controller hints for a scene")
     ap.add_argument("--check-modals", action="store_true",
                     help="capture relay dialog at 514x822/512x790/1120x800 and fail if any input width < 120px")
     args = ap.parse_args()
@@ -179,6 +181,8 @@ def main():
             env["KQ9E_UI_SCENE"] = scene
             env["KQ9E_UI_SHOT"] = str(outpath)
             env["KQ9E_UI_SCALE"] = str(scale)
+            if args.pad:
+                env["KQ9E_UI_PAD"] = args.pad
             if args.viewport:
                 env["KQ9E_UI_VIEWPORT"] = args.viewport
             # keep other env clean
