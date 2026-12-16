@@ -260,13 +260,16 @@ Preferences/Online windows. Mouse: click selects, hover (mouse moved) selects, a
 mouse button on Quit fills the ring like the confirm hold (~1.2 s). Enable it with the `console_ui` key in
 `settings.ini`, the **Console UI** checkbox in Preferences > General, or `KQ9E_CONSOLE_UI=1`/`0`
 (persisted to `settings.ini`); building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default
-(console builds). Enabling Console UI switches the Stacked layout to **Single screen** (top screen, main).
+(console builds). Enabling Console UI defaults the layout to **Single screen** (top screen, main);
+Preferences → Video has a Screen layout choice (Stacked / Side by side / Single screen / Large +
+small, applied through `set_layout`) so two-screen parts such as the DS file select can use Stacked
+to show both.
 The **PREFERENCES** card (and `Start`/`F1` from the Online rooms page or room view, General tab)
 opens a full-screen console Preferences screen (tabs Video/Audio/Controls/General; L/R or shoulder
 buttons cycle tabs, D-pad selects, Left/Right adjusts, A changes, B backs, mouse click); the
 desktop Preferences popup is used only when `console_ui` is off.
 In game the pad chords are: `R3` toggles the console Online page, holding `L2`+`R2` shows the other screen
-only while held (momentary, after ~150 ms), and holding `Start`+`Select` for ~0.5 s returns to the
+only while held (momentary, after ~150 ms, Single screen layout only), and holding `Start`+`Select` for ~0.5 s returns to the
 home screen, leaving any joined online room cleanly (the same leave as Leave room, so peers are
 told). `Select`/`Start` alone stay game buttons. When Console UI is on, the launcher (home screen,
 and Online pages opened from home) suspends the game and pauses audio - even while joined to a room

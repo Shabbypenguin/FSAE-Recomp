@@ -41,16 +41,18 @@ their own dump.
   the default in console builds): a controller-first full-screen home screen with PLAY /
   ONLINE / PREFERENCES / QUIT cards (selection in Link colours, footer hints follow the last input
   device/controller family, mouse click/hover-select, hold confirm ~1.2 s on Quit). In game `R3`
-  toggles the console Online page, holding `L2`+`R2` shows the other screen while held, and holding
-  `Start`+`Select` ~0.5 s returns home leaving any joined room cleanly. The launcher (home/Online
-  pages opened from home) suspends the game and pauses audio while Console UI is on; the in-game R3
-  overlay does not pause. **PREFERENCES** and `Start`/`F1` (from Online rooms/room view, General tab)
-  open a full-screen console Preferences screen (Video/Audio/Controls/General; L/R or shoulders
-  cycle tabs, D-pad selects, Left/Right adjusts, A changes, B backs) - the desktop Preferences popup
-  is used only when `console_ui` is off. The console Online page (relay/rooms, Relays/Create/Password
-  dialogs, refresh Select/R) and room view (seats/chat, Launch game / Leave room / Home, Start/F1 =
-  Prefs) replace the desktop Online window in console mode only. See [README.md](README.md) Interface
-  and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+  toggles the console Online page, holding `L2`+`R2` shows the other screen while held (Single
+  screen layout only), and holding `Start`+`Select` ~0.5 s returns home leaving any joined room
+  cleanly. The launcher (home/Online pages opened from home) suspends the game and pauses audio
+  while Console UI is on; the in-game R3 overlay does not pause. **PREFERENCES** and `Start`/`F1`
+  (from Online rooms/room view, General tab) open a full-screen console Preferences screen
+  (Video/Audio/Controls/General; Video has a Screen layout choice: Stacked / Side by side / Single
+  screen / Large + small, default Single screen; L/R or shoulders cycle tabs, D-pad selects,
+  Left/Right adjusts, A changes, B backs) - the desktop Preferences popup is used only when
+  `console_ui` is off. The console Online page (relay/rooms, Relays/Create/Password dialogs, refresh
+  Select/R) and room view (seats/chat, Launch game / Leave room / Home, Start/F1 = Prefs) replace
+  the desktop Online window in console mode only. See [README.md](README.md) Interface and
+  [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Update notices: one background GitHub releases check at launch (plain HTTPS GET, ~4 s
   timeout, off the UI thread, once per run, nothing from the game or settings sent). A newer
   stable release shows a gold notice in the desktop menu bar and in the console UI beside the

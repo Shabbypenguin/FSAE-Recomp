@@ -142,9 +142,11 @@ card for about 1.2 s while a ring fills. Enable it with `console_ui` in
 `settings.ini`, the **Console UI** checkbox in Preferences > General, or the environment
 variable `KQ9E_CONSOLE_UI=1` (or `0` to turn it off; the value is persisted to `settings.ini`).
 Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds). When it is
-enabled, the Stacked layout switches to **Single screen** (top screen, main) and the pad
-shortcuts above apply: `R3` toggles the console Online page, holding `L2`+`R2` momentarily shows
-the other screen, and holding `Start`+`Select` for about 0.5 s returns to the home screen,
+enabled, the layout defaults to **Single screen** (top screen, main); Preferences → Video →
+Screen layout offers Stacked / Side by side / Single screen / Large + small (two-screen parts
+such as the DS file select can use Stacked to show both). The pad shortcuts above apply: `R3`
+toggles the console Online page, holding `L2`+`R2` momentarily shows the other screen (Single
+screen layout only), and holding `Start`+`Select` for about 0.5 s returns to the home screen,
 leaving any joined online room cleanly so peers are told. **PREFERENCES** (and `Start`/`F1` from
 the Online rooms page or room view) opens a full-screen console Preferences screen - tabs Video,
 Audio, Controls, General (shoulder buttons or bound L/R cycle tabs, D-pad selects, Left/Right
