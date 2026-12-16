@@ -104,9 +104,9 @@ Preferences menu.
 Mouse on the bottom screen acts as the touch screen.
 
 With the optional Console UI enabled (below), the pad shortcuts change: `R3` toggles the
-Online window, holding `L2`+`R2` shows the other screen only while held, and holding
-`Start`+`Select` for about 0.5 s returns to the home screen. `Select` and `Start` on their
-own stay game buttons.
+console Online page, holding `L2`+`R2` shows the other screen only while held, and holding
+`Start`+`Select` for about 0.5 s returns to the home screen (leaving any joined online room
+cleanly, so peers are told). `Select` and `Start` on their own stay game buttons.
 
 ## Interface
 
@@ -137,16 +137,35 @@ pressed on the Quit card for about 1.2 s while a ring fills. Enable it with `con
 variable `KQ9E_CONSOLE_UI=1` (or `0` to turn it off; the value is persisted to `settings.ini`).
 Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds). When it is
 enabled, the Stacked layout switches to **Single screen** (top screen, main) and the pad
-shortcuts above apply: `R3` toggles the Online window, holding `L2`+`R2` momentarily shows
-the other screen, and holding `Start`+`Select` for about 0.5 s returns to the home screen —
-including from an online room, where it closes the Online window and stops game input without
-itself leaving the room (use **Leave room** in the Online window to disconnect). Offline, the
-game waits behind the home screen; online, the session keeps running behind it with no game
-input. The **ONLINE** card currently opens the legacy Online play window; the dedicated
-console Online screen (relay list, rooms, chat, Launch game) is the next slice and is not
-described here because it does not exist yet. Design mockups are in `design/`
-(`design/png/console-home-anim.gif`). With `console_ui` off the desktop app is unchanged: the
-game boots straight in, with the menu bar and `F2`/`F3`.
+shortcuts above apply: `R3` toggles the console Online page, holding `L2`+`R2` momentarily shows
+the other screen, and holding `Start`+`Select` for about 0.5 s returns to the home screen,
+leaving any joined online room cleanly so peers are told. Offline, the game waits behind the
+home screen; online, the session keeps running behind it with no game input. Design mockups
+are in `design/` (`design/png/console-home-anim.gif`). With `console_ui` off the desktop app
+is unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
+
+**Online in Console UI mode.** The **ONLINE** card (or `R3` in game) opens a full-screen
+console Online page in the same storybook style, replacing the desktop Online play window in
+console mode only (the desktop window is unchanged when `console_ui` is off). It shows the
+selected relay (name, `host:port`, and Connecting / Connected / relay error state; left/right
+cycles the saved relays) and a parchment rooms list (Room / Host / Players / Status): up/down
+selects, `A` joins an open room, a locked room opens a password prompt, and the list refreshes
+on open and about every 2 s (`No rooms yet: create one.` when empty). Footer keys: arrows
+Select and Relay, `A` Join, `B` Back, `R` Refresh, `X` Relays, `Y` Create room. The parchment
+dialogs are a Relays manager (`A` Use, `X` Add, `Y` Edit, `Start` Delete, `B` Back; the
+add/edit form takes Name / Address / Port with validation), Create room (Room name, Password —
+blank means open), and the locked-room Password prompt. Text fields use SDL text input (an
+on-screen keyboard where the platform provides one).
+
+Once joined, the room view shows the room name with Host / Waiting / In game status, a SEATS
+panel (each player's gem in their Link colour, name with You and Host markers, ping, and
+relay/direct link type) and a CHAT panel (wrapped log, system lines dim, `PageUp`/`PageDown`
+scroll, `Press X to chat` hint: `X` starts typing, `Enter`/`A` sends, `B`/`Esc` cancels).
+Footer keys are `[A] Launch game`, `[X] Chat`, `[Y] Leave room`, `[B] Home`: Launch game
+closes the console UI and shows the game immediately while staying in the room (`R3` in game
+reopens the room view), `B` returns to the home screen keeping the room joined, and `Y` opens
+a Leave room confirmation. A dim guidance line reminds players to use the game's own
+multiplayer menu in game to create or join a group.
 
 **Update notices.** At launch the app makes one background check of the GitHub releases API
 (`api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest`, a plain HTTPS GET with a

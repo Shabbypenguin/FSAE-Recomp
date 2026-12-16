@@ -170,7 +170,8 @@ Windows-only `ui_smoke`) — `common`, `log_redaction`, `cia`, `aes`, `gx`, `inp
 build configures thirteen of them. `mods` uses
 synthetic fixtures for the BLZ/LZ11 codecs and NitroFS patching; `cia` validates synthetic CIA
 container metadata only; `desync_blocks` uses synthetic table data only; `protocol` checks the relay wire format
-and mod hash; `console_ui` checks card selection and the in-game chords; `update_check` checks
+and mod hash; `console_ui` checks card selection, the in-game chords, the console Online
+pages/dialogs and the room-view controls; `update_check` checks
 semver/version comparison and GitHub release JSON parsing (no network); `kq9e_layout` pins the on-disk paths. `python tools/check_no_game_data.py` must report
 clean before a commit. `input` also carries the per-module unit tests (`lcd_state`, `sched`, `timers`,
 `ipc`, `dma`, `spi`, `rtc`, `mem_map`). Configure the ROM-free build **with the release preset**

@@ -68,9 +68,10 @@ This product uses a **native 2D renderer**.
 - [x] Preferences tabs: Video, Audio, Controls, General; settings in `settings.ini`
 - [x] Rebindable keyboard/gamepad inputs; mouse on the bottom screen as touch
 - [x] Hotkeys: F1 Preferences, F2 layout, F3 / right-stick click swap, F11 / Alt+Enter fullscreen, Esc menu bar
-- [x] Optional console UI mode: controller-first home screen (PLAY / ONLINE / PREFERENCES / QUIT),
-  in-game `R3` / hold `L2`+`R2` / hold `Start`+`Select` chords; off by default,
-  `KQ9E_CONSOLE_UI_DEFAULT=ON` for console builds ([ARCHITECTURE.md](ARCHITECTURE.md))
+- [x] Optional console UI mode: controller-first home screen (PLAY / ONLINE / PREFERENCES / QUIT)
+  plus full console Online pages (rooms, relays, joined room view with seats/chat); in-game `R3` /
+  hold `L2`+`R2` / hold `Start`+`Select` chords; off by default, `KQ9E_CONSOLE_UI_DEFAULT=ON` for
+  console builds ([ARCHITECTURE.md](ARCHITECTURE.md))
 - [x] Built-in setup screen and native file dialog; a chosen ROM path or dropped file is verified and
   held at a **Ready to build** confirmation until **Build** is pressed (unattended forms: `--setup-only`,
   `--setup-and-run`)

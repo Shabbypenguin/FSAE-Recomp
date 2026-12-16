@@ -40,11 +40,13 @@ their own dump.
   `KQ9E_CONSOLE_UI=1/0` persisted back to `settings.ini`; `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it
   the default in console builds): a controller-first full-screen home screen with PLAY /
   ONLINE / PREFERENCES / QUIT cards in their Link colours (green, red, blue, violet),
-  left/right + `A`/`B`, hold `A` ~1.2 s on Quit to quit; in game, `R3` toggles the Online
-  window, holding `L2`+`R2` shows the other screen only while held, and holding
-  `Start`+`Select` ~0.5 s returns home. The ONLINE card currently opens the legacy Online play
-  window; the dedicated console Online screen is the next slice. Off, the desktop app is
-  unchanged. See [README.md](README.md) Interface and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+  left/right + `A`/`B`, hold `A` ~1.2 s on Quit to quit; in game, `R3` toggles the console
+  Online page, holding `L2`+`R2` shows the other screen only while held, and holding
+  `Start`+`Select` ~0.5 s returns home, leaving any joined room cleanly. The console Online
+  page (relay row and cycling, rooms list, Relays/Create room/Password dialogs) and room view
+  (seats with gems/pings/link types, chat, Launch game / Leave room / Home) replace the desktop
+  Online play window in console mode only; the desktop window is unchanged when `console_ui` is
+  off. See [README.md](README.md) Interface and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Update notices: one background GitHub releases check at launch (plain HTTPS GET, ~4 s
   timeout, off the UI thread, once per run, nothing from the game or settings sent). A newer
   stable release shows a gold notice in the desktop menu bar and in the console UI beside the

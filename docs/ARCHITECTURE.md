@@ -236,8 +236,9 @@ for headings and Inconsolata for monospace, so the UI does not read Windows font
   pruned, plus `ntr-fatal.log`, truncated at start when oversized;
   credential-style values and absolute paths in both logs are redacted), `mods/` (`kq9e/paths.cpp`,
   [README.md](../README.md)).
-- **Online play window**: `kq9e/online_ui.cpp` - relay choice, room create/join, seats, pings and
-  room chat; details in [NETPLAY.md](NETPLAY.md).
+- **Online play window** (desktop mode): `kq9e/online_ui.cpp` - relay choice, room create/join,
+  seats, pings and room chat; details in [NETPLAY.md](NETPLAY.md). Console UI mode has its own
+  Online pages (below) and does not use this window.
 - **Console UI mode (optional)**: `kq9e/console_ui.cpp` (+ `console_ui_logic.hpp`) drawn from
   `kq9e/app.cpp`; see the subsection below.
 - **Update notice**: `kq9e/update_check.cpp`; see the subsection below.
@@ -255,15 +256,33 @@ Quit needs `A` held for about 1.2 s while a ring fills. Enable it with the `cons
 `settings.ini`, the **Console UI** checkbox in Preferences > General, or `KQ9E_CONSOLE_UI=1`/`0`
 (persisted to `settings.ini`); building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default
 (console builds). Enabling it switches the Stacked layout to **Single screen** (top screen, main).
-In game the pad chords are: `R3` toggles the Online window, holding `L2`+`R2` shows the other screen
+In game the pad chords are: `R3` toggles the console Online page, holding `L2`+`R2` shows the other screen
 only while held (momentary, after ~150 ms), and holding `Start`+`Select` for ~0.5 s returns to the
-home screen — closing the Online/Preferences windows and stopping game input, including from an
-online room (it does not itself leave the room; **Leave room** does). `Select`/`Start` alone stay
-game buttons. Offline the game waits behind the home screen; online the session keeps running
-behind it with input suppressed. The ONLINE card currently opens the legacy Online play window; the
-dedicated console Online screen (relay list, rooms, chat, Launch game) is being built in the next
-slice and is not described here. With `console_ui` off the desktop app is unchanged (the game boots
-straight in, menu bar, `F2`/`F3`). Design mockups are in `design/` (`design/png/console-home-anim.gif`).
+home screen, leaving any joined online room cleanly (the same leave as Leave room, so peers are
+told). `Select`/`Start` alone stay game buttons. Offline the game waits behind the home screen;
+online the session keeps running behind it with input suppressed. With `console_ui` off the desktop
+app is unchanged (the game boots straight in, menu bar, `F2`/`F3`). Design mockups are in `design/`
+(`design/png/console-home-anim.gif`).
+
+The ONLINE card (or in-game `R3`) opens the console Online page — full-screen, same storybook style —
+which replaces the desktop Online play window in console mode only. It shows a relay row (name,
+`host:port`, Connecting / Connected / relay error; left/right cycles saved relays) over a parchment
+rooms list (Room / Host / Players / Status; up/down select, `A` joins an open room, a locked room
+opens a password prompt; refresh on open and every ~2 s; `No rooms yet: create one.` when empty).
+Footer key pills: arrows Select, arrows Relay, `A` Join, `B` Back, `R` Refresh, `X` Relays, `Y`
+Create room. Parchment modal dialogs cover the Relays manager (saved list; `A` Use, `X` Add, `Y`
+Edit, `Start` Delete, `B` Back; add/edit form Name/Address/Port with validation), Create room (Room
+name, Password — blank is open), and the locked-room Password prompt. Text fields use SDL text
+input (soft keyboard where supported).
+
+Joined, the room view shows room name plus Host / Waiting / In game status, a SEATS panel (gem in
+each player's Link colour, name with You marker, Host marker, ping, link type relay/direct) and a
+CHAT panel (wrapped log, system lines dim, `PageUp`/`PageDown` scroll, `Press X to chat` hint — `X`
+activates the field, type, `Enter`/`A` sends, `B`/`Esc` cancels). Footer: `[A] Launch game`,
+`[X] Chat`, `[Y] Leave room`, `[B] Home`. Launch game closes the console UI and shows the game
+immediately while staying in the room (in-game `R3` reopens the view); `B` returns to the home
+screen keeping the room joined; `Y` opens a Leave room confirmation. A dim guidance line points to
+the game's own multiplayer menu in game for creating or joining a group.
 
 ### Update notice
 

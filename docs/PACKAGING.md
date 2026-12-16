@@ -133,7 +133,9 @@ release workflow still creates draft releases; the app only ever sees a publishe
 The controller-first console UI is off by default in packaged builds: enable it with `console_ui`
 in `settings.ini`, Preferences > General > **Console UI**, or `KQ9E_CONSOLE_UI=1`/`0` (persisted to
 `settings.ini`). `-DKQ9E_CONSOLE_UI_DEFAULT=ON` at configure time makes it the default instead
-(console builds). With it off, the desktop app is unchanged. See [ARCHITECTURE.md](ARCHITECTURE.md).
+(console builds). In console mode the ONLINE card opens the console Online pages (rooms, relays,
+room view/chat), which replace the desktop Online play window; with `console_ui` off, the desktop
+app — including that window — is unchanged. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 4. Compiler choice
 
