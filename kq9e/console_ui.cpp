@@ -67,35 +67,38 @@ ImVec4 mix_color(ImVec4 a, ImVec4 b, float t) {
 void line_icon(ImDrawList* dl, int item, ImVec2 c, float s, ImU32 color) {
     const float w = 2.2f * s;
     if (item == 0) {
-        dl->AddTriangle(ImVec2(c.x - 17*s,c.y - 22*s), ImVec2(c.x + 23*s,c.y),
-                        ImVec2(c.x - 17*s,c.y + 22*s), color, w);
-        dl->AddTriangleFilled(ImVec2(c.x - 10*s,c.y - 13*s), ImVec2(c.x + 12*s,c.y),
-                              ImVec2(c.x - 10*s,c.y + 13*s), rgba(ImGui::ColorConvertU32ToFloat4(color), .22f));
+        const ImVec2 outer[]={{c.x-12*s,c.y-22*s},{c.x+24*s,c.y},{c.x-12*s,c.y+22*s}};
+        const ImVec2 inner[]={{c.x-7*s,c.y-13*s},{c.x+14*s,c.y},{c.x-7*s,c.y+13*s}};
+        dl->AddTriangleFilled(outer[0],outer[1],outer[2],rgba(ImGui::ColorConvertU32ToFloat4(color),.12f));
+        dl->AddPolyline(outer,3,color,ImDrawFlags_Closed,w);
+        dl->AddTriangleFilled(inner[0],inner[1],inner[2],rgba(ImGui::ColorConvertU32ToFloat4(color),.3f));
     } else if (item == 1) {
         dl->AddCircle(c,24*s,color,40,w);
-        dl->AddLine({c.x-22*s,c.y},{c.x+22*s,c.y},color,w);
+        dl->AddLine({c.x-24*s,c.y},{c.x+24*s,c.y},color,w);
         dl->PathClear();
-        for(int i=0;i<32;++i) {
-            const float a=2*kPi*float(i)/32.f;
-            const float x=c.x+10*s*std::cos(a), y=c.y+24*s*std::sin(a);
-            if(i==0) dl->PathLineTo({x,y}); else dl->PathLineTo({x,y});
+        for(int i=0;i<48;++i) {
+            const float a=2*kPi*float(i)/48.f;
+            dl->PathLineTo({c.x+9*s*std::cos(a),c.y+24*s*std::sin(a)});
         }
         dl->PathStroke(color,ImDrawFlags_Closed,w);
     } else if (item == 2) {
         ImVec2 teeth[32];
-        for(int i=0;i<32;++i) {
-            const float a=-kPi*.5f+2*kPi*float(i)/32.f;
-            const float r=(i%4==1||i%4==2?25.f:19.f)*s;
-            teeth[i]={c.x+r*std::cos(a),c.y+r*std::sin(a)};
+        constexpr float tooth_corner_angles[]={-.22f,-.10f,.10f,.22f};
+        constexpr float tooth_radii[]={18.f,25.f,25.f,18.f};
+        for(int tooth=0;tooth<8;++tooth) {
+            for(int corner=0;corner<4;++corner) {
+                const float a=-kPi*.5f+tooth*2*kPi/8.f+tooth_corner_angles[corner];
+                const float r=tooth_radii[corner]*s;
+                teeth[tooth*4+corner]={c.x+r*std::cos(a),c.y+r*std::sin(a)};
+            }
         }
-        dl->AddConvexPolyFilled(teeth,32,rgba(ImGui::ColorConvertU32ToFloat4(color),.20f));
         dl->AddPolyline(teeth,32,color,ImDrawFlags_Closed,w);
-        dl->AddCircle(c,10*s,color,24,w);
+        dl->AddCircle(c,8*s,color,32,w);
     } else {
-        dl->AddRect(ImVec2(c.x+4*s,c.y-24*s),ImVec2(c.x+24*s,c.y+24*s),color,0.f,0,w);
-        dl->AddLine(ImVec2(c.x-25*s,c.y),ImVec2(c.x+10*s,c.y),color,w);
-        dl->AddLine(ImVec2(c.x-1*s,c.y-12*s),ImVec2(c.x+11*s,c.y),color,w);
-        dl->AddLine(ImVec2(c.x+11*s,c.y),ImVec2(c.x-1*s,c.y+12*s),color,w);
+        dl->AddRect({c.x+8*s,c.y-24*s},{c.x+25*s,c.y+24*s},color,0.f,0,w);
+        dl->AddLine({c.x-24*s,c.y},{c.x+1*s,c.y},color,w);
+        dl->AddLine({c.x-8*s,c.y-9*s},{c.x+1*s,c.y},color,w);
+        dl->AddLine({c.x+1*s,c.y},{c.x-8*s,c.y+9*s},color,w);
     }
 }
 
@@ -608,7 +611,7 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     text(dl,title,25*s,ImVec2(o.x+119*s,o.y+58*s),IM_COL32(240,215,131,255),"ONLINE PLAY");
     text(dl,body,14*s,ImVec2(o.x+z.x-90*s,o.y+57*s),IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
     dl->AddLine(ImVec2(o.x+70*s,o.y+116*s),ImVec2(o.x+z.x-70*s,o.y+116*s),IM_COL32(211,180,85,85),s);
-    const std::string relay="< "+snapshot.relay_name+" ("+snapshot.relay_addr+") >";
+    const std::string relay=snapshot.relay_name+" ("+snapshot.relay_addr+")";
     text(dl,body,18*s,ImVec2(o.x+90*s,o.y+145*s),IM_COL32(244,224,174,255),relay.c_str());
     const RelayState relay_status=relay_state(snapshot.relay_ok,snapshot.relay_failed,
                                               snapshot.relay_heard,snapshot.relay_silent_ms);
@@ -642,34 +645,25 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     if(!message.empty()) text(dl,body,14*s,ImVec2(x,top+width*.0f+std::min(440*s,float(snapshot.rooms.size())*rh+65*s)),
                                IM_COL32(177,166,112,255),message.c_str());
     const float keyh=28*s,text_size=15*s;
-    const char* labels[]={"Select","Relay","Join","Back","Refresh","Relays","Create"};
-    const std::string key_select=hint_label("A"),key_back=hint_label("B"),key_relay=hint_label("X"),key_create=hint_label("Y");
-    const std::string key_refresh(refresh_hint(g_input_source));
+    const char* labels[]={"Join","Back","Refresh","Relays","Create","Prefs"};
+    const std::string keys[]={hint_label("A"),hint_label("B"),
+        hint_label(std::string(refresh_hint(g_input_source)).c_str()),
+        hint_label("X"),hint_label("Y"),hint_label("Start")};
     const float widths[]={text_width(body,text_size,labels[0]),text_width(body,text_size,labels[1]),
         text_width(body,text_size,labels[2]),text_width(body,text_size,labels[3]),
-        text_width(body,text_size,labels[4]),text_width(body,text_size,labels[5]),
-        text_width(body,text_size,labels[6])};
+        text_width(body,text_size,labels[4]),text_width(body,text_size,labels[5])};
     const auto pill_width=[&](const std::string& label){return std::max(30*s,text_width(body,13*s,label.c_str())+12*s);};
-    const float nav_group=2*30*s+18*s+widths[0];
-    const float relay_group=2*30*s+18*s+widths[1];
-    const float group=nav_group+22*s+relay_group+22*s+
-        (pill_width(key_select)+9*s+widths[2])+22*s+(pill_width(key_back)+9*s+widths[3])+22*s+
-        (pill_width(key_refresh)+9*s+widths[4])+22*s+(pill_width(key_relay)+9*s+widths[5])+22*s+
-        (pill_width(key_create)+9*s+widths[6]);
+    float group=0.f;
+    for(size_t i=0;i<std::size(keys);++i)
+        group+=pill_width(keys[i])+9*s+widths[i]+(i+1<std::size(keys)?22*s:0.f);
     float fx=o.x+(z.x-group)*.5f, fy=o.y+z.y-36*s;
-    const auto pill=[&](const std::string& label,int arrow=0) {
-        const float keyw=arrow?30*s:pill_width(label);
+    const auto pill=[&](const std::string& label) {
+        const float keyw=pill_width(label);
         const ImVec2 lo(fx,fy-keyh), hi(fx+keyw,fy);
         dl->AddRectFilled(lo,hi,IM_COL32(49,79,53,255),5*s);
         dl->AddRect(lo,hi,IM_COL32(216,188,99,210),5*s,0,1*s);
-        if(arrow) {
-            const float cx=fx+keyw*.5f, cy=fy-keyh*.5f, d=5*s;
-            const ImVec2 tri[3]={{cx+(arrow<0?-d:d),cy},{cx+(arrow<0?d:-d),cy-d},{cx+(arrow<0?d:-d),cy+d}};
-            dl->AddTriangleFilled(tri[0],tri[1],tri[2],IM_COL32(240,215,131,255));
-        } else {
-            const ImVec2 p=centered(lo,keyw,keyh,label.c_str(),body,13*s);
-            text(dl,body,13*s,p,IM_COL32(240,215,131,255),label.c_str());
-        }
+        const ImVec2 p=centered(lo,keyw,keyh,label.c_str(),body,13*s);
+        text(dl,body,13*s,p,IM_COL32(240,215,131,255),label.c_str());
         fx+=keyw+9*s;
     };
     const auto caption=[&](const char* value,float width) {
@@ -678,13 +672,10 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
         fx+=width;
     };
     const auto group_gap=[&] { fx+=22*s; };
-    pill("",-1); pill("",1); caption(labels[0],widths[0]); group_gap();
-    pill("",-1); pill("",1); caption(labels[1],widths[1]); group_gap();
-    pill(key_select); caption(labels[2],widths[2]); group_gap();
-    pill(key_back); caption(labels[3],widths[3]); group_gap();
-    pill(key_refresh); caption(labels[4],widths[4]); group_gap();
-    pill(key_relay); caption(labels[5],widths[5]); group_gap();
-    pill(key_create); caption(labels[6],widths[6]);
+    for(size_t i=0;i<std::size(keys);++i) {
+        pill(keys[i]); caption(labels[i],widths[i]);
+        if(i+1<std::size(keys)) group_gap();
+    }
 }
 
 }  // namespace kq9e::console_ui

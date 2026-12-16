@@ -1263,12 +1263,13 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if((keys&b)&&!(console_last_keys&b)) {
                 leave_console_online_page(); suppress_game_input_frame=true; console_last_keys=keys; return;
             }
-            if(((keys&start)&&!(console_last_keys&start))||ImGui::IsKeyPressed(ImGuiKey_R,false))
+            if((keys&start)&&!(console_last_keys&start)) {
+                open_tab=TabGeneral;
+                show_prefs=true;
+            } else if(((keys&select)&&!(console_last_keys&select))||
+                      ImGui::IsKeyPressed(ImGuiKey_R,false)) {
                 online.refresh_rooms();
-            if(!snap.relays.empty()&&(keys&left)&&!(console_last_keys&left))
-                online.select_relay((snap.relay_index+int(snap.relays.size())-1)%int(snap.relays.size()));
-            if(!snap.relays.empty()&&(keys&right)&&!(console_last_keys&right))
-                online.select_relay((snap.relay_index+1)%int(snap.relays.size()));
+            }
             if((keys&up)&&!(console_last_keys&up)&&!snap.rooms.empty())
                 console_room_selection=step_clamped_selection(console_room_selection,-1,int(snap.rooms.size()));
             if((keys&down)&&!(console_last_keys&down)&&!snap.rooms.empty())
@@ -2486,9 +2487,13 @@ kq9e::ui_shot::write_png(renderer, out_path);
         tick_console_ui();
         render();
 
-        // Paused while a window or dialog is open: keep drawing the UI until it closes.
-        // (Never while playing online: the others would wait too.)
-        while (settings.pause_in_menus && !kq9e::net::online() && ui_blocks_game() && !stopping()) {
+        // The launcher always suspends the guest; the in-game Online overlay keeps multiplayer running.
+        bool paused_audio_for_ui=false;
+        while (((settings.console_ui && console_home) ||
+                (settings.pause_in_menus && !settings.console_ui && !kq9e::net::online() && ui_blocks_game())) &&
+               !stopping()) {
+            if(audio&&!paused_audio_for_ui&&!SDL_AudioStreamDevicePaused(audio))
+                paused_audio_for_ui=SDL_PauseAudioStreamDevice(audio);
             SDL_Delay(15);
             handle_events();
             poll_dialog();
@@ -2496,6 +2501,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
             render();
             next_frame = SDL_GetTicksNS();
         }
+        if(paused_audio_for_ui&&audio&&!SDL_ResumeAudioStreamDevice(audio))
+            SDL_Log("Could not resume audio after console UI pause: %s",SDL_GetError());
         // Online: held between frames while a player's data is missing (a slow or dropped connection). The game never
         // sees the gap; the UI keeps going (the countdown and "Return to lobby" are in the online window's overlay).
         // Holding Start (keyboard or controller) for 1.5 s presses "Return to lobby" in the drop popup.

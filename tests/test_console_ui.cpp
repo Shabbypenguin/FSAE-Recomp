@@ -42,10 +42,10 @@ int main() {
               relay_state(true,false,true,5000)==RelayState::Connected &&
               relay_state(true,false,true,5001)==RelayState::Unreachable,
           "relay status requires a recent reply from the active relay");
-    check(refresh_hint(InputSource::Gamepad)=="Start" &&
+    check(refresh_hint(InputSource::Gamepad)=="Select" &&
               refresh_hint(InputSource::Keyboard)=="R" &&
               refresh_hint(InputSource::Mouse)=="R",
-          "refresh hint matches active input mode");
+          "refresh uses Select on controllers and R on keyboard or mouse");
     check(clamp_room_selection(-1, 3) == 0 && clamp_room_selection(4, 3) == 2 &&
               clamp_room_selection(1, 0) == 0,
           "room selection clamps and handles empty list");

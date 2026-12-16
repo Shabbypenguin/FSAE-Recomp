@@ -39,7 +39,7 @@ constexpr RelayState relay_state(bool socket_open, bool open_failed, bool heard_
     return heard_reply ? RelayState::Connected : RelayState::Connecting;
 }
 constexpr std::string_view refresh_hint(InputSource source) {
-    return source == InputSource::Gamepad ? "Start" : "R";
+    return source == InputSource::Gamepad ? "Select" : "R";
 }
 constexpr ControllerFamily classify_controller(ControllerKind kind) {
     switch(kind) {
