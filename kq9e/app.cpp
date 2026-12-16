@@ -317,6 +317,9 @@ public:
     kq9e::OnlineWindow online{settings, [this] { settings_changed(); }, [this](const std::string& m) { notify(m); }};
     enum PrefsTab { TabNone = -1, TabVideo, TabAudio, TabControls, TabGeneral };
     int open_tab = TabNone;       // select this Preferences tab on the next frame
+    std::array<char, 17> netplay_name_buf{};
+    std::string netplay_name_loaded_value;
+    bool netplay_name_loaded = false;
     bool menu_forced = false;     // Esc in fullscreen
     float menu_height_px = 0;     // in render pixels, 0 when hidden
     int capture_key = -1, capture_pad = -1;  // Controls page: waiting for a key / pad input for this button
@@ -1186,6 +1189,14 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const uint32_t select = kq9e::button_info(kq9e::BtnSelect).mask;
         const bool start_down = (keys & start) != 0;
         const bool select_down = (keys & select) != 0;
+        if (console_online && show_prefs) {
+            if (((keys & b) && !(console_last_keys & b)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+                show_prefs = false;
+                suppress_game_input_frame = true;
+            }
+            console_last_keys = keys;
+            return;
+        }
         const bool menu_chord = start_down && select_down;
         const bool quit_confirm = console_home && console_selection == int(kq9e::console_ui::Item::Quit) &&
             (((keys & a) != 0) || kq9e::console_ui::quit_card_mouse_down(console_selection));
@@ -1231,6 +1242,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         console_online_dialog.chat.fill(0); console_online_dialog.chat_editing=false;
                     } else if(((keys&b)&&!(console_last_keys&b))||ImGui::IsKeyPressed(ImGuiKey_Escape))
                         console_online_dialog.chat_editing=false;
+                } else if(console_online_dialog.dialog==OnlineDialog::None&&
+                          (keys&start)&&!(console_last_keys&start)) {
+                    open_tab=TabGeneral;
+                    show_prefs=true;
                 } else if((keys&a)&&!(console_last_keys&a)) {
                     console_home=false; leave_console_online_page(); suppress_game_input_frame=true;
                 } else if((keys&x_button)&&!(console_last_keys&x_button)) {
@@ -2011,6 +2026,24 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     g_debug_content = {ImGui::GetWindowDrawList()->GetClipRectMin(),
                                        ImGui::GetWindowDrawList()->GetClipRectMax()};
                     g_debug_content_valid = true;
+                    if (!netplay_name_loaded || netplay_name_loaded_value != settings.player_name) {
+                        std::snprintf(netplay_name_buf.data(),netplay_name_buf.size(),"%s",settings.player_name.c_str());
+                        netplay_name_loaded_value=settings.player_name;
+                        netplay_name_loaded=true;
+                    }
+                    ImGui::TextUnformatted("Netplay name");
+                    record_item("Netplay name label");
+                    ImGui::SetNextItemWidth(std::min(320.f*ui,ImGui::GetContentRegionAvail().x));
+                    if (ImGui::InputTextWithHint("##netplay-name","Player",netplay_name_buf.data(),
+                                                 netplay_name_buf.size())) {
+                        settings.player_name=kq9e::truncate_utf8(netplay_name_buf.data(),16);
+                        std::snprintf(netplay_name_buf.data(),netplay_name_buf.size(),"%s",settings.player_name.c_str());
+                        netplay_name_loaded_value=settings.player_name;
+                        kq9e::net::set_player_name(settings.player_name);
+                        changed=true;
+                    }
+                    record_item("Netplay name field");
+                    ImGui::Dummy(ImVec2(0,8.f*ui));
                     kq9e::heading_small_caps("Menu Behaviour");
                     changed |= ImGui::Checkbox("Pause the game while menus are open", &settings.pause_in_menus);
                     ImGui::PushTextWrapPos(0.f);
@@ -2344,10 +2377,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if(scene&&std::string(scene)=="console-online-room") {
             snap.in_room=true; snap.room_name="Chambers Run"; snap.is_host=true;
             snap.seats={{0,"Hero",18,true,true,1},{1,"Link",42,false,false,2},{2,"Zelda",67,false,false,1}};
-            snap.chat={{"Hero: Welcome to the Chambers! Meet by the entrance.",1},
-                {"System: Link joined the room.",0},{"Link: Ready when everyone is here.",1},
-                {"Zelda: I found a chest on the north path; want to explore together?",1},
-                {"System: Zelda joined the room.",0},{"Hero: Sounds good. Let’s begin after one more check!",1}};
+            snap.chat={{"Hero","Welcome to the Chambers! Meet by the entrance.",false},
+                {"","Link joined the room.",true},{"Link","Ready when everyone is here.",false},
+                {"Zelda","I found a chest on the north path; want to explore together?",false},
+                {"","Zelda joined the room.",true},{"Hero","Sounds good. Let’s begin after one more check!",false}};
         }
         kq9e::console_ui::LayoutStats stats{};
         if(snap.in_room) stats=kq9e::console_ui::draw_online_room(snap,console_online_dialog,snap.notice);

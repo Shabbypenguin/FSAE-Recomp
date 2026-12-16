@@ -102,6 +102,21 @@ void line_icon(ImDrawList* dl, int item, ImVec2 c, float s, ImU32 color) {
 ImVec2 centered(ImVec2 p, float width, float height, const char* label, ImFont* font, float size) {
     return ImVec2(p.x + (width - text_width(font,size,label))*.5f, p.y + (height-size)*.5f);
 }
+
+void draw_backdrop(ImDrawList* dl, ImVec2 origin, ImVec2 size, float s) {
+    const float x=origin.x,y=origin.y,w=size.x,h=size.y;
+    dl->AddRectFilledMultiColor({x,y},{x+w,y+h},IM_COL32(35,70,45,255),
+                                IM_COL32(16,41,27,255),IM_COL32(16,41,27,255),IM_COL32(35,70,45,255));
+    const ImVec2 sweep[]={{x+w*.12f,y},{x+w*.24f,y},{x+w*.57f,y+h},{x+w*.40f,y+h}};
+    dl->AddConvexPolyFilled(sweep,4,IM_COL32(231,213,149,10));
+    dl->AddRect({x+16*s,y+16*s},{x+w-16*s,y+h-16*s},IM_COL32(214,183,85,95),0,0,1*s);
+    const float tick=12*s,inset=16*s;
+    for(int c=0;c<4;++c) {
+        const float cx=c&1?x+w-inset:x+inset,cy=c&2?y+h-inset:y+inset;
+        dl->AddLine({cx,cy},{cx+(c&1?-tick:tick),cy},IM_COL32(225,196,105,135),1.5f*s);
+        dl->AddLine({cx,cy},{cx,cy+(c&2?-tick:tick)},IM_COL32(225,196,105,135),1.5f*s);
+    }
+}
 }  // namespace
 
 Action draw(int& selection, float quit_progress, std::string_view update_notice, std::string_view update_url) {
@@ -113,19 +128,7 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
     const bool portrait = size.y > size.x;
     const float s = std::max(.25f, std::min(size.x / 1280.f, size.y / 800.f));
     const float x0=origin.x, y0=origin.y, w=size.x, h=size.y;
-    const ImU32 forest=IM_COL32(16,41,27,255), mid=IM_COL32(35,70,45,255);
-    dl->AddRectFilledMultiColor(ImVec2(x0,y0),ImVec2(x0+w,y0+h),mid,forest,forest,mid);
-    const ImVec2 sweep[] = {ImVec2(x0+w*.12f,y0),ImVec2(x0+w*.24f,y0),ImVec2(x0+w*.57f,y0+h),
-                            ImVec2(x0+w*.40f,y0+h)};
-    dl->AddConvexPolyFilled(sweep,4,IM_COL32(231,213,149,10));
-    const ImU32 frame=IM_COL32(214,183,85,95);
-    dl->AddRect(ImVec2(x0+16*s,y0+16*s),ImVec2(x0+w-16*s,y0+h-16*s),frame,0,0,1*s);
-    const float tick=12*s, inset=16*s;
-    for (int c=0;c<4;++c) {
-        const float x=c&1?x0+w-inset:x0+inset, y=c&2?y0+h-inset:y0+inset;
-        dl->AddLine(ImVec2(x,y),ImVec2(x+(c&1?-tick:tick),y),IM_COL32(225,196,105,135),1.5f*s);
-        dl->AddLine(ImVec2(x,y),ImVec2(x,y+(c&2?-tick:tick)),IM_COL32(225,196,105,135),1.5f*s);
-    }
+    draw_backdrop(dl,origin,size,s);
 
     ImFont* title_font=font_title();
     ImFont* body_font=font_body();
@@ -326,20 +329,27 @@ bool quit_card_mouse_down(int selection) {
 LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& state, std::string_view) {
     LayoutStats stats{};
     std::vector<std::pair<ImVec2,ImVec2>> panels;
-    const ImVec2 vp=ImGui::GetIO().DisplaySize; const float s=std::max(.25f,std::min(vp.x/1280.f,vp.y/800.f));
-    ImDrawList* dl=ImGui::GetBackgroundDrawList();
-    dl->AddRectFilledMultiColor({0,0},vp,IM_COL32(35,70,45,255),IM_COL32(16,41,27,255),IM_COL32(16,41,27,255),IM_COL32(35,70,45,255));
-    draw_compass_emblem(dl,{75*s,74*s},42*s);
-    dl->AddText(font_title(),22*s,{125*s,58*s},IM_COL32(240,215,131,255),"ONLINE PLAY");
-    dl->AddText(font_body(),14*s,{vp.x-90*s,55*s},IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
+    const ImGuiViewport* viewport=ImGui::GetMainViewport();
+    const ImVec2 origin=viewport->Pos,vp=viewport->Size;
     const bool portrait=vp.y>vp.x;
-    ImGui::SetNextWindowPos({36*s,112*s},ImGuiCond_Always);
+    const float s=std::max(.25f,portrait?vp.x/1280.f:std::min(vp.x/1280.f,vp.y/800.f));
+    ImDrawList* dl=ImGui::GetBackgroundDrawList();
+    draw_backdrop(dl,origin,vp,s);
+    draw_compass_emblem(dl,{origin.x+75*s,origin.y+74*s},42*s);
+    dl->AddText(font_title(),22*s,{origin.x+125*s,origin.y+58*s},IM_COL32(240,215,131,255),"ONLINE PLAY");
+    dl->AddText(font_body(),14*s,{origin.x+vp.x-90*s,origin.y+55*s},IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
+    ImGui::SetNextWindowPos({origin.x+36*s,origin.y+112*s},ImGuiCond_Always);
     ImGui::SetNextWindowSize({vp.x-72*s,vp.y-205*s},ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg,IM_COL32(0,0,0,0));
     ImGui::PushStyleColor(ImGuiCol_ChildBg,IM_COL32(226,208,166,255));
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{8*s,8*s});
+    const ImVec2 item_spacing=ImGui::GetStyle().ItemSpacing;
+    const ImVec2 frame_padding=ImGui::GetStyle().FramePadding;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{item_spacing.x*s,item_spacing.y*s});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{frame_padding.x*s,frame_padding.y*s});
     ImGui::Begin("##console-room",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoBackground);
+    ImGui::SetWindowFontScale(s);
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(239,225,185,255));
     ImGui::Text("%s    %s%s",snapshot.room_name.c_str(),snapshot.is_host?"Host  ·  ":"",snapshot.group_started?"In game":"Waiting for players");
     ImGui::Separator(); const float half=(ImGui::GetContentRegionAvail().x-10*s)/2;
@@ -363,7 +373,20 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     { const ImVec2 p=ImGui::GetWindowPos(), z=ImGui::GetWindowSize(); panels.push_back({p,{p.x+z.x,p.y+z.y}}); }
     ImGui::TextColored(ImVec4(.55f,.4f,.12f,1),"CHAT");
     ImGui::BeginChild("##chat-lines",ImVec2(0,-ImGui::GetFrameHeightWithSpacing()-4*s),false);
-    for(const auto& line:snapshot.chat) { ImGui::PushTextWrapPos(); ImGui::TextColored(line.kind==0?ImVec4(.48f,.44f,.35f,1):ImVec4(.2f,.16f,.1f,1),"%s",line.text.c_str()); ImGui::PopTextWrapPos(); }
+    std::array<std::string,4> seat_names{};
+    for(const auto& seat:snapshot.seats)
+        seat_names[size_t(std::clamp(seat.seat,0,3))]=seat.name;
+    for(const auto& line:snapshot.chat) {
+        ImGui::PushTextWrapPos();
+        if(line.system) {
+            ImGui::TextColored(ImVec4(.48f,.44f,.35f,1),"%s",line.text.c_str());
+        } else {
+            const LinkColour c=chat_speaker_colour(line.who,seat_names);
+            const std::string message=line.who.empty()?line.text:line.who+": "+line.text;
+            ImGui::TextColored(ImVec4(c.r/255.f,c.g/255.f,c.b/255.f,1),"%s",message.c_str());
+        }
+        ImGui::PopTextWrapPos();
+    }
     if(state.chat_scroll==0) ImGui::SetScrollHereY(1.f);
     else ImGui::SetScrollY(std::max(0.f,ImGui::GetScrollMaxY()-state.chat_scroll*ImGui::GetTextLineHeightWithSpacing()));
     ImGui::EndChild();
@@ -375,21 +398,39 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     ImGui::PopStyleVar(); ImGui::PopStyleColor(3); ImGui::EndChild(); ImGui::PopStyleColor();
     ImGui::Separator(); ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(194,181,139,255));
     ImGui::TextDisabled("In game: use the game's multiplayer menu to create or join a group.");
-    const auto room_key=[&](const char* key,const char* label) {
-        const ImVec2 at=ImGui::GetCursorScreenPos();
-        const std::string shown=hint_label(key);
-        const ImVec2 key_size=font_body()->CalcTextSizeA(12.f*s,FLT_MAX,0.f,shown.c_str());
-        const ImVec2 pill(std::max(28.f*s,key_size.x+12.f*s),24.f*s);
-        ImDrawList* draw=ImGui::GetWindowDrawList();
-        draw->AddRectFilled(at,{at.x+pill.x,at.y+pill.y},IM_COL32(49,79,53,255),4.f*s);
-        draw->AddRect(at,{at.x+pill.x,at.y+pill.y},IM_COL32(216,188,99,220),4.f*s,0,1.f*s);
-        draw->AddText(font_body(),12.f*s,{at.x+(pill.x-key_size.x)*.5f,at.y+(pill.y-key_size.y)*.5f},
-                      IM_COL32(240,215,131,255),shown.c_str());
-        ImGui::Dummy(pill); ImGui::SameLine(0,9.f*s); ImGui::TextUnformatted(label);
-        ImGui::SameLine(0,12.f*s);
-    };
-    room_key("A","Launch game"); room_key("X","Chat"); room_key("Y","Leave room"); room_key("B","Home");
-    ImGui::PopStyleColor(); ImGui::End(); ImGui::PopStyleVar(); ImGui::PopStyleColor(3);
+    ImGui::PopStyleColor();
+    struct RoomHint { const char* key; const char* label; };
+    const RoomHint hints[]={{"A","Launch game"},{"X","Chat"},{"Y","Leave room"},{"B","Home"},{"Start","Prefs"}};
+    const float hint_h=28*s,key_size=12*s,label_size=14*s,gap=8*s,group_gap=16*s;
+    float total_w=0.f;
+    std::array<float,5> pill_widths{},label_widths{};
+    std::array<std::string,5> labels{};
+    for(size_t i=0;i<std::size(hints);++i) {
+        labels[i]=hint_label(hints[i].key);
+        const ImVec2 measured=font_body()->CalcTextSizeA(key_size,FLT_MAX,0.f,labels[i].c_str());
+        pill_widths[i]=std::max(28.f*s,measured.x+12*s);
+        label_widths[i]=text_width(font_body(),label_size,hints[i].label);
+        total_w+=pill_widths[i]+gap+label_widths[i]+(i+1<std::size(hints)?group_gap:0.f);
+    }
+    const ImVec2 footer_at=ImGui::GetCursorScreenPos();
+    const float footer_w=ImGui::GetContentRegionAvail().x;
+    float hint_x=footer_at.x+std::max(0.f,(footer_w-total_w)*.5f);
+    for(size_t i=0;i<std::size(hints);++i) {
+        const ImVec2 at(hint_x,footer_at.y);
+        const ImVec2 pill(pill_widths[i],hint_h);
+        dl->AddRectFilled(at,{at.x+pill.x,at.y+pill.y},IM_COL32(49,79,53,255),4.f*s);
+        dl->AddRect(at,{at.x+pill.x,at.y+pill.y},IM_COL32(216,188,99,220),4.f*s,0,1.f*s);
+        const ImVec2 key_size_px=font_body()->CalcTextSizeA(key_size,FLT_MAX,0.f,labels[i].c_str());
+        dl->AddText(font_body(),key_size,
+                    {at.x+(pill.x-key_size_px.x)*.5f,at.y+(pill.y-key_size_px.y)*.5f},
+                    IM_COL32(240,215,131,255),labels[i].c_str());
+        dl->AddText(font_body(),label_size,
+                    {at.x+pill.x+gap,at.y+(pill.y-label_size)*.5f},
+                    IM_COL32(239,225,185,255),hints[i].label);
+        hint_x+=pill.x+gap+label_widths[i]+group_gap;
+    }
+    ImGui::Dummy(ImVec2(footer_w,hint_h));
+    ImGui::End(); ImGui::PopStyleVar(3); ImGui::PopStyleColor(3);
     for(size_t i=0;i<panels.size();++i) {
         const auto& a=panels[i];
         if(a.first.x<0||a.first.y<0||a.second.x>vp.x||a.second.y>vp.y) ++stats.text_outside;
@@ -561,10 +602,7 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const ImVec2 o=vp->Pos, z=vp->Size;
     const float s=std::max(.25f,std::min(z.x/1280.f,z.y/800.f));
-    dl->AddRectFilledMultiColor(o,ImVec2(o.x+z.x,o.y+z.y),IM_COL32(35,70,45,255),
-        IM_COL32(16,41,27,255),IM_COL32(16,41,27,255),IM_COL32(35,70,45,255));
-    dl->AddRect(ImVec2(o.x+16*s,o.y+16*s),ImVec2(o.x+z.x-16*s,o.y+z.y-16*s),
-        IM_COL32(214,183,85,95),0,0,1*s);
+    draw_backdrop(dl,o,z,s);
     draw_compass_emblem(dl,ImVec2(o.x+75*s,o.y+74*s),42*s);
     ImFont* title=font_title(); ImFont* body=font_body();
     text(dl,title,25*s,ImVec2(o.x+119*s,o.y+58*s),IM_COL32(240,215,131,255),"ONLINE PLAY");

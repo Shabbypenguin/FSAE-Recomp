@@ -92,6 +92,18 @@ struct LinkColour {
 
 inline constexpr std::array<LinkColour, int(Item::Count)> kLinkColours{{
     {0x38, 0xA8, 0x56}, {0xCF, 0x44, 0x3C}, {0x3C, 0x78, 0xD0}, {0x8C, 0x52, 0xC4}}};
+constexpr LinkColour chat_speaker_colour(std::string_view who,
+                                         const std::array<std::string, 4>& seat_names) {
+    for (size_t seat = 0; seat < seat_names.size(); ++seat) {
+        if (!who.empty() && who == seat_names[seat]) {
+            const LinkColour c = kLinkColours[seat];
+            constexpr float tint = .55f;
+            return {uint8_t(c.r * tint + .5f), uint8_t(c.g * tint + .5f),
+                    uint8_t(c.b * tint + .5f)};
+        }
+    }
+    return {86, 67, 37};
+}
 constexpr int wrap_selection(int value) {
     const int count = int(Item::Count);
     return (value % count + count) % count;

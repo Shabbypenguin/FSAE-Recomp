@@ -100,7 +100,21 @@ int main() {
               kLinkColours[1].r == 0xCF && kLinkColours[1].g == 0x44 && kLinkColours[1].b == 0x3C &&
               kLinkColours[2].r == 0x3C && kLinkColours[2].g == 0x78 && kLinkColours[2].b == 0xD0 &&
               kLinkColours[3].r == 0x8C && kLinkColours[3].g == 0x52 && kLinkColours[3].b == 0xC4,
-          "Link colour table");
+           "Link colour table");
+    const std::array<std::string, 4> chat_players{"Hero", "Link", "Zelda", "Ganondorf"};
+    const std::array<LinkColour, 4> expected_chat_colours{{
+        {31, 92, 47}, {114, 37, 33}, {33, 66, 114}, {77, 45, 108}}};
+    bool player_chat_colours_match = true;
+    for (size_t i = 0; i < expected_chat_colours.size(); ++i) {
+        const auto actual = chat_speaker_colour(chat_players[i], chat_players);
+        player_chat_colours_match &= actual.r == expected_chat_colours[i].r &&
+                                    actual.g == expected_chat_colours[i].g &&
+                                    actual.b == expected_chat_colours[i].b;
+    }
+    const auto unknown_chat = chat_speaker_colour("Guest", chat_players);
+    check(player_chat_colours_match && unknown_chat.r == 86 && unknown_chat.g == 67 &&
+              unknown_chat.b == 37,
+          "chat speaker maps each player to their Link tint and unknown speakers to fallback");
 
     ChordState state;
     auto event = state.update(true, false, false, false, false, false, 10);
