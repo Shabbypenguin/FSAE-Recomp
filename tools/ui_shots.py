@@ -47,6 +47,7 @@ SCENES = [
     "console-home-quit",
     "console-home-quit-holding",
     "console-online-rooms",
+    "console-online-room",
     "console-online-relays-dialog",
     "console-online-create-room",
     "console-online-password-dialog",

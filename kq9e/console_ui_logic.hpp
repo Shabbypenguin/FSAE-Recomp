@@ -3,7 +3,10 @@
 #include <array>
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace kq9e::console_ui {
 
@@ -31,6 +34,94 @@ constexpr bool has_non_space(std::string_view value) {
 }
 constexpr bool valid_relay_form(std::string_view name, std::string_view host, int port) {
     return has_non_space(name) && has_non_space(host) && port >= 1 && port <= 65535;
+}
+inline std::vector<std::string> wrap_chat_text(std::string_view text, size_t columns) {
+    columns = std::max<size_t>(1, columns);
+    std::vector<std::string> lines;
+    std::string line, word;
+    const auto flush_word = [&] {
+        while (!word.empty()) {
+            const size_t room = line.empty() ? columns : columns - line.size() - 1;
+            if (!line.empty() && room == 0) {
+                lines.push_back(std::move(line));
+                line.clear();
+                continue;
+            }
+            if (word.size() <= room) {
+                if (!line.empty()) line.push_back(' ');
+                line += word;
+                word.clear();
+            } else if (!line.empty()) {
+                lines.push_back(std::move(line));
+                line.clear();
+            } else {
+                lines.push_back(word.substr(0, columns));
+                word.erase(0, columns);
+            }
+        }
+    };
+    for (char c : text) {
+        if (c == '\n') {
+            flush_word();
+            lines.push_back(std::move(line));
+            line.clear();
+        } else if (c == ' ' || c == '\t') {
+            flush_word();
+        } else {
+            word.push_back(c);
+        }
+    }
+    flush_word();
+    if (!line.empty() || lines.empty()) lines.push_back(std::move(line));
+    return lines;
+}
+constexpr int clamp_chat_scroll(int scroll_from_bottom, int total, int visible) {
+    return std::clamp(scroll_from_bottom, 0, std::max(0, total - visible));
+}
+constexpr int chat_slice_start(int total, int visible, int scroll_from_bottom) {
+    const int back = clamp_chat_scroll(scroll_from_bottom, total, visible);
+    return std::max(0, total - std::max(0, visible) - back);
+}
+constexpr bool console_online_blocks_game(bool console_ui_enabled, bool online_page_open) {
+    return console_ui_enabled && online_page_open;
+}
+
+enum class RoomButton { A, X, Y, B, Enter, Escape, PageUp, PageDown };
+enum class RoomAction { None, Launch, StartChat, SendChat, CancelChat, AskLeave, ConfirmLeave,
+                        CancelLeave, Home, ScrollChatUp, ScrollChatDown };
+struct RoomControlState { bool chat_editing = false, leave_confirm = false; };
+constexpr RoomAction room_button(RoomControlState& state, RoomButton button) {
+    if (state.leave_confirm) {
+        if (button == RoomButton::A || button == RoomButton::Enter) {
+            state.leave_confirm = false;
+            return RoomAction::ConfirmLeave;
+        }
+        if (button == RoomButton::B || button == RoomButton::Escape) {
+            state.leave_confirm = false;
+            return RoomAction::CancelLeave;
+        }
+        return RoomAction::None;
+    }
+    if (state.chat_editing) {
+        if (button == RoomButton::A || button == RoomButton::Enter) {
+            state.chat_editing = false;
+            return RoomAction::SendChat;
+        }
+        if (button == RoomButton::B || button == RoomButton::Escape) {
+            state.chat_editing = false;
+            return RoomAction::CancelChat;
+        }
+        return RoomAction::None;
+    }
+    switch (button) {
+    case RoomButton::A: return RoomAction::Launch;
+    case RoomButton::X: state.chat_editing = true; return RoomAction::StartChat;
+    case RoomButton::Y: state.leave_confirm = true; return RoomAction::AskLeave;
+    case RoomButton::B: return RoomAction::Home;
+    case RoomButton::PageUp: return RoomAction::ScrollChatUp;
+    case RoomButton::PageDown: return RoomAction::ScrollChatDown;
+    default: return RoomAction::None;
+    }
 }
 
 struct ChordEvents {

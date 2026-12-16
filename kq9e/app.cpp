@@ -594,20 +594,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
             return;
         }
         auto draw_frame = [&]() {
-            if (console_online && settings.console_ui && !online.snapshot().in_room) {
-                auto snap=online.snapshot();
-                if (scene.rfind("console-online-",0)==0)
-                    snap.rooms={{"Chambers Run","Hero",2,4,false,false},{"Death Mountain 100%","Link",1,4,true,false},{"Realm of Memories","Zelda",3,4,false,true}};
-                kq9e::console_ui::draw_online(snap,console_room_selection);
-                kq9e::console_ui::LayoutStats stats{};
-                if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None)
-                    stats=kq9e::console_ui::draw_online_dialog(snap,console_online_dialog);
-                sync_console_text_input();
-                if (std::getenv("KQ9E_UI_SHOT")) {
-                    std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
-                    log << "scene=" << scene << "\nOVERLAP_COUNT=" << stats.overlaps
-                        << "\ntext_outside_content=" << stats.text_outside << "\n";
-                }
+            if (console_online && settings.console_ui) {
+                draw_console_online_page();
             } else if (console_home && settings.console_ui) {
                 const std::string notice = update_result.state == kq9e::UpdateState::Available
                     ? "Update available: " + update_result.latest_tag : "";
@@ -968,10 +956,13 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
     void sync_console_text_input() {
         const auto dialog=console_online_dialog.dialog;
-        const bool wants=console_online_dialog.field_active &&
+        const bool dialog_wants=console_online_dialog.field_active &&
             (dialog==kq9e::console_ui::OnlineDialog::RelayForm ||
              dialog==kq9e::console_ui::OnlineDialog::CreateRoom ||
              dialog==kq9e::console_ui::OnlineDialog::Password);
+        const bool room_chat_wants=console_online && dialog==kq9e::console_ui::OnlineDialog::None &&
+            online.snapshot().in_room && console_online_dialog.chat_editing;
+        const bool wants=dialog_wants||room_chat_wants;
         if(wants&&!console_text_input) { SDL_StartTextInput(window); console_text_input=true; }
         else if(!wants&&console_text_input) { SDL_StopTextInput(window); console_text_input=false; }
     }
@@ -1084,47 +1075,80 @@ kq9e::ui_shot::write_png(renderer, out_path);
         console_flip_screen = !console_home && events.flip_screen;
         swallow_start_select = menu_chord;
 
+        if(events.return_home) {
+            if(online.snapshot().in_room) online.leave_room();
+            console_online_dialog.chat_editing=false;
+            if(console_text_input) SDL_StopTextInput(window);
+            console_text_input=false;
+            console_home=true; online.open=false; console_online=false;
+            show_prefs=show_about=show_mods=false; suppress_game_input_frame=true;
+            console_last_keys=keys; return;
+        }
+        if(events.online) {
+            if(console_online) console_online=false;
+            else { console_online=true; online.refresh_rooms(); console_online_refresh_ms=SDL_GetTicks(); }
+            if(!console_online) {
+                console_online_dialog.chat_editing=false;
+                if(console_text_input) SDL_StopTextInput(window);
+                console_text_input=false;
+                console_online_dialog.field_active=false;
+            }
+            suppress_game_input_frame=true; console_last_keys=keys; return;
+        }
+        if(console_online) {
+            const auto snap=online.snapshot();
+            using namespace kq9e::console_ui;
+            if(snap.in_room) {
+                if(console_online_dialog.dialog!=OnlineDialog::None && console_online_dialog.dialog!=OnlineDialog::LeaveRoom)
+                    close_online_dialog();
+                if(console_online_dialog.dialog==OnlineDialog::LeaveRoom) {
+                    if((keys&a)&&!(console_last_keys&a)) { online.leave_room(); close_online_dialog(); }
+                    else if((keys&b)&&!(console_last_keys&b)) close_online_dialog();
+                } else if(console_online_dialog.chat_editing) {
+                    if(((keys&a)&&!(console_last_keys&a))||ImGui::IsKeyPressed(ImGuiKey_Enter)) {
+                        const std::string message(console_online_dialog.chat.data());
+                        if(has_non_space(message)) online.send_chat(message);
+                        console_online_dialog.chat.fill(0); console_online_dialog.chat_editing=false;
+                    } else if(((keys&b)&&!(console_last_keys&b))||ImGui::IsKeyPressed(ImGuiKey_Escape))
+                        console_online_dialog.chat_editing=false;
+                } else if((keys&a)&&!(console_last_keys&a)) {
+                    console_home=false; console_online=false; suppress_game_input_frame=true;
+                } else if((keys&x_button)&&!(console_last_keys&x_button)) {
+                    console_online_dialog.chat_editing=true;
+                } else if((keys&y_button)&&!(console_last_keys&y_button)) open_online_dialog(OnlineDialog::LeaveRoom);
+                else if((keys&b)&&!(console_last_keys&b)) {
+                    console_online=false; suppress_game_input_frame=true;
+                } else if(ImGui::IsKeyPressed(ImGuiKey_PageUp)) ++console_online_dialog.chat_scroll;
+                else if(ImGui::IsKeyPressed(ImGuiKey_PageDown)) console_online_dialog.chat_scroll=std::max(0,console_online_dialog.chat_scroll-1);
+                console_last_keys=keys; return;
+            }
+            if((keys&b)&&!(console_last_keys&b)) {
+                console_online=false; suppress_game_input_frame=true; console_last_keys=keys; return;
+            }
+            if(tick_online_dialog(snap,keys,console_last_keys,a,b,x_button,y_button,up,down,start)) {
+                console_last_keys=keys; return;
+            }
+            if(!snap.relays.empty()&&(keys&left)&&!(console_last_keys&left))
+                online.select_relay((snap.relay_index+int(snap.relays.size())-1)%int(snap.relays.size()));
+            if(!snap.relays.empty()&&(keys&right)&&!(console_last_keys&right))
+                online.select_relay((snap.relay_index+1)%int(snap.relays.size()));
+            if((keys&up)&&!(console_last_keys&up)&&!snap.rooms.empty())
+                console_room_selection=clamp_room_selection(console_room_selection-1,int(snap.rooms.size()));
+            if((keys&down)&&!(console_last_keys&down)&&!snap.rooms.empty())
+                console_room_selection=clamp_room_selection(console_room_selection+1,int(snap.rooms.size()));
+            if((keys&a)&&!(console_last_keys&a)&&console_room_selection>=0&&console_room_selection<int(snap.rooms.size())&&
+               !snap.rooms[size_t(console_room_selection)].locked&&!snap.rooms[size_t(console_room_selection)].playing)
+                online.join_room(console_room_selection);
+            if(SDL_GetTicks()-console_online_refresh_ms>=2000) {
+                online.refresh_rooms(); console_online_refresh_ms=SDL_GetTicks();
+            }
+            console_last_keys=keys; return;
+        }
         if (console_home) {
-            if ((keys & b) && !(console_last_keys & b) && console_online) {
-                console_online = false;
-                suppress_game_input_frame = true;
-            } else if ((keys & b) && !(console_last_keys & b) && (show_prefs || online.open)) {
+            if ((keys & b) && !(console_last_keys & b) && (show_prefs || online.open)) {
                 show_prefs = false;
                 online.open = false;
                 suppress_game_input_frame = true;
-            }
-            if (console_online) {
-                const auto snap = online.snapshot();
-                if (snap.in_room) {
-                    if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None) close_online_dialog();
-                    console_online=false; online.open=true;
-                }
-                if (tick_online_dialog(snap,keys,console_last_keys,a,b,x_button,y_button,
-                                       kq9e::button_info(kq9e::BtnUp).mask,
-                                       kq9e::button_info(kq9e::BtnDown).mask,
-                                       kq9e::button_info(kq9e::BtnStart).mask)) {
-                    console_last_keys=keys;
-                    return;
-                }
-                if (!snap.relays.empty() && (keys & left) && !(console_last_keys & left))
-                    online.select_relay((snap.relay_index + int(snap.relays.size()) - 1) % int(snap.relays.size()));
-                if (!snap.relays.empty() && (keys & right) && !(console_last_keys & right))
-                    online.select_relay((snap.relay_index + 1) % int(snap.relays.size()));
-                if ((keys & up) && !(console_last_keys & up) && !snap.rooms.empty())
-                    console_room_selection = kq9e::console_ui::clamp_room_selection(console_room_selection - 1, int(snap.rooms.size()));
-                if ((keys & down) && !(console_last_keys & down) && !snap.rooms.empty())
-                    console_room_selection = kq9e::console_ui::clamp_room_selection(console_room_selection + 1, int(snap.rooms.size()));
-                if ((keys & a) && !(console_last_keys & a) && console_room_selection >= 0 &&
-                    console_room_selection < int(snap.rooms.size()) &&
-                    !snap.rooms[size_t(console_room_selection)].locked &&
-                    !snap.rooms[size_t(console_room_selection)].playing)
-                    online.join_room(console_room_selection);
-                if (SDL_GetTicks() - console_online_refresh_ms >= 2000) {
-                    online.refresh_rooms();
-                    console_online_refresh_ms = SDL_GetTicks();
-                }
-                console_last_keys = keys;
-                return;
             }
             if (show_prefs || online.open || show_about || show_mods) {
                 console_last_keys = keys;
@@ -1139,23 +1163,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
             if (events.quit) quit = true;
         } else {
-            if (console_online && (keys & b) && !(console_last_keys & b)) {
-                console_online = false;
-                suppress_game_input_frame = true;
-            }
-            if (events.online) {
-                if (console_online) console_online=false;
-                else { console_online=true; online.refresh_rooms(); console_online_refresh_ms=SDL_GetTicks(); }
-            }
-            if (events.return_home) {
-                // Returning to the launcher during netplay is an explicit leave.
-                if (online.snapshot().in_room) online.leave_room();
-                console_home = true;
-                online.open = false;
-                console_online = false;
-                show_prefs = show_about = show_mods = false;
-                suppress_game_input_frame = true;
-            }
+            // R3 and return-home events are handled before the home/game split above.
         }
         console_last_keys = keys;
     }
@@ -1189,7 +1197,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     bool ui_blocks_game() const {
-        return console_home || show_prefs || show_about || show_mods || confirm != Confirm::None || capture_key >= 0 ||
+        return console_home || kq9e::console_ui::console_online_blocks_game(settings.console_ui, console_online) ||
+               show_prefs || show_about || show_mods || confirm != Confirm::None || capture_key >= 0 ||
                capture_pad >= 0 || dialog->pending || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     }
 
@@ -2181,6 +2190,35 @@ kq9e::ui_shot::write_png(renderer, out_path);
         ImGui::End();
     }
 
+    void draw_console_online_page() {
+        kq9e::OnlineSnapshot snap=online.snapshot();
+        if (!snap.in_room) online.tick_browser();
+        snap=online.snapshot();
+        const char* scene=std::getenv("KQ9E_UI_SCENE");
+        const bool capture_scene=scene&&std::string(scene).rfind("console-online-",0)==0;
+        if(capture_scene)
+            snap.rooms={{"Chambers Run","Hero",2,4,false,false},{"Death Mountain 100%","Link",1,4,true,false},{"Realm of Memories","Zelda",3,4,false,true}};
+        if(scene&&std::string(scene)=="console-online-room") {
+            snap.in_room=true; snap.room_name="Chambers Run"; snap.is_host=true;
+            snap.seats={{0,"Hero",18,true,true,1},{1,"Link",42,false,false,2},{2,"Zelda",67,false,false,1}};
+            snap.chat={{"Hero: Welcome to the Chambers! Meet by the entrance.",1},
+                {"System: Link joined the room.",0},{"Link: Ready when everyone is here.",1},
+                {"Zelda: I found a chest on the north path; want to explore together?",1},
+                {"System: Zelda joined the room.",0},{"Hero: Sounds good. Let’s begin after one more check!",1}};
+        }
+        kq9e::console_ui::LayoutStats stats{};
+        if(snap.in_room) stats=kq9e::console_ui::draw_online_room(snap,console_online_dialog,snap.notice);
+        else kq9e::console_ui::draw_online(snap,console_room_selection);
+        if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None)
+            stats=kq9e::console_ui::draw_online_dialog(snap,console_online_dialog);
+        sync_console_text_input();
+        if(const char* shot=std::getenv("KQ9E_UI_SHOT")) {
+            std::ofstream log(std::string(shot)+".layout.txt");
+            log<<"scene="<<(scene?scene:"console-online-rooms")<<"\nOVERLAP_COUNT="<<stats.overlaps
+               <<"\ntext_outside_content="<<stats.text_outside<<"\n";
+        }
+    }
+
     // One UI frame over the current game picture.
     void render() {
         const auto update = update_checker.poll();
@@ -2200,22 +2238,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        if (console_online && settings.console_ui && !online.snapshot().in_room) {
-            online.tick_browser();
-            auto snap=online.snapshot();
-            const char* scene_env=std::getenv("KQ9E_UI_SCENE");
-            if (scene_env && std::string(scene_env).rfind("console-online-",0)==0)
-                snap.rooms={{"Chambers Run","Hero",2,4,false,false},{"Death Mountain 100%","Link",1,4,true,false},{"Realm of Memories","Zelda",3,4,false,true}};
-            kq9e::console_ui::draw_online(snap,console_room_selection);
-            kq9e::console_ui::LayoutStats stats{};
-            if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None)
-                stats=kq9e::console_ui::draw_online_dialog(snap,console_online_dialog);
-            sync_console_text_input();
-            if (std::getenv("KQ9E_UI_SHOT")) {
-                std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
-                log << "scene=" << (scene_env?scene_env:"console-online-rooms") << "\nOVERLAP_COUNT=" << stats.overlaps
-                    << "\ntext_outside_content=" << stats.text_outside << "\n";
-            }
+        if (console_online && settings.console_ui) {
+            draw_console_online_page();
         } else if (console_home && settings.console_ui) {
             const std::string notice = update_result.state == kq9e::UpdateState::Available
                 ? "Update available: " + update_result.latest_tag : "";
@@ -2308,7 +2332,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
             tick_console_ui();
             const auto kind = kq9e::net::hold_info().kind;
             const bool popup = kind == kq9e::net::HoldKind::Away || kind == kq9e::net::HoldKind::SelfLost;
-            const uint32_t held = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | (ui_blocks_game() ? 0 : pad_buttons());
+            const bool block_game_input=ui_blocks_game();
+            const uint32_t held = (block_game_input || ImGui::GetIO().WantTextInput ? 0 : key_buttons()) |
+                                  (block_game_input ? 0 : pad_buttons());
             const uint64_t now = SDL_GetTicksNS();
             if (popup && (held & kq9e::button_info(kq9e::BtnStart).mask)) {
                 if (!start_since) start_since = now;

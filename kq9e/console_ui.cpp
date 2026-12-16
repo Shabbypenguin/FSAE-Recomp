@@ -243,6 +243,83 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
 
 LayoutStats last_layout_stats() { return g_layout_stats; }
 
+LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& state, std::string_view) {
+    LayoutStats stats{};
+    std::vector<std::pair<ImVec2,ImVec2>> panels;
+    const ImVec2 vp=ImGui::GetIO().DisplaySize; const float s=std::max(.25f,std::min(vp.x/1280.f,vp.y/800.f));
+    ImDrawList* dl=ImGui::GetBackgroundDrawList();
+    dl->AddRectFilledMultiColor({0,0},vp,IM_COL32(35,70,45,255),IM_COL32(16,41,27,255),IM_COL32(16,41,27,255),IM_COL32(35,70,45,255));
+    draw_compass_emblem(dl,{75*s,74*s},42*s);
+    dl->AddText(font_title(),22*s,{125*s,58*s},IM_COL32(240,215,131,255),"ONLINE PLAY");
+    dl->AddText(font_body(),14*s,{vp.x-90*s,55*s},IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
+    const bool portrait=vp.y>vp.x;
+    ImGui::SetNextWindowPos({36*s,112*s},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({vp.x-72*s,vp.y-205*s},ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg,IM_COL32(0,0,0,0));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg,IM_COL32(226,208,166,255));
+    ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{8*s,8*s});
+    ImGui::Begin("##console-room",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoBackground);
+    ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(239,225,185,255));
+    ImGui::Text("%s    %s%s",snapshot.room_name.c_str(),snapshot.is_host?"Host  ·  ":"",snapshot.group_started?"In game":"Waiting for players");
+    ImGui::Separator(); const float half=(ImGui::GetContentRegionAvail().x-10*s)/2;
+    ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
+    ImGui::BeginChild("##seats",portrait?ImVec2(0,120*s):ImVec2(half,215*s),true);
+    { const ImVec2 p=ImGui::GetWindowPos(), z=ImGui::GetWindowSize(); panels.push_back({p,{p.x+z.x,p.y+z.y}}); }
+    ImGui::TextColored(ImVec4(.55f,.4f,.12f,1),"SEATS");
+    for(const auto& seat:snapshot.seats) {
+        const auto c=kLinkColours[size_t(std::clamp(seat.seat,0,3))];
+        const ImVec2 gem_at=ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(18*s,ImGui::GetTextLineHeight()));
+        draw_gem(ImGui::GetWindowDrawList(),ImVec2(gem_at.x+9*s,gem_at.y+ImGui::GetTextLineHeight()*.5f),
+                 7*s,IM_COL32(c.r,c.g,c.b,255));
+        ImGui::SameLine();
+        const std::string ping=seat.ping_ms<0?"—":std::to_string(seat.ping_ms)+" ms";
+        ImGui::Text("%s%s%s  ·  %s  ·  %s",seat.name.c_str(),seat.is_you?" (You)":"",seat.host?" [Host]":"",ping.c_str(),seat.link==2?"direct":"relay");
+    }
+    ImGui::EndChild(); ImGui::PopStyleColor(); if(portrait) ImGui::Spacing(); else ImGui::SameLine();
+    const float chat_panel_h=std::max(150*s,ImGui::GetContentRegionAvail().y-112*s);
+    ImGui::BeginChild("##chat",portrait?ImVec2(0,chat_panel_h):ImVec2(half,chat_panel_h),true);
+    { const ImVec2 p=ImGui::GetWindowPos(), z=ImGui::GetWindowSize(); panels.push_back({p,{p.x+z.x,p.y+z.y}}); }
+    ImGui::TextColored(ImVec4(.55f,.4f,.12f,1),"CHAT");
+    ImGui::BeginChild("##chat-lines",ImVec2(0,-ImGui::GetFrameHeightWithSpacing()-4*s),false);
+    for(const auto& line:snapshot.chat) { ImGui::PushTextWrapPos(); ImGui::TextColored(line.kind==0?ImVec4(.48f,.44f,.35f,1):ImVec4(.2f,.16f,.1f,1),"%s",line.text.c_str()); ImGui::PopTextWrapPos(); }
+    if(state.chat_scroll==0) ImGui::SetScrollHereY(1.f);
+    else ImGui::SetScrollY(std::max(0.f,ImGui::GetScrollMaxY()-state.chat_scroll*ImGui::GetTextLineHeightWithSpacing()));
+    ImGui::EndChild();
+    ImGui::PushStyleColor(ImGuiCol_FrameBg,IM_COL32(238,224,186,255)); ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
+    ImGui::PushStyleColor(ImGuiCol_Border,IM_COL32(186,145,55,255)); ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,state.chat_editing?2*s:1*s);
+    ImGui::SetNextItemWidth(-1); state.field_active=state.chat_editing;
+    if(state.chat_editing) { ImGui::SetKeyboardFocusHere(); ImGui::InputText("##chat-input",state.chat.data(),state.chat.size()); }
+    else { ImGui::BeginDisabled(); ImGui::InputTextWithHint("##chat-input","Press X to chat",state.chat.data(),state.chat.size()); ImGui::EndDisabled(); }
+    ImGui::PopStyleVar(); ImGui::PopStyleColor(3); ImGui::EndChild(); ImGui::PopStyleColor();
+    ImGui::Separator(); ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(194,181,139,255));
+    ImGui::TextDisabled("In game: use the game's multiplayer menu to create or join a group.");
+    const auto room_key=[&](const char* key,const char* label) {
+        const ImVec2 at=ImGui::GetCursorScreenPos();
+        const ImVec2 pill((std::strlen(key)>3?42.f:28.f)*s,24.f*s);
+        ImDrawList* draw=ImGui::GetWindowDrawList();
+        draw->AddRectFilled(at,{at.x+pill.x,at.y+pill.y},IM_COL32(49,79,53,255),4.f*s);
+        draw->AddRect(at,{at.x+pill.x,at.y+pill.y},IM_COL32(216,188,99,220),4.f*s,0,1.f*s);
+        const ImVec2 key_size=font_body()->CalcTextSizeA(12.f*s,FLT_MAX,0.f,key);
+        draw->AddText(font_body(),12.f*s,{at.x+(pill.x-key_size.x)*.5f,at.y+(pill.y-key_size.y)*.5f},
+                      IM_COL32(240,215,131,255),key);
+        ImGui::Dummy(pill); ImGui::SameLine(0,4.f*s); ImGui::TextUnformatted(label);
+        ImGui::SameLine(0,12.f*s);
+    };
+    room_key("A","Launch game"); room_key("X","Chat"); room_key("Y","Leave room"); room_key("B","Home");
+    ImGui::PopStyleColor(); ImGui::End(); ImGui::PopStyleVar(); ImGui::PopStyleColor(3);
+    for(size_t i=0;i<panels.size();++i) {
+        const auto& a=panels[i];
+        if(a.first.x<0||a.first.y<0||a.second.x>vp.x||a.second.y>vp.y) ++stats.text_outside;
+        for(size_t j=i+1;j<panels.size();++j) {
+            const auto& b=panels[j];
+            if(a.first.x<b.second.x&&a.second.x>b.first.x&&a.first.y<b.second.y&&a.second.y>b.first.y) ++stats.overlaps;
+        }
+    }
+    return stats;
+}
+
 LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState& state) {
     LayoutStats stats{};
     state.field_active=false;
@@ -252,7 +329,8 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
     const float width = std::min(660.f * scale, viewport.x - 40.f * scale);
     const int relay_rows = std::clamp(std::max(4, int(snapshot.relays.size())), 4, 8);
     const float relay_list_h = 34.f * scale * float(relay_rows);
-    const float base_h = state.dialog == OnlineDialog::Relays ? 100.f * scale + relay_list_h :
+    const float base_h = state.dialog == OnlineDialog::LeaveRoom ? 180.f * scale :
+        state.dialog == OnlineDialog::Relays ? 100.f * scale + relay_list_h :
         state.dialog == OnlineDialog::RelayForm ? 260.f * scale :
         state.dialog == OnlineDialog::CreateRoom ? 220.f * scale : 180.f * scale;
     const float height = std::min(base_h * scale, viewport.y - 40.f * scale);
@@ -279,7 +357,8 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         if(lo.x<0 || lo.y<0 || hi.x>viewport.x || hi.y>viewport.y) ++stats.text_outside;
         bounds.emplace_back(lo,hi);
     };
-    const char* heading = state.dialog == OnlineDialog::Relays ? "RELAYS" :
+    const char* heading = state.dialog == OnlineDialog::LeaveRoom ? "LEAVE ROOM?" :
+        state.dialog == OnlineDialog::Relays ? "RELAYS" :
         state.dialog == OnlineDialog::RelayForm ? (state.edit_index<0 ? "ADD RELAY" : "EDIT RELAY") :
         state.dialog == OnlineDialog::CreateRoom ? "CREATE ROOM" : "PASSWORD";
     ImGui::TextColored(ImVec4(.39f,.29f,.12f,1.f), "%s", heading); record();
@@ -337,6 +416,9 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         state.applied_focus=state.focus;
         ImGui::Spacing(); ImGui::Separator();
         ImGui::Text("Tab / Up-Down: field"); record(); footer_key("A","Save"); footer_key("B","Cancel");
+    } else if(state.dialog == OnlineDialog::LeaveRoom) {
+        ImGui::TextUnformatted("Leave this room?"); record();
+        ImGui::Spacing(); ImGui::Separator(); footer_key("A","Leave"); footer_key("B","Cancel");
     } else if(state.dialog == OnlineDialog::CreateRoom) {
         ImGui::TextUnformatted("Room name"); record();
         if(state.focus==0&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();

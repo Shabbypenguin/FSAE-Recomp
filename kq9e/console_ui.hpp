@@ -8,7 +8,7 @@ namespace kq9e::console_ui {
 
 enum class Action { None, Play, Online, Preferences, Quit };
 struct LayoutStats { int overlaps = 0, text_outside = 0; };
-enum class OnlineDialog { None, Relays, RelayForm, CreateRoom, Password };
+enum class OnlineDialog { None, Relays, RelayForm, CreateRoom, Password, LeaveRoom };
 struct OnlineDialogState {
     OnlineDialog dialog = OnlineDialog::None;
     int selection = 0, focus = 0, applied_focus = -1, edit_index = -1;
@@ -21,12 +21,17 @@ struct OnlineDialogState {
     std::string prior_notice;
     bool request_sent = false;
     bool field_active = false;
+    std::array<char, 201> chat{};
+    int chat_scroll = 0;
+    bool chat_editing = false;
 };
 
 Action draw(int& selection, float quit_progress, std::string_view update_notice = {},
             std::string_view update_url = {});
 LayoutStats last_layout_stats();
 void draw_online(const OnlineSnapshot& snapshot, int& selection);
+LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& state,
+                             std::string_view chat_text);
 LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState& state);
 
 }  // namespace kq9e::console_ui

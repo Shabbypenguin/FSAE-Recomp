@@ -25,6 +25,29 @@ int main() {
               !valid_relay_form("Relay", "  ", 1234) &&
               !valid_relay_form("Relay", "host.example", 0) &&
               !valid_relay_form("Relay", "host.example", 65536), "relay form validation");
+    const auto wrapped = wrap_chat_text("one two three four", 10);
+    check(wrapped.size() == 2 && wrapped[0] == "one two" && wrapped[1] == "three four",
+          "chat wraps at word boundaries");
+    check(chat_slice_start(10, 4, 0) == 6 && chat_slice_start(10, 4, 2) == 4 &&
+              chat_slice_start(2, 4, 99) == 0, "chat slice follows bottom with bounded history");
+    check(clamp_chat_scroll(3, 10, 4) == 3 && clamp_chat_scroll(99, 10, 4) == 6 &&
+              clamp_chat_scroll(-2, 2, 4) == 0, "chat scroll clamps to available history");
+    RoomControlState room_controls;
+    check(room_button(room_controls, RoomButton::X) == RoomAction::StartChat &&
+              room_controls.chat_editing, "X opens chat editing");
+    check(room_button(room_controls, RoomButton::B) == RoomAction::CancelChat &&
+              !room_controls.chat_editing, "B cancels chat editing");
+    check(room_button(room_controls, RoomButton::Y) == RoomAction::AskLeave &&
+              room_controls.leave_confirm, "Y opens leave confirmation");
+    check(room_button(room_controls, RoomButton::B) == RoomAction::CancelLeave &&
+              !room_controls.leave_confirm, "B cancels leave confirmation");
+    check(room_button(room_controls, RoomButton::Y) == RoomAction::AskLeave &&
+              room_button(room_controls, RoomButton::A) == RoomAction::ConfirmLeave &&
+              !room_controls.leave_confirm, "A confirms leave");
+    check(room_button(room_controls, RoomButton::A) == RoomAction::Launch,
+          "A launches while not editing");
+    check(console_online_blocks_game(true, true) && !console_online_blocks_game(true, false) &&
+              !console_online_blocks_game(false, true), "console online page blocks gameplay only in console mode");
     check(kLinkColours[0].r == 0x38 && kLinkColours[0].g == 0xA8 && kLinkColours[0].b == 0x56 &&
               kLinkColours[1].r == 0xCF && kLinkColours[1].g == 0x44 && kLinkColours[1].b == 0x3C &&
               kLinkColours[2].r == 0x3C && kLinkColours[2].g == 0x78 && kLinkColours[2].b == 0xD0 &&
