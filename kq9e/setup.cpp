@@ -49,14 +49,17 @@ std::atomic<uint64_t> g_temp_serial{0};
 constexpr const char* kModuleName = "kq9e_game.dll";
 constexpr const char* kClangName = "clang.exe";
 constexpr const char* kLinkerName = "lld-link.exe";
+constexpr const char* kElfLinkerName = "ld.lld.exe";
 #elif defined(__APPLE__)
 constexpr const char* kModuleName = "libkq9e_game.dylib";
 constexpr const char* kClangName = "clang";
 constexpr const char* kLinkerName = "ld64.lld";
+constexpr const char* kElfLinkerName = "ld.lld";
 #else
 constexpr const char* kModuleName = "libkq9e_game.so";
 constexpr const char* kClangName = "clang";
 constexpr const char* kLinkerName = "ld.lld";
+constexpr const char* kElfLinkerName = "ld.lld";
 #endif
 constexpr int kManifestFormat = 1;
 
@@ -182,7 +185,7 @@ bool identity_matches(std::vector<uint8_t> rom, const Region& region) {
 }
 
 std::string build_module(const Toolchain& tc, const fs::path& gen, const fs::path& include, const fs::path& obj_dir,
-                         const fs::path& out_module, const Callbacks& cb, float from, float to) {
+                         const fs::path& out_module, const Callbacks& cb, float from, float to, ModuleTarget target) {
     std::vector<fs::path> sources;
     for (const auto& e : fs::directory_iterator(gen))
         if (e.path().extension() == ".c") sources.push_back(e.path());
@@ -192,6 +195,11 @@ std::string build_module(const Toolchain& tc, const fs::path& gen, const fs::pat
     std::vector<std::string> common = {"-c", "-O1", "-w", "-ffreestanding", "-fno-stack-protector", "-nostdlibinc",
                                        "-DNTR_GAME_MODULE=1", "-I" + path_to_utf8(gen), "-I" + path_to_utf8(include)};
 #ifdef _WIN32
+    if (target == ModuleTarget::ElfPs5) {
+        common.insert(common.begin(), "--target=x86_64-unknown-freebsd");
+        common.push_back("-fPIC");
+        common.push_back("-fvisibility=hidden");
+    } else
     common.insert(common.begin(), "--target=x86_64-pc-windows-msvc");
 #elif defined(__APPLE__)
     common.push_back("-fPIC");
@@ -236,6 +244,8 @@ std::string build_module(const Toolchain& tc, const fs::path& gen, const fs::pat
     if (cb.progress) cb.progress(from + (to - from) * 0.97f, "Linking the game");
     std::vector<std::string> link;
 #ifdef _WIN32
+    if (target == ModuleTarget::ElfPs5) link = {"-shared", "-o", path_to_utf8(out_module)};
+    else
     link = {"/dll", "/noentry", "/nodefaultlib", "/noimplib", "/out:" + path_to_utf8(out_module)};
 #elif defined(__APPLE__)
     link = {"-dylib", "-arch", "arm64", "-platform_version", "macos", "11.0", "11.0", "-o", path_to_utf8(out_module)};
@@ -243,7 +253,8 @@ std::string build_module(const Toolchain& tc, const fs::path& gen, const fs::pat
     link = {"-shared", "-o", path_to_utf8(out_module)};
 #endif
     for (const fs::path& o : objects) link.push_back(path_to_utf8(o));
-    const proc::Result r = proc::run(tc.linker, link, cb.cancel);
+    const fs::path& linker = target == ModuleTarget::ElfPs5 ? tc.elf_linker : tc.linker;
+    const proc::Result r = proc::run(linker, link, cb.cancel);
     if (!r.started || r.exit_code != 0) return "the linker failed:\n" + r.output.substr(0, 1500);
     return {};
 }
@@ -267,6 +278,7 @@ Toolchain find_toolchain(const fs::path& base) {
     if (fs::exists(bin / kClangName, ec) && fs::exists(bin / kLinkerName, ec)) {
         tc.clang = bin / kClangName;
         tc.linker = bin / kLinkerName;
+        tc.elf_linker = bin / kElfLinkerName;
         return tc;
     }
 #ifdef _WIN32
@@ -346,8 +358,10 @@ Status check(const fs::path& base) {
     return s;
 }
 
-std::string run(const fs::path& base, const fs::path& rom_source, const Callbacks& cb) {
-    const fs::path dir = base / "game", work = dir / "work";
+std::string run(const fs::path& base, const fs::path& rom_source, const Callbacks& cb, ModuleTarget target) {
+    const fs::path dir = target == ModuleTarget::ElfPs5 ? base / "ps5" / "game" : base / "game";
+    const char* module_name = target == ModuleTarget::ElfPs5 ? "kq9e_game.elf" : kModuleName;
+    const fs::path work = dir / "work";
     std::error_code ec;
     auto progress = [&](float f, const std::string& s) {
         if (cb.progress) cb.progress(f, s);
@@ -359,6 +373,8 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
         fs::create_directories(dir);
         const Toolchain tc = find_toolchain(base);
         if (!tc.error.empty()) return tc.error;
+        if (target == ModuleTarget::ElfPs5 && !fs::is_regular_file(tc.elf_linker))
+            return "The bundled ELF linker is missing. Reinstall with a package containing ld.lld, then try again.";
         log("compiler: " + path_to_utf8(tc.clang));
 
         // 1. The ROM: check it, and normalise it to the console's form (modcrypt on) for the runtime copy.
@@ -423,8 +439,8 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
         if (cb.cancel && *cb.cancel) return "cancelled";
 
         // 4. Build the module next to the old one, then swap.
-        const fs::path module = dir / kModuleName, fresh = work / kModuleName;
-        const std::string err = build_module(tc, gen, include, obj, fresh, cb, 0.26f, 0.98f);
+        const fs::path module = dir / module_name, fresh = work / module_name;
+        const std::string err = build_module(tc, gen, include, obj, fresh, cb, 0.26f, 0.98f, target);
         if (!err.empty()) return err;
         if (!replace_file(fresh, module, ec)) return "Cannot put the built game in place: " + ec.message();
 
@@ -434,7 +450,7 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
         m << "# Written by setup. Delete this file to run setup again.\nformat = " << kManifestFormat
           << "\ngenerator = " << generator_id(*region) << "\nregion = " << region->name
           << "\nabi = " << NTR_ABI_VERSION << "\nrom_plain_sha1 = " << plain_sha1
-          << "\nrom = rom.nds\nmodule = " << kModuleName << "\n";
+          << "\nrom = rom.nds\nmodule = " << module_name << "\n";
         const std::string text = m.str();
         if (!write_all(dir / "manifest.ini", text.data(), text.size())) return "Cannot write the manifest.";
         fs::remove_all(work, ec);

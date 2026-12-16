@@ -44,7 +44,7 @@ LLVM_ARCHIVES = {  # platform -> (file, sha256, name of the folder inside)
 
 # What of LLVM goes into the package (paths inside an LLVM install).
 LLVM_FILES = {
-    "windows": ["bin/clang.exe", "bin/lld-link.exe"],
+    "windows": ["bin/clang.exe", "bin/lld-link.exe", "bin/ld.lld.exe"],
     "linux": ["bin/clang", "bin/lld"],  # (clang-22, ld.lld and the shared libraries are added by name below)
 }
 

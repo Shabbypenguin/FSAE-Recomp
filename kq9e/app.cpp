@@ -3513,6 +3513,7 @@ int main(int argc, char** argv) {
     const kq9e::AppPaths app_paths_ = kq9e::app_paths(base);
     const fs::path module_path = app_paths_.module, rom_path = app_paths_.rom;
     bool setup_only = false, setup_and_run = false;
+    kq9e::setup::ModuleTarget setup_target = kq9e::setup::ModuleTarget::Native;
     std::optional<uint8_t> requested_setup_language;
     fs::path setup_rom_arg, cli_rom_arg, cli_mods_dir;
     bool has_cli_mods_dir = false;
@@ -3526,6 +3527,14 @@ int main(int argc, char** argv) {
             const long id = std::strtol(argv[++i], &end, 10);
             if (end != argv[i] && *end == '\0' && id >= 1 && id <= 5)
                 requested_setup_language = uint8_t(id);
+        } else if (!std::strcmp(argv[i], "--target") && i + 1 < argc) {
+            const char* target = argv[++i];
+            if (!std::strcmp(target, "windows")) setup_target = kq9e::setup::ModuleTarget::Native;
+            else if (!std::strcmp(target, "ps5")) setup_target = kq9e::setup::ModuleTarget::ElfPs5;
+            else {
+                setup_output(true, std::string("Unknown setup target: ") + target + " (expected windows or ps5).");
+                return 1;
+            }
         } else if (!std::strcmp(argv[i], "--mods-dir") || !std::strcmp(argv[i], "--mods")) {
             if (i + 1 < argc) {
                 cli_mods_dir = kq9e::path_from_utf8(argv[++i]);
@@ -3542,7 +3551,11 @@ int main(int argc, char** argv) {
     }
 #endif
     if ((setup_only || setup_and_run) && setup_rom_arg.empty()) {
-        setup_output(true, "usage: FourSwordsRecomp --setup-only <rom.nds|rom.cia> [--language <id>]");
+        setup_output(true, "usage: FourSwordsRecomp --setup-only <rom.nds|rom.cia> [--language <id>] [--target windows|ps5]");
+        return 1;
+    }
+    if (setup_and_run && setup_target == kq9e::setup::ModuleTarget::ElfPs5) {
+        setup_output(true, "--target ps5 cannot be combined with --setup-and-run.");
         return 1;
     }
 
@@ -3611,11 +3624,13 @@ int main(int argc, char** argv) {
         kq9e::setup::Callbacks cb;
         cb.progress = [](float, const std::string& step) { setup_output(false, step); };
         cb.log = [](const std::string& line) { setup_output(false, line); };
-        const std::string error = kq9e::setup::run(base, setup_rom_arg, cb);
+        const std::string error = kq9e::setup::run(base, setup_rom_arg, cb, setup_target);
         if (!error.empty()) {
             setup_output(true, error);
             return 1;
         }
+        if (setup_target == kq9e::setup::ModuleTarget::ElfPs5)
+            setup_output(false, "PS5 module written to " + kq9e::path_to_utf8(base / "ps5" / "game") + " (kq9e_game.elf)");
         if (setup_only) return 0;
     }
     if (!app.init()) return 1;

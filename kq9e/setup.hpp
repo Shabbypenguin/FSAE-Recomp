@@ -12,6 +12,8 @@
 
 namespace kq9e::setup {
 
+enum class ModuleTarget { Native, ElfPs5 };
+
 // Bump when the recompiler's output changes in a way its inputs (config files, recomp.h, ABI) do not show.
 constexpr int kRecompilerRevision = 1;
 
@@ -25,7 +27,7 @@ struct Status {
 Status check(const std::filesystem::path& base);
 
 struct Toolchain {
-    std::filesystem::path clang, linker;
+    std::filesystem::path clang, linker, elf_linker;
     std::string error;
 };
 // <program folder>/toolchain/bin, else an installed LLVM (PATH, C:/Program Files/LLVM/bin).
@@ -47,6 +49,7 @@ struct Callbacks {
     const std::atomic<bool>* cancel = nullptr;
 };
 // Sets the game up from `rom_source` (empty: rebuild from the kept copy). Returns an error text, or empty on success.
-std::string run(const std::filesystem::path& base, const std::filesystem::path& rom_source, const Callbacks& cb);
+std::string run(const std::filesystem::path& base, const std::filesystem::path& rom_source, const Callbacks& cb,
+                ModuleTarget target = ModuleTarget::Native);
 
 }  // namespace kq9e::setup
