@@ -499,15 +499,26 @@ public:
             else console_selection = 0;
             if (scene == "console-home-quit-holding") console_quit_progress = .55f;
             if(scene=="console-online-relays-dialog") console_online_dialog.dialog=kq9e::console_ui::OnlineDialog::Relays;
-            else if(scene=="console-online-create-room") console_online_dialog.dialog=kq9e::console_ui::OnlineDialog::CreateRoom;
-            else if(scene=="console-online-password-dialog") console_online_dialog.dialog=kq9e::console_ui::OnlineDialog::Password;
+            else if(scene=="console-online-delete-relay-confirm") {
+                console_online_dialog.dialog=kq9e::console_ui::OnlineDialog::DeleteRelay;
+                console_online_dialog.selection=1;
+            }
+            else if(scene=="console-online-create-room"||scene=="console-online-create-room-error")
+                console_online_dialog.dialog=kq9e::console_ui::OnlineDialog::CreateRoom;
+            else if(scene=="console-online-password-dialog"||scene=="console-online-password-error")
+                console_online_dialog.dialog=kq9e::console_ui::OnlineDialog::Password;
             if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None) {
-                console_online_dialog.selection=0;
+                if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::DeleteRelay)
+                    console_online_dialog.selection=0;
                 if(console_online_dialog.dialog==kq9e::console_ui::OnlineDialog::CreateRoom) {
                     std::snprintf(console_online_dialog.room_name.data(),console_online_dialog.room_name.size(),"Chambers Run");
                     std::snprintf(console_online_dialog.password.data(),console_online_dialog.password.size(),"");
+                    if(std::string(scene)=="console-online-create-room-error")
+                        console_online_dialog.error="No response from relay.";
                 } else if(console_online_dialog.dialog==kq9e::console_ui::OnlineDialog::Password) {
                     std::snprintf(console_online_dialog.password.data(),console_online_dialog.password.size(),"");
+                    if(std::string(scene)=="console-online-password-error")
+                        console_online_dialog.error="No response from relay.";
                 }
             }
         } else if (scene == "about") {
@@ -1060,6 +1071,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const bool cancel=pressed(b)||escape;
         if(cancel) {
             if(d.dialog==OnlineDialog::RelayForm) close_online_dialog(OnlineDialog::Relays);
+            else if(d.dialog==OnlineDialog::DeleteRelay) close_online_dialog(OnlineDialog::Relays);
             else close_online_dialog();
             return true;
         }
@@ -1104,7 +1116,20 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 close_online_dialog(OnlineDialog::RelayForm);
             } else if(pressed(start)&&count) {
                 if(count==1) d.error="Keep at least one relay.";
-                else { online.remove_relay(d.selection); d.selection=std::min(d.selection,int(snap.relays.size())-2); }
+                else if(kq9e::console_ui::relay_delete_needs_confirmation(count))
+                    close_online_dialog(OnlineDialog::DeleteRelay);
+            }
+        } else if(d.dialog==OnlineDialog::DeleteRelay) {
+            if(confirm) {
+                const int count=int(snap.relays.size());
+                if(count<=1) {
+                    d.error="Keep at least one relay.";
+                    close_online_dialog(OnlineDialog::Relays);
+                } else {
+                    online.remove_relay(d.selection);
+                    d.selection=std::min(d.selection,count-2);
+                    close_online_dialog(OnlineDialog::Relays);
+                }
             }
         } else if(d.dialog==OnlineDialog::RelayForm) {
             if(pressed(up)) d.focus=kq9e::console_ui::step_dialog_field(d.focus,-1,3);
@@ -2299,6 +2324,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
     void draw_console_online_page() {
         set_console_hint_mode();
+        kq9e::net::ui_tick();
         kq9e::OnlineSnapshot snap=online.snapshot();
         const char* scene=std::getenv("KQ9E_UI_SCENE");
         const bool capture_scene=scene&&std::string(scene).rfind("console-online-",0)==0;
@@ -2312,6 +2338,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
             snap.relay_heard=true;
             snap.relay_silent_ms=0;
             snap.rooms={{"Chambers Run","Hero",2,4,false,false},{"Death Mountain 100%","Link",1,4,true,false},{"Realm of Memories","Zelda",3,4,false,true}};
+            if(std::string(scene)=="console-online-delete-relay-confirm")
+                snap.relays={{"Local","127.0.0.1",27400},{"Public","relay.example",27400}};
         }
         if(scene&&std::string(scene)=="console-online-room") {
             snap.in_room=true; snap.room_name="Chambers Run"; snap.is_host=true;

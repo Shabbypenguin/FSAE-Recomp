@@ -111,6 +111,9 @@ constexpr int step_dialog_selection(int value, int delta, int count) {
 constexpr int step_clamped_selection(int value, int delta, int count) {
     return clamp_room_selection(value + delta, count);
 }
+constexpr bool relay_delete_needs_confirmation(int relay_count) {
+    return relay_count > 1;
+}
 enum class RequestProgress { Pending, Succeeded, Failed, TimedOut };
 constexpr RequestProgress request_progress(bool in_room, std::string_view notice,
                                            std::string_view prior_notice,

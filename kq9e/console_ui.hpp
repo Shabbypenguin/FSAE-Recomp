@@ -12,7 +12,7 @@ struct LayoutStats { int overlaps = 0, text_outside = 0; };
 void set_input_hints(InputSource source, ControllerFamily family,
                      const std::array<std::string, kq9e::BtnCount>& keyboard_keys);
 bool quit_card_mouse_down(int selection);
-enum class OnlineDialog { None, Relays, RelayForm, CreateRoom, Password, LeaveRoom };
+enum class OnlineDialog { None, Relays, RelayForm, CreateRoom, Password, LeaveRoom, DeleteRelay };
 struct OnlineDialogState {
     OnlineDialog dialog = OnlineDialog::None;
     int selection = 0, focus = 0, applied_focus = -1, edit_index = -1;

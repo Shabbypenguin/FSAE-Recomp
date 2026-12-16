@@ -410,11 +410,27 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
     const float width = std::min(660.f * scale, viewport.x - 40.f * scale);
     const int relay_rows = std::clamp(std::max(4, int(snapshot.relays.size())), 4, 8);
     const float relay_list_h = 34.f * scale * float(relay_rows);
-    const float base_h = state.dialog == OnlineDialog::LeaveRoom ? 180.f * scale :
-        state.dialog == OnlineDialog::Relays ? 100.f * scale + relay_list_h :
-        state.dialog == OnlineDialog::RelayForm ? 260.f * scale :
-        state.dialog == OnlineDialog::CreateRoom ? 220.f * scale : 180.f * scale;
-    const float height = std::min(base_h * scale, viewport.y - 40.f * scale);
+    const float line_h = ImGui::GetTextLineHeight();
+    const float spacing_y = ImGui::GetStyle().ItemSpacing.y;
+    const float frame_h = ImGui::GetFrameHeight();
+    const float separator_h = 1.f * scale + 2.f * spacing_y;
+    const float footer_h = 24.f * scale + spacing_y;
+    const float error_h = state.error.empty() ? 0.f : line_h + spacing_y;
+    const float header_h = line_h + separator_h;
+    float content_h = header_h + error_h;
+    if (state.dialog == OnlineDialog::Relays)
+        content_h += std::min(relay_list_h, 34.f * scale * 8.f) + spacing_y + footer_h;
+    else if (state.dialog == OnlineDialog::RelayForm)
+        content_h += 3.f * (line_h + spacing_y + frame_h + spacing_y) +
+                     line_h + separator_h + footer_h;
+    else if (state.dialog == OnlineDialog::CreateRoom)
+        content_h += 2.f * (line_h + spacing_y + frame_h + spacing_y) +
+                     separator_h + footer_h;
+    else if (state.dialog == OnlineDialog::Password)
+        content_h += line_h + spacing_y + frame_h + separator_h + footer_h;
+    else
+        content_h += line_h + separator_h + footer_h;
+    const float height = std::min(content_h + 40.f * scale, viewport.y - 40.f * scale);
     ImGui::SetNextWindowPos(ImVec2(viewport.x*.5f, viewport.y*.5f), ImGuiCond_Always, ImVec2(.5f,.5f));
     ImGui::SetNextWindowSize(ImVec2(width,height), ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(205,187,137,255));
@@ -432,16 +448,21 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.5f*scale);
     ImGui::Begin("##console-online-dialog", nullptr, ImGuiWindowFlags_NoDecoration|
         ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoResize);
+    const ImVec2 panel_min=ImGui::GetWindowPos(), panel_max(panel_min.x+ImGui::GetWindowSize().x,
+                                                            panel_min.y+ImGui::GetWindowSize().y);
     std::vector<std::pair<ImVec2,ImVec2>> bounds;
     const auto record = [&] {
         const ImVec2 lo=ImGui::GetItemRectMin(), hi=ImGui::GetItemRectMax();
-        if(lo.x<0 || lo.y<0 || hi.x>viewport.x || hi.y>viewport.y) ++stats.text_outside;
+        if(lo.x<panel_min.x || lo.y<panel_min.y || hi.x>panel_max.x ||
+           hi.y>panel_max.y || lo.x<0 || lo.y<0 || hi.x>viewport.x || hi.y>viewport.y)
+            ++stats.text_outside;
         bounds.emplace_back(lo,hi);
     };
     const char* heading = state.dialog == OnlineDialog::LeaveRoom ? "LEAVE ROOM?" :
         state.dialog == OnlineDialog::Relays ? "RELAYS" :
         state.dialog == OnlineDialog::RelayForm ? (state.edit_index<0 ? "ADD RELAY" : "EDIT RELAY") :
-        state.dialog == OnlineDialog::CreateRoom ? "CREATE ROOM" : "PASSWORD";
+        state.dialog == OnlineDialog::CreateRoom ? "CREATE ROOM" :
+        state.dialog == OnlineDialog::DeleteRelay ? "DELETE RELAY?" : "PASSWORD";
     ImGui::TextColored(ImVec4(.39f,.29f,.12f,1.f), "%s", heading); record();
     ImGui::Separator(); record();
     const auto footer_key = [&](const char* key, const char* label) {
@@ -482,7 +503,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         if(snapshot.relays.empty()) { ImGui::TextDisabled("No saved relays."); record(); }
         ImGui::PopStyleColor(3);
         ImGui::EndChild();
-        ImGui::Spacing();
+        ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
         footer_key("A","Use"); footer_key("X","Add"); footer_key("Y","Edit");
         footer_key("Start","Delete"); footer_key("B","Back");
     } else if(state.dialog == OnlineDialog::RelayForm) {
@@ -496,11 +517,16 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         if(state.focus==2&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1); ImGui::InputText("##relay-port",state.relay_port.data(),state.relay_port.size(),ImGuiInputTextFlags_CharsDecimal); record(); state.field_active|=ImGui::IsItemActive();
         state.applied_focus=state.focus;
-        ImGui::Spacing(); ImGui::Separator();
+        ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
         ImGui::Text("Tab / Up-Down: field"); record(); footer_key("A","Save"); footer_key("B","Cancel");
     } else if(state.dialog == OnlineDialog::LeaveRoom) {
         ImGui::TextUnformatted("Leave this room?"); record();
-        ImGui::Spacing(); ImGui::Separator(); footer_key("A","Leave"); footer_key("B","Cancel");
+        ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing(); footer_key("A","Leave"); footer_key("B","Cancel");
+    } else if(state.dialog == OnlineDialog::DeleteRelay) {
+        const std::string relay_name=state.selection>=0&&state.selection<int(snapshot.relays.size())
+            ? snapshot.relays[size_t(state.selection)].name : std::string("this relay");
+        ImGui::Text("Delete \"%s\"?",relay_name.c_str()); record();
+        ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing(); footer_key("A","Delete"); footer_key("B","Cancel");
     } else if(state.dialog == OnlineDialog::CreateRoom) {
         ImGui::TextUnformatted("Room name"); record();
         if(state.focus==0&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
@@ -509,14 +535,14 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         if(state.focus==1&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1); ImGui::InputText("##room-password",state.password.data(),state.password.size(),ImGuiInputTextFlags_Password); record(); state.field_active|=ImGui::IsItemActive();
         state.applied_focus=state.focus;
-        ImGui::Spacing(); ImGui::Separator();
+        ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
         footer_key("A","Create"); footer_key("B","Cancel");
     } else {
         ImGui::TextUnformatted("Password"); record();
         if(state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1); ImGui::InputText("##join-password",state.password.data(),state.password.size(),ImGuiInputTextFlags_Password); record(); state.field_active|=ImGui::IsItemActive();
         state.applied_focus=state.focus;
-        ImGui::Spacing(); ImGui::Separator();
+        ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
         footer_key("A","Join"); footer_key("B","Cancel");
     }
     if(!state.error.empty()) { ImGui::TextColored(ImVec4(.55f,.18f,.12f,1.f),"%s",state.error.c_str()); record(); }

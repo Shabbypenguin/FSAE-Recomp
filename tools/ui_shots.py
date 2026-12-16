@@ -49,8 +49,11 @@ SCENES = [
     "console-online-rooms",
     "console-online-room",
     "console-online-relays-dialog",
+    "console-online-delete-relay-confirm",
     "console-online-create-room",
+    "console-online-create-room-error",
     "console-online-password-dialog",
+    "console-online-password-error",
 ]
 
 ONLINE_REFERENCES = {

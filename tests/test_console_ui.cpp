@@ -51,6 +51,8 @@ int main() {
           "room selection clamps and handles empty list");
     check(wrap_dialog_selection(-1, 3) == 2 && wrap_dialog_selection(3, 3) == 0 &&
               wrap_dialog_selection(0, 0) == 0, "dialog selection wraps safely");
+    check(relay_delete_needs_confirmation(2) && !relay_delete_needs_confirmation(1) &&
+              !relay_delete_needs_confirmation(0), "relay deletion confirms only when another relay remains");
     check(step_dialog_field(0,-1,3)==2 && step_dialog_field(2,1,3)==0 &&
               step_dialog_field(1,-1,3)==0 && step_dialog_field(0,1,1)==0,
           "form focus follows direction and wraps");
