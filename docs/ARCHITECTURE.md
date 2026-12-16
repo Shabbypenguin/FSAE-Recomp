@@ -260,9 +260,11 @@ Preferences/Online windows. Mouse: click selects, hover (mouse moved) selects, a
 mouse button on Quit fills the ring like the confirm hold (~1.2 s). Enable it with the `console_ui` key in
 `settings.ini`, the **Console UI** checkbox in Preferences > General, or `KQ9E_CONSOLE_UI=1`/`0`
 (persisted to `settings.ini`); building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default
-(console builds). Preferences > General also starts with a **Netplay name** field (16 characters,
-applied to online sessions immediately). Enabling Console UI switches the Stacked layout to
-**Single screen** (top screen, main).
+(console builds). Enabling Console UI switches the Stacked layout to **Single screen** (top screen, main).
+The **PREFERENCES** card (and `Start`/`F1` from the Online rooms page or room view, General tab)
+opens a full-screen console Preferences screen (tabs Video/Audio/Controls/General; L/R or shoulder
+buttons cycle tabs, D-pad selects, Left/Right adjusts, A changes, B backs, mouse click); the
+desktop Preferences popup is used only when `console_ui` is off.
 In game the pad chords are: `R3` toggles the console Online page, holding `L2`+`R2` shows the other screen
 only while held (momentary, after ~150 ms), and holding `Start`+`Select` for ~0.5 s returns to the
 home screen, leaving any joined online room cleanly (the same leave as Leave room, so peers are
@@ -282,8 +284,8 @@ are changed only via the Relays dialog (X)) over a parchment rooms list (Room / 
 Status; up/down select, confirm joins an open room, a locked room opens a password prompt; refresh
 on open and every ~2 s; `No rooms yet: create one.` when empty). Rooms refresh with Select
 (controller) or R (keyboard). Footer key pills (labelled for the last input device, as on the home
-screen): Join / Back / Refresh / Relays / Create / Prefs. Start opens Preferences with General
-selected. Parchment modal dialogs cover the Relays manager (saved list; Use, Add, Edit, Delete,
+screen): Join / Back / Refresh / Relays / Create / Prefs. Start/F1 opens the console Preferences
+screen (General tab). Parchment modal dialogs cover the Relays manager (saved list; Use, Add, Edit, Delete,
 Back; add/edit form Name/Address/Port with validation), Create room (Room name, Password - blank
 is open), and the locked-room Password prompt. Back/`Esc` cancels a dialog first and only backs
 out of the page when no dialog is open; leaving the page clears dialog state; up/down move between
@@ -296,8 +298,8 @@ each player's Link colour, name with You marker, Host marker, ping, link type re
 CHAT panel (wrapped log; player lines are tinted in the speaker's seat Link colour, system lines
 dim, `PageUp`/`PageDown` scroll, `Press X to chat` hint - the chat button activates the field,
 type, `Enter`/confirm sends, back/`Esc` cancels). The room view's text and footer scale with the
-window. Footer (device-labelled as above): Launch game, Chat, Leave room, Home, Start = Prefs
-(opens Preferences with the General tab selected; console input is paused while Preferences is open
+window. Footer (device-labelled as above): Launch game, Chat, Leave room, Home, Start/F1 = Prefs
+(opens the console Preferences screen, General tab; console input is paused while Preferences is open
 and `B`/`Esc` closes it). Launch game closes the console UI and shows the game immediately while
 staying in the room (in-game `R3` reopens the view); `B` returns to the home screen keeping the
 room joined; `Y` opens a Leave room confirmation. A dim guidance line points to the game's own

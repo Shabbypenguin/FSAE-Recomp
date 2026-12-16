@@ -145,12 +145,16 @@ Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds)
 enabled, the Stacked layout switches to **Single screen** (top screen, main) and the pad
 shortcuts above apply: `R3` toggles the console Online page, holding `L2`+`R2` momentarily shows
 the other screen, and holding `Start`+`Select` for about 0.5 s returns to the home screen,
-leaving any joined online room cleanly so peers are told. When Console UI is on, the launcher
-(home screen, and Online pages opened from home) suspends the game and pauses audio - even while
-joined to a room and regardless of the desktop 'Pause the game while menus are open' setting.
-Opening the Online overlay in game with R3 does not pause, so an active game/group keeps running.
-Design mockups are in `design/` (`design/png/console-home-anim.gif`). With `console_ui` off the
-desktop app is unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
+leaving any joined online room cleanly so peers are told. **PREFERENCES** (and `Start`/`F1` from
+the Online rooms page or room view) opens a full-screen console Preferences screen - tabs Video,
+Audio, Controls, General (shoulder buttons or bound L/R cycle tabs, D-pad selects, Left/Right
+adjusts, A changes, B backs, mouse click) - and the desktop Preferences popup is used only when
+`console_ui` is off. When Console UI is on, the launcher (home screen, and Online pages opened
+from home) suspends the game and pauses audio - even while joined to a room and regardless of the
+desktop 'Pause the game while menus are open' setting. Opening the Online overlay in game with R3
+does not pause, so an active game/group keeps running. Design mockups are in
+`design/` (`design/png/console-home-anim.gif`). With `console_ui` off the desktop app is
+unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
 
 **Online in Console UI mode.** The **ONLINE** card (or `R3` in game) opens a full-screen
 console Online page in the same storybook style, replacing the desktop Online play window in
@@ -158,7 +162,7 @@ console mode only (the desktop window is unchanged when `console_ui` is off). Al
 selected relay (Name (host:port), and Connecting / Connected / Unreachable state - Connected only after the relay answers a room-list request; relays are changed only via the Relays dialog (X)) and a parchment rooms list (Room / Host / Players / Status): up/down
 selects, confirm joins an open room, a locked room opens a password prompt, and the list refreshes
 on open and about every 2 s (`No rooms yet: create one.` when empty). Rooms refresh with Select (controller) or R (keyboard). Footer pills (labelled for
-the last input device, as on the home screen) are Join / Back / Refresh / Relays / Create / Prefs; Start opens Preferences with General selected. The parchment dialogs are a Relays manager (Use, Add, Edit,
+the last input device, as on the home screen) are Join / Back / Refresh / Relays / Create / Prefs; Start/F1 opens the console Preferences screen (General tab). The parchment dialogs are a Relays manager (Use, Add, Edit,
 Delete, Back; the add/edit form takes Name / Address / Port with validation), Create room (Room
 name, Password - blank means open), and the locked-room Password prompt. Back/`Esc` cancels a
 dialog first and only backs out of the page when no dialog is open; leaving the page clears dialog
@@ -173,7 +177,7 @@ relay/direct link type) and a CHAT panel (wrapped log; player lines are tinted i
 seat Link colour, system lines dim, `PageUp`/`PageDown` scroll, `Press X to chat` hint: the chat
 button starts typing, `Enter`/confirm sends, back/`Esc` cancels). The room view's text and
 footer scale with the window. Footer keys (device-labelled as above) are Launch game, Chat,
-Leave room, Home and Start = Prefs (opens Preferences with the General tab selected; console
+Leave room, Home and Start/F1 = Prefs (opens the console Preferences screen on the General tab; console
 input is paused while Preferences is open and `B`/`Esc` closes it). Launch game closes the
 console UI and shows the game immediately while staying in the room (`R3` in game reopens the
 room view), `B` returns to the home screen keeping the room joined, and `Y` opens a Leave room

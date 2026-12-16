@@ -39,31 +39,18 @@ their own dump.
 - Optional Console UI mode (`console_ui` in `settings.ini`, Preferences > General checkbox, or
   `KQ9E_CONSOLE_UI=1/0` persisted back to `settings.ini`; `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it
   the default in console builds): a controller-first full-screen home screen with PLAY /
-  ONLINE / PREFERENCES / QUIT cards (same size; selection in Link colours green/red/blue/violet,
-  gold and gem; centered play triangle, globe, gear and exit door with arrow tip), footer hints
-  following the last input device and controller family (Nintendo confirm/back positions swapped,
-  PlayStation Cross/Circle/Square/Triangle, bound keyboard keys such as default `X`/`Z`), mouse
-  click/hover-select and hold-to-quit, hold the confirm button ~1.2 s on Quit to quit; in game,
-  `R3` toggles the console Online page, holding `L2`+`R2` shows the other screen only while held,
-  and holding `Start`+`Select` ~0.5 s returns home, leaving any joined room cleanly. When Console
-  UI is on, the launcher (home screen, and Online pages opened from home) suspends the game and
-  pauses audio - even while joined to a room and regardless of the desktop 'Pause the game while
-  menus are open' setting. Opening the Online overlay in game with R3 does not pause, so an active
-  game/group keeps running. Preferences > General starts with a **Netplay name** field (16
-  characters, applied to online sessions immediately). All console screens share the home backdrop
-  (gradient, light sweep, gold frame with corner ticks). The console Online page (relay row
-  Name (host:port), rooms list, Relays/Create room/Password dialogs; relays changed only via the
-  Relays dialog (X); rooms refresh with Select (controller) or R (keyboard); relay state shows
-  Connected only after a relay reply - back/Esc cancels the dialog first, up/down move fields in
-  the pressed direction, create/join failures report `Not connected to a relay.` / `No response
-  from relay.` after ~3 s and stay retryable; footer Join / Back / Refresh / Relays / Create /
-  Prefs, Start opens Preferences with General selected) and room view (seats with gems/pings/link
-  types, chat with player lines tinted in the speaker's seat Link colour and dim system lines,
-  Launch game / Leave room / Home / Start = Prefs to open Preferences on the General tab; console
-  input paused while Preferences is open, `B`/`Esc` closes it; room-view text and footer scale with
-  the window) replace the desktop Online play window in console mode only; the desktop window is
-  unchanged when `console_ui` is off. See [README.md](README.md) Interface and
-  [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+  ONLINE / PREFERENCES / QUIT cards (selection in Link colours, footer hints follow the last input
+  device/controller family, mouse click/hover-select, hold confirm ~1.2 s on Quit). In game `R3`
+  toggles the console Online page, holding `L2`+`R2` shows the other screen while held, and holding
+  `Start`+`Select` ~0.5 s returns home leaving any joined room cleanly. The launcher (home/Online
+  pages opened from home) suspends the game and pauses audio while Console UI is on; the in-game R3
+  overlay does not pause. **PREFERENCES** and `Start`/`F1` (from Online rooms/room view, General tab)
+  open a full-screen console Preferences screen (Video/Audio/Controls/General; L/R or shoulders
+  cycle tabs, D-pad selects, Left/Right adjusts, A changes, B backs) - the desktop Preferences popup
+  is used only when `console_ui` is off. The console Online page (relay/rooms, Relays/Create/Password
+  dialogs, refresh Select/R) and room view (seats/chat, Launch game / Leave room / Home, Start/F1 =
+  Prefs) replace the desktop Online window in console mode only. See [README.md](README.md) Interface
+  and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Update notices: one background GitHub releases check at launch (plain HTTPS GET, ~4 s
   timeout, off the UI thread, once per run, nothing from the game or settings sent). A newer
   stable release shows a gold notice in the desktop menu bar and in the console UI beside the
