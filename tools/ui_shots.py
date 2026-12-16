@@ -46,6 +46,7 @@ SCENES = [
     "console-home-preferences",
     "console-home-quit",
     "console-home-quit-holding",
+    "console-online-rooms",
 ]
 
 ONLINE_REFERENCES = {

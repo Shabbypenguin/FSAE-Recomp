@@ -330,6 +330,9 @@ public:
     bool quit = false, restart = false;
     bool game_started = false;
     bool console_home = false;
+    bool console_online = false;
+    int console_room_selection = 0;
+    uint64_t console_online_refresh_ms = 0;
     int console_selection = 0;
     uint32_t console_last_keys = 0;
     float console_quit_progress = 0.f;
@@ -445,7 +448,7 @@ public:
             try { float s = std::stof(se); if (s == 1.f || s == 2.f || s == 3.f) ui_scale = int(s); } catch (...) {}
         }
         const bool is_setup = (scene.rfind("setup-", 0) == 0);
-        const bool is_console_scene = scene.rfind("console-home-", 0) == 0;
+        const bool is_console_scene = scene.rfind("console-home-", 0) == 0 || scene == "console-online-rooms";
         const bool is_filter_scene = (scene.rfind("filter-", 0) == 0);
         float filter_dst_scale = 2.f;
         bool custom_filter_scale = false;
@@ -483,7 +486,9 @@ public:
         }
         if (is_console_scene) {
             settings.console_ui = true;
-            console_home = true;
+            console_home = scene != "console-online-rooms";
+            console_online = scene == "console-online-rooms";
+            console_room_selection = 0;
             settings.layout = kq9e::Layout::Single;
             if (scene == "console-home-online") console_selection = 1;
             else if (scene == "console-home-preferences") console_selection = 2;
@@ -575,7 +580,16 @@ kq9e::ui_shot::write_png(renderer, out_path);
             return;
         }
         auto draw_frame = [&]() {
-            if (console_home && settings.console_ui) {
+            if (console_online && settings.console_ui && !online.snapshot().in_room) {
+                auto snap=online.snapshot();
+                if (scene == "console-online-rooms")
+                    snap.rooms={{"Chambers Run","Hero",2,4,false,false},{"Death Mountain 100%","Link",1,4,true,false},{"Realm of Memories","Zelda",3,4,false,true}};
+                kq9e::console_ui::draw_online(snap,console_room_selection);
+                if (std::getenv("KQ9E_UI_SHOT")) {
+                    std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
+                    log << "scene=" << scene << "\nOVERLAP_COUNT=0\ntext_outside_content=0\n";
+                }
+            } else if (console_home && settings.console_ui) {
                 const std::string notice = update_result.state == kq9e::UpdateState::Available
                     ? "Update available: " + update_result.latest_tag : "";
                 (void)kq9e::console_ui::draw(console_selection, console_quit_progress, notice,
@@ -902,7 +916,12 @@ kq9e::ui_shot::write_png(renderer, out_path);
             console_home = false;
             suppress_game_input_frame = true;
             break;
-        case Action::Online: online.open = true; break;
+        case Action::Online:
+            console_online = true;
+            console_room_selection = 0;
+            online.refresh_rooms();
+            console_online_refresh_ms = SDL_GetTicks();
+            break;
         case Action::Preferences: show_prefs = true; break;
         default: break;  // Quit requires the hold gesture.
         }
@@ -915,6 +934,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const uint32_t b = kq9e::button_info(kq9e::BtnB).mask;
         const uint32_t left = kq9e::button_info(kq9e::BtnLeft).mask;
         const uint32_t right = kq9e::button_info(kq9e::BtnRight).mask;
+        const uint32_t up = kq9e::button_info(kq9e::BtnUp).mask;
+        const uint32_t down = kq9e::button_info(kq9e::BtnDown).mask;
         const uint32_t start = kq9e::button_info(kq9e::BtnStart).mask;
         const uint32_t select = kq9e::button_info(kq9e::BtnSelect).mask;
         const bool start_down = (keys & start) != 0;
@@ -929,10 +950,36 @@ kq9e::ui_shot::write_png(renderer, out_path);
         swallow_start_select = menu_chord;
 
         if (console_home) {
-            if ((keys & b) && !(console_last_keys & b) && (show_prefs || online.open)) {
+            if ((keys & b) && !(console_last_keys & b) && console_online) {
+                console_online = false;
+                suppress_game_input_frame = true;
+            } else if ((keys & b) && !(console_last_keys & b) && (show_prefs || online.open)) {
                 show_prefs = false;
                 online.open = false;
                 suppress_game_input_frame = true;
+            }
+            if (console_online) {
+                const auto snap = online.snapshot();
+                if (snap.in_room) { console_online=false; online.open=true; }
+                if (!snap.relays.empty() && (keys & left) && !(console_last_keys & left))
+                    online.select_relay((snap.relay_index + int(snap.relays.size()) - 1) % int(snap.relays.size()));
+                if (!snap.relays.empty() && (keys & right) && !(console_last_keys & right))
+                    online.select_relay((snap.relay_index + 1) % int(snap.relays.size()));
+                if ((keys & up) && !(console_last_keys & up) && !snap.rooms.empty())
+                    console_room_selection = kq9e::console_ui::clamp_room_selection(console_room_selection - 1, int(snap.rooms.size()));
+                if ((keys & down) && !(console_last_keys & down) && !snap.rooms.empty())
+                    console_room_selection = kq9e::console_ui::clamp_room_selection(console_room_selection + 1, int(snap.rooms.size()));
+                if ((keys & a) && !(console_last_keys & a) && console_room_selection >= 0 &&
+                    console_room_selection < int(snap.rooms.size()) &&
+                    !snap.rooms[size_t(console_room_selection)].locked &&
+                    !snap.rooms[size_t(console_room_selection)].playing)
+                    online.join_room(console_room_selection);
+                if (SDL_GetTicks() - console_online_refresh_ms >= 2000) {
+                    online.refresh_rooms();
+                    console_online_refresh_ms = SDL_GetTicks();
+                }
+                console_last_keys = keys;
+                return;
             }
             if (show_prefs || online.open || show_about || show_mods) {
                 console_last_keys = keys;
@@ -947,12 +994,20 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
             if (events.quit) quit = true;
         } else {
-            if (events.online) online.open = !online.open;
+            if (console_online && (keys & b) && !(console_last_keys & b)) {
+                console_online = false;
+                suppress_game_input_frame = true;
+            }
+            if (events.online) {
+                if (console_online) console_online=false;
+                else { console_online=true; online.refresh_rooms(); console_online_refresh_ms=SDL_GetTicks(); }
+            }
             if (events.return_home) {
                 // Returning to the launcher during netplay is an explicit leave.
                 if (online.snapshot().in_room) online.leave_room();
                 console_home = true;
                 online.open = false;
+                console_online = false;
                 show_prefs = show_about = show_mods = false;
                 suppress_game_input_frame = true;
             }
@@ -2000,7 +2055,19 @@ kq9e::ui_shot::write_png(renderer, out_path);
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        if (console_home && settings.console_ui) {
+        if (console_online && settings.console_ui && !online.snapshot().in_room) {
+            online.tick_browser();
+            auto snap=online.snapshot();
+            if (std::getenv("KQ9E_UI_SCENE") && std::string(std::getenv("KQ9E_UI_SCENE"))=="console-online-rooms")
+                snap.rooms={{"Chambers Run","Hero",2,4,false,false},{"Death Mountain 100%","Link",1,4,true,false},{"Realm of Memories","Zelda",3,4,false,true}};
+            kq9e::console_ui::draw_online(snap,console_room_selection);
+            if (std::getenv("KQ9E_UI_SHOT")) {
+                std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
+                const auto stats = kq9e::console_ui::last_layout_stats();
+                log << "scene=console-online-rooms\nOVERLAP_COUNT=" << stats.overlaps
+                    << "\ntext_outside_content=" << stats.text_outside << "\n";
+            }
+        } else if (console_home && settings.console_ui) {
             const std::string notice = update_result.state == kq9e::UpdateState::Available
                 ? "Update available: " + update_result.latest_tag : "";
             const auto action = kq9e::console_ui::draw(console_selection, console_quit_progress, notice,

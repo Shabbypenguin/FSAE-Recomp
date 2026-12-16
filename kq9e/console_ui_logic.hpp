@@ -18,6 +18,9 @@ constexpr int wrap_selection(int value) {
     const int count = int(Item::Count);
     return (value % count + count) % count;
 }
+constexpr int clamp_room_selection(int value, int count) {
+    return count <= 0 ? 0 : (value < 0 ? 0 : (value >= count ? count - 1 : value));
+}
 
 struct ChordEvents {
     bool online = false;

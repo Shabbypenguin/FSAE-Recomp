@@ -240,4 +240,83 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
 
 LayoutStats last_layout_stats() { return g_layout_stats; }
 
+void draw_online(const OnlineSnapshot& snapshot, int& selection) {
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 o=vp->Pos, z=vp->Size;
+    const float s=std::max(.25f,std::min(z.x/1280.f,z.y/800.f));
+    dl->AddRectFilledMultiColor(o,ImVec2(o.x+z.x,o.y+z.y),IM_COL32(35,70,45,255),
+        IM_COL32(16,41,27,255),IM_COL32(16,41,27,255),IM_COL32(35,70,45,255));
+    dl->AddRect(ImVec2(o.x+16*s,o.y+16*s),ImVec2(o.x+z.x-16*s,o.y+z.y-16*s),
+        IM_COL32(214,183,85,95),0,0,1*s);
+    draw_compass_emblem(dl,ImVec2(o.x+75*s,o.y+74*s),42*s);
+    ImFont* title=font_title(); ImFont* body=font_body();
+    text(dl,title,25*s,ImVec2(o.x+119*s,o.y+58*s),IM_COL32(240,215,131,255),"ONLINE PLAY");
+    text(dl,body,14*s,ImVec2(o.x+z.x-90*s,o.y+57*s),IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
+    dl->AddLine(ImVec2(o.x+70*s,o.y+116*s),ImVec2(o.x+z.x-70*s,o.y+116*s),IM_COL32(211,180,85,85),s);
+    const std::string relay="< "+snapshot.relay_name+" ("+snapshot.relay_addr+") >";
+    text(dl,body,18*s,ImVec2(o.x+90*s,o.y+145*s),IM_COL32(244,224,174,255),relay.c_str());
+    const char* state=snapshot.relay_ok?"Connected":snapshot.relay_failed?snapshot.relay_error.c_str():"Connecting…";
+    text(dl,body,16*s,ImVec2(o.x+z.x-220*s,o.y+147*s),
+         snapshot.relay_failed?IM_COL32(230,130,110,255):IM_COL32(190,205,155,255),state);
+    const float x=o.x+80*s, width=z.x-160*s, top=o.y+215*s;
+    dl->AddRectFilled(ImVec2(x,top),ImVec2(x+width,o.y+z.y-135*s),IM_COL32(205,187,137,235),8*s);
+    const float cols[] = {x+20*s, x+width*.40f, x+width*.60f, x+width*.74f};
+    const char* headers[] = {"Room", "Host", "Players", "Status"};
+    for (int i=0;i<4;++i) text(dl,body,15*s,ImVec2(cols[i],top+14*s),IM_COL32(86,67,37,255),headers[i]);
+    const float rh=56*s;
+    for(size_t i=0;i<snapshot.rooms.size();++i) {
+        const float y=top+44*s+float(i)*rh;
+        const bool selected=int(i)==selection;
+        dl->AddRectFilled(ImVec2(x+10*s,y),ImVec2(x+width-10*s,y+rh-4*s),
+            selected?IM_COL32(117,133,78,255):IM_COL32(220,204,160,255),5*s);
+        const auto& r=snapshot.rooms[i];
+        text(dl,body,16*s,ImVec2(x+24*s,y+14*s),selected?IM_COL32(255,232,165,255):IM_COL32(86,67,37,255),r.name.c_str());
+        text(dl,body,15*s,ImVec2(cols[1],y+15*s),IM_COL32(86,67,37,255),r.host.c_str());
+        const std::string players=std::to_string(r.players)+"/"+std::to_string(r.max_players);
+        text(dl,body,15*s,ImVec2(cols[2],y+15*s),IM_COL32(86,67,37,255),players.c_str());
+        const char* status=r.playing?"In game":r.locked?"Locked":"Open";
+        text(dl,body,15*s,ImVec2(cols[3],y+15*s),IM_COL32(86,67,37,255),status);
+    }
+    if(snapshot.rooms.empty())
+        text(dl,body,18*s,ImVec2(x+26*s,top+70*s),IM_COL32(86,67,37,255),"No rooms yet: create one.");
+    const std::string message=!snapshot.notice.empty()?snapshot.notice:snapshot.relay_error;
+    if(!message.empty()) text(dl,body,14*s,ImVec2(x,top+width*.0f+std::min(440*s,float(snapshot.rooms.size())*rh+65*s)),
+                               IM_COL32(177,166,112,255),message.c_str());
+    const float keyh=28*s, keyw=30*s, gap=10*s, text_size=15*s;
+    const char* labels[]={"Select","Relay","Join","Back","Refresh"};
+    const float widths[]={text_width(body,text_size,labels[0]),text_width(body,text_size,labels[1]),
+        text_width(body,text_size,labels[2]),text_width(body,text_size,labels[3]),
+        text_width(body,text_size,labels[4])};
+    const float group=(2*keyw+4*s+gap+widths[0])+22*s+
+        (2*keyw+4*s+gap+widths[1])+22*s+
+        (keyw+gap+widths[2])+22*s+(keyw+gap+widths[3])+22*s+(keyw+gap+widths[4]);
+    float fx=o.x+(z.x-group)*.5f, fy=o.y+z.y-36*s;
+    const auto pill=[&](const char* label,int arrow=0) {
+        const ImVec2 lo(fx,fy-keyh), hi(fx+keyw,fy);
+        dl->AddRectFilled(lo,hi,IM_COL32(49,79,53,255),5*s);
+        dl->AddRect(lo,hi,IM_COL32(216,188,99,210),5*s,0,1*s);
+        if(arrow) {
+            const float cx=fx+keyw*.5f, cy=fy-keyh*.5f, d=5*s;
+            const ImVec2 tri[3]={{cx+(arrow<0?-d:d),cy},{cx+(arrow<0?d:-d),cy-d},{cx+(arrow<0?d:-d),cy+d}};
+            dl->AddTriangleFilled(tri[0],tri[1],tri[2],IM_COL32(240,215,131,255));
+        } else {
+            const ImVec2 p=centered(lo,keyw,keyh,label,body,13*s);
+            text(dl,body,13*s,p,IM_COL32(240,215,131,255),label);
+        }
+        fx+=keyw+4*s;
+    };
+    const auto caption=[&](const char* value,float width) {
+        const ImVec2 p(fx,fy-keyh+(keyh-text_size)*.5f);
+        text(dl,body,text_size,p,IM_COL32(239,225,185,255),value);
+        fx+=width;
+    };
+    const auto group_gap=[&] { fx+=22*s; };
+    pill("",-1); pill("",1); fx-=4*s; caption(labels[0],widths[0]); group_gap();
+    pill("",-1); pill("",1); fx-=4*s; caption(labels[1],widths[1]); group_gap();
+    pill("A"); caption(labels[2],widths[2]); group_gap();
+    pill("B"); caption(labels[3],widths[3]); group_gap();
+    pill("R"); caption(labels[4],widths[4]);
+}
+
 }  // namespace kq9e::console_ui

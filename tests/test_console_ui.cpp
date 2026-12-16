@@ -12,6 +12,9 @@ int main() {
         }
     };
     check(wrap_selection(-1) == 3 && wrap_selection(4) == 0, "selection wraps");
+    check(clamp_room_selection(-1, 3) == 0 && clamp_room_selection(4, 3) == 2 &&
+              clamp_room_selection(1, 0) == 0,
+          "room selection clamps and handles empty list");
     check(kLinkColours[0].r == 0x38 && kLinkColours[0].g == 0xA8 && kLinkColours[0].b == 0x56 &&
               kLinkColours[1].r == 0xCF && kLinkColours[1].g == 0x44 && kLinkColours[1].b == 0x3C &&
               kLinkColours[2].r == 0x3C && kLinkColours[2].g == 0x78 && kLinkColours[2].b == 0xD0 &&
