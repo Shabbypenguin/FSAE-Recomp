@@ -40,6 +40,11 @@ SCENES = [
     "online-create-room-dialog",
     "online-password-dialog",
     "online-relay-dialog",
+    "console-home-play",
+    "console-home-online",
+    "console-home-preferences",
+    "console-home-quit",
+    "console-home-quit-holding",
 ]
 
 ONLINE_REFERENCES = {
@@ -104,6 +109,24 @@ def check_modal_widths(exe, outdir):
     return failures
 
 
+def check_console_layout(outpath):
+    report = Path(str(outpath) + ".layout.txt")
+    if not report.is_file():
+        return [f"console layout report missing: {report}"]
+    values = {}
+    for line in report.read_text(encoding="utf-8", errors="replace").splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            if key in ("OVERLAP_COUNT", "text_outside_content"):
+                values[key] = int(value)
+    missing = {"OVERLAP_COUNT", "text_outside_content"} - values.keys()
+    if missing:
+        return [f"console layout report incomplete ({', '.join(sorted(missing))}): {report}"]
+    print(f"  layout: overlaps={values['OVERLAP_COUNT']} text_outside={values['text_outside_content']}")
+    return [f"console layout failed: {report} ({key}={value})"
+            for key, value in values.items() if value != 0]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("outdir", nargs="?", default=None, help="output directory for PNGs")
@@ -139,6 +162,7 @@ def main():
         return 0
 
     produced = []
+    failures = []
     for scene in ([args.only] if args.only else SCENES):
         for scale in ((1,) if args.viewport else (1, 2)):
             name = "{}_scale{}.png".format(scene, scale)
@@ -152,8 +176,14 @@ def main():
             if args.viewport:
                 env["KQ9E_UI_VIEWPORT"] = args.viewport
             # keep other env clean
-            subprocess.run([str(exe)], env=env, check=False, timeout=120)
+            proc = subprocess.run([str(exe)], env=env, capture_output=True, text=True,
+                                  check=False, timeout=120)
             produced.append(str(outpath))
+            if scene.startswith("console-home-"):
+                if proc.returncode:
+                    failures.append(f"{scene}: app exited {proc.returncode}")
+                    print((proc.stderr or "")[-2000:], file=sys.stderr)
+                failures.extend(check_console_layout(outpath))
 
     if args.compare:
         compare_script = root / "tools" / "ui_compare.py"
@@ -184,6 +214,13 @@ def main():
     for p in produced:
         print(p)
     print("output dir: " + str(outdir))
+    if failures:
+        print("UI LAYOUT CHECK FAILED:", file=sys.stderr)
+        for failure in failures:
+            print("  - " + failure, file=sys.stderr)
+        return 1
+    if any(Path(p).stem.startswith("console-home-") for p in produced):
+        print("UI LAYOUT CHECK PASSED")
     return 0
 
 if __name__ == "__main__":

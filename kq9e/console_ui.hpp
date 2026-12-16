@@ -1,0 +1,13 @@
+#pragma once
+
+#include <string_view>
+
+namespace kq9e::console_ui {
+
+enum class Action { None, Play, Online, Preferences, Quit };
+struct LayoutStats { int overlaps = 0, text_outside = 0; };
+
+Action draw(int& selection, float quit_progress, std::string_view update_notice = {});
+LayoutStats last_layout_stats();
+
+}  // namespace kq9e::console_ui

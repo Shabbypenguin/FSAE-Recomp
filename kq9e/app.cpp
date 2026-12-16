@@ -32,6 +32,8 @@
 #include <vector>
 
 #include "app_settings.hpp"
+#include "console_ui.hpp"
+#include "console_ui_logic.hpp"
 #include "kq9e_version.h"
 #include "game_language.hpp"
 #include "log_redaction.hpp"
@@ -326,6 +328,12 @@ public:
     enum { DlgImport = 1, DlgExport = 2 };
     bool quit = false, restart = false;
     bool game_started = false;
+    bool console_home = false;
+    int console_selection = 0;
+    uint32_t console_last_keys = 0;
+    float console_quit_progress = 0.f;
+    bool console_flip_screen = false, swallow_start_select = false, suppress_game_input_frame = false;
+    kq9e::console_ui::ChordState console_chords;
 
     bool init() {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) return fail("SDL_Init failed");
@@ -425,6 +433,7 @@ public:
             try { float s = std::stof(se); if (s == 1.f || s == 2.f || s == 3.f) ui_scale = int(s); } catch (...) {}
         }
         const bool is_setup = (scene.rfind("setup-", 0) == 0);
+        const bool is_console_scene = scene.rfind("console-home-", 0) == 0;
         const bool is_filter_scene = (scene.rfind("filter-", 0) == 0);
         float filter_dst_scale = 2.f;
         bool custom_filter_scale = false;
@@ -439,7 +448,7 @@ public:
         }
         // Setup panel natural height at scale 1 is ~680 px (see report); capture tall enough to hold it.
         const bool narrow = (scene.find("-narrow") != std::string::npos);
-        const int base_w = narrow ? 512 : 1120;
+        const int base_w = is_console_scene ? 1280 : (narrow ? 512 : 1120);
         int base_h = is_setup ? 620 : (narrow ? 790 : (scene == "prefs-controls-short" ? 560 : 800));
         int w = base_w * ui_scale;
         int h = base_h * ui_scale;
@@ -460,7 +469,16 @@ public:
             kq9e::ui_shot::write_png(renderer, out_path);
             return;
         }
-        if (scene == "about") {
+        if (is_console_scene) {
+            settings.console_ui = true;
+            console_home = true;
+            settings.layout = kq9e::Layout::Single;
+            if (scene == "console-home-online") console_selection = 1;
+            else if (scene == "console-home-preferences") console_selection = 2;
+            else if (scene == "console-home-quit" || scene == "console-home-quit-holding") console_selection = 3;
+            else console_selection = 0;
+            if (scene == "console-home-quit-holding") console_quit_progress = .55f;
+        } else if (scene == "about") {
             show_about = true;
         } else if (scene.rfind("prefs-", 0) == 0) {
             show_prefs = true;
@@ -543,7 +561,17 @@ kq9e::ui_shot::write_png(renderer, out_path);
             return;
         }
         auto draw_frame = [&]() {
-            draw_menu_bar();
+            if (console_home && settings.console_ui) {
+                (void)kq9e::console_ui::draw(console_selection, console_quit_progress);
+                if (std::getenv("KQ9E_UI_SHOT")) {
+                    const auto stats = kq9e::console_ui::last_layout_stats();
+                    std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
+                    log << "scene=" << scene << "\nOVERLAP_COUNT=" << stats.overlaps
+                        << "\ntext_outside_content=" << stats.text_outside << "\n";
+                }
+            } else {
+                draw_menu_bar();
+            }
             if (show_prefs) draw_prefs();
             if (show_about) draw_help();
             if (std::getenv("KQ9E_UI_SHOT") && (show_prefs || show_about)) {
@@ -783,8 +811,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
             break;
         default: second = {ox, oy + (192 + gap) * scale, 256 * scale, 192 * scale}; break;
         }
-        top_rect = settings.swap_screens ? second : first;
-        bottom_rect = settings.swap_screens ? first : second;
+        const bool swapped = settings.swap_screens != console_flip_screen;
+        top_rect = swapped ? second : first;
+        bottom_rect = swapped ? first : second;
     }
 
     void swap_screens() {
@@ -837,6 +866,81 @@ kq9e::ui_shot::write_png(renderer, out_path);
         return k;
     }
 
+    bool physical_pad_button(SDL_GamepadButton button) const {
+        for (SDL_Gamepad* p : pads)
+            if (SDL_GetGamepadButton(p, button)) return true;
+        return false;
+    }
+
+    bool physical_trigger(SDL_GamepadAxis axis) const {
+        for (SDL_Gamepad* p : pads)
+            if (SDL_GetGamepadAxis(p, axis) > 16000) return true;
+        return false;
+    }
+
+    void activate_console_item(kq9e::console_ui::Action action) {
+        using kq9e::console_ui::Action;
+        switch (action) {
+        case Action::Play:
+            console_home = false;
+            suppress_game_input_frame = true;
+            break;
+        case Action::Online: online.open = true; break;
+        case Action::Preferences: show_prefs = true; break;
+        default: break;  // Quit requires the hold gesture.
+        }
+    }
+
+    void tick_console_ui() {
+        if (!settings.console_ui) return;
+        const uint32_t keys = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | pad_buttons();
+        const uint32_t a = kq9e::button_info(kq9e::BtnA).mask;
+        const uint32_t b = kq9e::button_info(kq9e::BtnB).mask;
+        const uint32_t left = kq9e::button_info(kq9e::BtnLeft).mask;
+        const uint32_t right = kq9e::button_info(kq9e::BtnRight).mask;
+        const uint32_t start = kq9e::button_info(kq9e::BtnStart).mask;
+        const uint32_t select = kq9e::button_info(kq9e::BtnSelect).mask;
+        const bool start_down = (keys & start) != 0;
+        const bool select_down = (keys & select) != 0;
+        const bool menu_chord = start_down && select_down;
+        const bool quit_confirm = console_home && console_selection == int(kq9e::console_ui::Item::Quit) && (keys & a);
+        const auto events = console_chords.update(physical_pad_button(SDL_GAMEPAD_BUTTON_RIGHT_STICK),
+            physical_trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), physical_trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER),
+            start_down, select_down, quit_confirm, SDL_GetTicksNS());
+        console_quit_progress = events.quit_progress;
+        console_flip_screen = !console_home && events.flip_screen;
+        swallow_start_select = menu_chord;
+
+        if (console_home) {
+            if ((keys & b) && !(console_last_keys & b) && (show_prefs || online.open)) {
+                show_prefs = false;
+                online.open = false;
+                suppress_game_input_frame = true;
+            }
+            if (show_prefs || online.open || show_about || show_mods) {
+                console_last_keys = keys;
+                return;
+            }
+            if ((keys & left) && !(console_last_keys & left))
+                console_selection = kq9e::console_ui::wrap_selection(console_selection - 1);
+            if ((keys & right) && !(console_last_keys & right))
+                console_selection = kq9e::console_ui::wrap_selection(console_selection + 1);
+            if ((keys & a) && !(console_last_keys & a) && !quit_confirm) {
+                activate_console_item(static_cast<kq9e::console_ui::Action>(console_selection));
+            }
+            if (events.quit) quit = true;
+        } else {
+            if (events.online) online.open = !online.open;
+            if (events.return_home) {
+                console_home = true;
+                online.open = false;
+                show_prefs = show_about = show_mods = false;
+                suppress_game_input_frame = true;
+            }
+        }
+        console_last_keys = keys;
+    }
+
     static constexpr float kPadSpeed = 300.f;                     // bottom-screen pixels per full pad width
     static constexpr Uint64 kCursorShowNs = 3'000'000'000ull;
 
@@ -866,7 +970,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     bool ui_blocks_game() const {
-        return show_prefs || show_about || show_mods || confirm != Confirm::None || capture_key >= 0 ||
+        return console_home || show_prefs || show_about || show_mods || confirm != Confirm::None || capture_key >= 0 ||
                capture_pad >= 0 || dialog->pending || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     }
 
@@ -1062,6 +1166,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 } else if (e.key.key == SDLK_F1) {
                     show_prefs = !show_prefs;
                 } else if (e.key.key == SDLK_ESCAPE) {
+                    if (console_home) break;
                     if (confirm != Confirm::None) confirm = Confirm::None;
                     else if (show_prefs || show_about || show_mods) show_prefs = show_about = show_mods = false;
                     else if (settings.fullscreen) menu_forced = !menu_forced;
@@ -1543,6 +1648,23 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     ImGui::TextDisabled("While a window, dropdown or file dialog is open, the game waits (not online).");
                     ImGui::PopTextWrapPos();
                     record_text("text: menu pause note");
+                    if (ImGui::Checkbox("Console UI", &settings.console_ui)) {
+                        if (settings.console_ui && settings.layout == kq9e::Layout::Stacked) {
+                            settings.layout = kq9e::Layout::Single;
+                            settings.swap_screens = false;
+                        }
+                        console_home = settings.console_ui;
+                        console_last_keys = 0;
+                        console_flip_screen = false;
+                        changed = true;
+                    }
+                    ImGui::PushTextWrapPos(0.f);
+                    ImGui::TextDisabled("Controller-first home screen and shortcuts: Play, Online, Preferences, Quit; "
+                                        "default single screen; in game R3 Online, hold L2+R2 shows the other screen, "
+                                        "hold Start+Select returns here.");
+                    ImGui::PopTextWrapPos();
+                    record_text("text: console UI help");
+                    record_item("Console UI checkbox");
                     ImGui::Dummy(ImVec2(0, 10.f * ui));
                     kq9e::heading_small_caps("Game Language");
                     const auto languages = game_region ? kq9e::languages_for_region(*game_region)
@@ -1854,7 +1976,12 @@ kq9e::ui_shot::write_png(renderer, out_path);
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        draw_menu_bar();
+        if (console_home && settings.console_ui) {
+            const auto action = kq9e::console_ui::draw(console_selection, console_quit_progress);
+            if (action != kq9e::console_ui::Action::None) activate_console_item(action);
+        } else {
+            draw_menu_bar();
+        }
         draw_prefs();
         // [MODS] Draw in-app Mods manager window.
         draw_mods();
@@ -1870,7 +1997,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         layout();
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
-        if (game_started) {
+        if (game_started && !(console_home && settings.console_ui)) {
             const kq9e::ScreenFilter f = kq9e::ScreenFilter(settings.filter);
             const SDL_FRect* rects[2] = {&top_rect, &bottom_rect};
             for (int s = 0; s < 2; s++) {
@@ -1912,6 +2039,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         }
         handle_events();
         poll_dialog();
+        tick_console_ui();
         render();
 
         // Paused while a window or dialog is open: keep drawing the UI until it closes.
@@ -1920,6 +2048,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             SDL_Delay(15);
             handle_events();
             poll_dialog();
+            tick_console_ui();
             render();
             next_frame = SDL_GetTicksNS();
         }
@@ -1933,6 +2062,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             SDL_Delay(4);
             handle_events();
             poll_dialog();
+            tick_console_ui();
             const auto kind = kq9e::net::hold_info().kind;
             const bool popup = kind == kq9e::net::HoldKind::Away || kind == kq9e::net::HoldKind::SelfLost;
             const uint32_t held = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | (ui_blocks_game() ? 0 : pad_buttons());
@@ -1958,17 +2088,24 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if (stopping()) return false;
 
         // Keyboard: not while typing in a text box (chat, names). Controller: only blocked by the windows that pause.
-        const bool game_input = !ui_blocks_game();
+        const bool game_input = !ui_blocks_game() && !suppress_game_input_frame;
         const bool key_input = game_input && !ImGui::GetIO().WantTextInput;
-        if (swap_pressed() && key_input) swap_screens();
-        const uint32_t keys = (key_input ? key_buttons() : 0) | (game_input ? pad_buttons() : 0);
+        const bool requested_swap = swap_pressed();
+        if (requested_swap && key_input &&
+            (!settings.console_ui || !physical_pad_button(SDL_GAMEPAD_BUTTON_RIGHT_STICK)))
+            swap_screens();
+        uint32_t keys = (key_input ? key_buttons() : 0) | (game_input ? pad_buttons() : 0);
+        if (swallow_start_select) keys &= ~(kq9e::button_info(kq9e::BtnStart).mask |
+                                            kq9e::button_info(kq9e::BtnSelect).mask);
+        if (suppress_game_input_frame) keys = 0;
+        suppress_game_input_frame = false;
         rt->set_buttons(keys, keys & ~last_held);
         const uint32_t prev_held = last_held;
         last_held = keys;
         float mx, my;
         int tx = 0, ty = 0;
         bool hit = false;
-        if (touching && !ImGui::GetIO().WantCaptureMouse) {
+        if (touching && game_input && !ImGui::GetIO().WantCaptureMouse) {
             SDL_GetMouseState(&mx, &my);
             hit = to_touch(mx, my, tx, ty);
         }
@@ -2658,6 +2795,21 @@ int main(int argc, char** argv) {
     app.save_path = app_paths_.save;
     app.backup_dir = base / "saves" / "backups";
     app.settings = kq9e::load_settings(app.settings_path, preferred_ui_language());
+    if (const auto console_env = kq9e::parse_console_ui_env(std::getenv("KQ9E_CONSOLE_UI"))) {
+        app.settings.console_ui = *console_env;
+        if (*console_env && app.settings.layout == kq9e::Layout::Stacked) {
+            app.settings.layout = kq9e::Layout::Single;
+            app.settings.swap_screens = false;
+        }
+        if (!kq9e::save_settings(app.settings_path, app.settings)) app.log("console UI: could not persist KQ9E_CONSOLE_UI");
+        app.log(std::string("console UI set from KQ9E_CONSOLE_UI: ") + (*console_env ? "on" : "off"));
+    } else if (app.settings.console_ui && app.settings.layout == kq9e::Layout::Stacked) {
+        app.settings.layout = kq9e::Layout::Single;
+        app.settings.swap_screens = false;
+        if (!kq9e::save_settings(app.settings_path, app.settings))
+            app.log("console UI: could not save the default single-screen layout");
+    }
+    app.console_home = app.settings.console_ui;
     if (!fs::exists(app.settings_path)) kq9e::save_settings(app.settings_path, app.settings);
     if (setup_only || setup_and_run) {
         const kq9e::setup::RomInfo info = kq9e::setup::inspect_rom(setup_rom_arg);

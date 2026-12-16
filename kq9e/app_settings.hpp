@@ -6,8 +6,13 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
+
+#ifndef KQ9E_CONSOLE_UI_DEFAULT
+#define KQ9E_CONSOLE_UI_DEFAULT 0
+#endif
 
 namespace kq9e {
 
@@ -66,6 +71,7 @@ struct Settings {
     PadInput swap_pad{PadInput::Button, SDL_GAMEPAD_BUTTON_RIGHT_STICK};
     // Behaviour
     bool pause_in_menus = true;  // the game waits while Preferences or a dialog is open
+    bool console_ui = KQ9E_CONSOLE_UI_DEFAULT != 0;
     uint8_t language = 1;        // firmware language id (1 English, 2 French, 3 German, 4 Italian, 5 Spanish)
     // Online play
     std::string player_name;     // shown to others in rooms (empty: "Player")
@@ -85,6 +91,7 @@ struct Settings {
 
 Settings load_settings(const std::filesystem::path& path, uint8_t default_language = 1);
 bool save_settings(const std::filesystem::path& path, const Settings& s);
+std::optional<bool> parse_console_ui_env(const char* value);
 std::string truncate_utf8(const std::string& text, size_t max_bytes);
 
 }  // namespace kq9e

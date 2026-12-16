@@ -37,6 +37,12 @@ int main() {
     CHECK(defaults.music_volume == 100);
     CHECK(defaults.sfx_volume == 100);
     CHECK(defaults.low_health_volume == 100);
+    CHECK(!defaults.console_ui);
+    for (const auto& [value, expected] : {std::pair{"1", true}, std::pair{"true", true}, std::pair{"on", true},
+                                          std::pair{"0", false}, std::pair{"false", false}, std::pair{"off", false}})
+        CHECK(kq9e::parse_console_ui_env(value) == expected);
+    CHECK(!kq9e::parse_console_ui_env(nullptr).has_value());
+    CHECK(!kq9e::parse_console_ui_env("enabled").has_value());
 
     // Round-trip every valid filter index.
     for (int i = 0; i < int(kq9e::ScreenFilter::Count); ++i) {
@@ -47,6 +53,7 @@ int main() {
         s.music_volume = 63;
         s.sfx_volume = 11;
         s.low_health_volume = 37;
+        s.console_ui = (i % 2) == 0;
         s.swap_screens = (i % 2) == 0;
         s.language = uint8_t(1 + (i % 5));
         CHECK(kq9e::save_settings(path, s));
@@ -59,6 +66,7 @@ int main() {
         CHECK(loaded.low_health_volume == 37);
         CHECK(loaded.swap_screens == s.swap_screens);
         CHECK(loaded.language == s.language);
+        CHECK(loaded.console_ui == s.console_ui);
     }
 
     // Audio channel volumes clamp to the supported 0..100 range.

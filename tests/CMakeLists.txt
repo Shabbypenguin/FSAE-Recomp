@@ -85,6 +85,10 @@ add_executable(test_protocol test_protocol.cpp)
 target_include_directories(test_protocol PRIVATE ${PROJECT_SOURCE_DIR}/kq9e/netplay)
 add_test(NAME protocol COMMAND test_protocol)
 
+add_executable(test_console_ui test_console_ui.cpp)
+target_include_directories(test_console_ui PRIVATE ${PROJECT_SOURCE_DIR}/kq9e)
+add_test(NAME console_ui COMMAND test_console_ui)
+
 # Region-specific netplay hash block sets (synthetic table data only).
 add_executable(test_desync_blocks test_desync_blocks.cpp)
 target_include_directories(test_desync_blocks PRIVATE ${PROJECT_SOURCE_DIR}/kq9e/netplay)
@@ -115,3 +119,11 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_melonds_patch.py
                 --repo-root ${CMAKE_SOURCE_DIR})
 endif()
+
+# Update-check: pure semver/JSON parsing (no network; ROM-free).
+add_executable(test_update_check test_update_check.cpp ${PROJECT_SOURCE_DIR}/kq9e/update_check.cpp)
+target_include_directories(test_update_check PRIVATE ${PROJECT_SOURCE_DIR}/kq9e)
+if(WIN32)
+  target_link_libraries(test_update_check PRIVATE winhttp)
+endif()
+add_test(NAME update_check COMMAND test_update_check)

@@ -297,6 +297,7 @@ Settings load_settings(const std::filesystem::path& path, uint8_t default_langua
             }
         } else if (section == "general") {
             if (key == "pause_in_menus") s.pause_in_menus = to_bool(val, s.pause_in_menus);
+            else if (key == "console_ui") s.console_ui = to_bool(val, s.console_ui);
             else if (key == "language") s.language = uint8_t(to_int(val, s.language, 1, 5));
         } else if (section == "online") {
             // relay = name | host | port   (one line per saved relay)
@@ -333,7 +334,8 @@ bool save_settings(const std::filesystem::path& path, const Settings& s) {
         std::ofstream out(tmp);
         if (!out) return false;
         out << "# Four Swords Recomp preferences (also editable in the program: Preferences menu)\n\n";
-        out << "[general]\npause_in_menus = " << s.pause_in_menus << "\nlanguage = " << int(s.language) << "\n\n";
+        out << "[general]\npause_in_menus = " << s.pause_in_menus << "\nconsole_ui = " << s.console_ui
+            << "\nlanguage = " << int(s.language) << "\n\n";
         out << "# Online play. relay = name | host | port (one line per saved relay)\n[online]\nname = " << s.player_name
             << "\nrelay_index = " << s.relay_index << "\nrollback = " << (s.rollback ? "auto" : "off") << "\ndirect = " << (s.direct ? "on" : "off") << "\n";
         for (const auto& r : s.relays) out << "relay = " << r.name << " | " << r.host << " | " << r.port << "\n";
@@ -358,6 +360,14 @@ bool save_settings(const std::filesystem::path& path, const Settings& s) {
     std::error_code ec;
     std::filesystem::rename(tmp, path, ec);
     return !ec;
+}
+
+std::optional<bool> parse_console_ui_env(const char* value) {
+    if (!value) return std::nullopt;
+    const std::string v = trim(value);
+    if (v == "1" || v == "true" || v == "on") return true;
+    if (v == "0" || v == "false" || v == "off") return false;
+    return std::nullopt;
 }
 
 }  // namespace kq9e
