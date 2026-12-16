@@ -152,10 +152,16 @@ int main() {
           "R3 press accepted after debounce");
     state.update(false, false, false, false, false, false, 100'000'020);
 
-    state.update(false, true, true, false, false, false, 100);
-    check(!state.update(false, true, true, false, false, false, 149'999'999).flip_screen, "trigger debounce");
-    check(state.update(false, true, true, false, false, false, 150'000'100).flip_screen, "trigger chord activates");
-    check(!state.update(false, true, false, false, false, false, 160'000'000).flip_screen, "trigger release restores");
+    check(state.update(false, true, true, false, false, false, 100).flip_screen,
+          "trigger chord press toggles screen immediately");
+    check(!state.update(false, true, true, false, false, false, 150'000'100).flip_screen,
+          "held trigger chord does not repeat");
+    check(!state.update(false, true, false, false, false, false, 160'000'000).flip_screen,
+          "partial trigger release emits no toggle");
+    check(!state.update(false, false, false, false, false, false, 170'000'000).flip_screen,
+          "trigger chord release emits no toggle");
+    check(state.update(false, true, true, false, false, false, 180'000'000).flip_screen,
+          "trigger chord press toggles again after release");
 
     state.update(false, false, false, true, true, false, 200'000'000);
     check(!state.update(false, false, false, true, true, false, 699'999'999).return_home, "home chord hold threshold");

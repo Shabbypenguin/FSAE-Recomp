@@ -263,7 +263,7 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
         }
     }
 
-    const char* chord="In game: R3 Online · Hold L2+R2 Switch screen · Hold Start+Select Back here";
+    const char* chord="In game: R3 Online · Press L2+R2 Switch screen · Hold Start+Select Back here";
     const float chord_size=15*s, chord_w=text_width(body_font,chord_size,chord);
     const ImVec2 chord_at(x0+(w-chord_w)*.5f,y0+h-121*s);
     check_text(g_layout_stats,origin,vp_max,body_font,chord_size,chord_at,chord);

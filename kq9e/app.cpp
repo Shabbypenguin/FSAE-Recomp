@@ -662,7 +662,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     const int filter = std::clamp(settings.filter, 0, int(kq9e::ScreenFilter::Count) - 1);
                     rows = {
                         {PrefRowType::Choice, "Screen layout", kq9e::layout_name(settings.layout), 0,
-                         "Single screen hides one screen (hold L2+R2 in game to peek at the other). Stacked shows both."},
+                         "Single screen hides one screen (press L2+R2 in game to switch to the other). Stacked shows both."},
                         {PrefRowType::Toggle, "Fullscreen", settings.fullscreen ? "On" : "Off", 0, "Toggle fullscreen (F11)"},
                         {PrefRowType::Toggle, "Whole-number scaling only", settings.integer_scale ? "On" : "Off", 0,
                          "Scale by whole-number multiples for the sharpest image."},
@@ -1471,7 +1471,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
             physical_trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), physical_trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER),
             start_down, select_down, quit_confirm, SDL_GetTicksNS());
         console_quit_progress = events.quit_progress;
-        console_flip_screen = !console_home && settings.layout == kq9e::Layout::Single && events.flip_screen;
+        if(settings.layout != kq9e::Layout::Single) console_flip_screen = false;
+        else if(!console_home && events.flip_screen) console_flip_screen = !console_flip_screen;
         swallow_start_select = menu_chord;
 
         if(events.return_home) {
@@ -2394,7 +2395,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     }
                     ImGui::PushTextWrapPos(0.f);
                     ImGui::TextDisabled("Controller-first home screen and shortcuts: Play, Online, Preferences, Quit; "
-                                        "default single screen; in game R3 Online, hold L2+R2 shows the other screen, "
+                                        "default single screen; in game R3 Online, press L2+R2 switches screens, "
                                         "hold Start+Select returns here.");
                     ImGui::PopTextWrapPos();
                     record_text("text: console UI help");

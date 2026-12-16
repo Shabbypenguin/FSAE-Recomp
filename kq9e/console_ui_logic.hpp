@@ -282,10 +282,10 @@ struct ChordEvents {
 
 struct ChordState {
     bool r3_was_down = false;
+    bool triggers_was_down = false;
     bool start_select_fired = false;
     bool quit_fired = false;
     uint64_t r3_last_event_ns = 0;
-    uint64_t triggers_since = 0;
     uint64_t start_select_since = 0;
 
     ChordEvents update(bool r3, bool left_trigger, bool right_trigger, bool start, bool select,
@@ -297,9 +297,8 @@ struct ChordState {
         r3_was_down = r3;
 
         const bool triggers = left_trigger && right_trigger;
-        if (!triggers) triggers_since = 0;
-        else if (!triggers_since) triggers_since = now_ns ? now_ns : 1;
-        events.flip_screen = triggers && now_ns >= triggers_since && now_ns - triggers_since >= 150'000'000ull;
+        events.flip_screen = triggers && !triggers_was_down;
+        triggers_was_down = triggers;
 
         const bool menu_chord = start && select;
         if (!menu_chord) {
