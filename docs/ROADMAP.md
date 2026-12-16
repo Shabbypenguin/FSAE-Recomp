@@ -122,6 +122,27 @@ This product uses a **native 2D renderer**.
   launch, notice only — nothing is downloaded
 - [ ] No in-app issue reporting in this product
 
+## Platform targets: PS5 and Android (planned)
+Planned platform expansion beyond Windows x64; neither target is started yet; ordered after M8 packaging.
+
+Shared groundwork (do early):
+- [ ] Keep OS-specific code behind thin seams: file dialogs, user data/saves/config paths, HTTP for the update check (WinHTTP on Windows / libcurl elsewhere), logging, audio stream, text input, controller handling, timers; audit for Win32-only calls outside the Windows branch.
+- [ ] Portable module build: freestanding clang/LLVM target per platform; no JIT or executable-memory requirement (static recompilation suits PS5 and Android execution restrictions); keep host runtime seams (allocations, threads, memory mapping) platform-agnostic.
+- [ ] CMake toolchain presets per platform plus early CI compile-only jobs as soon as a skeleton exists; keep the platform-independent ctest suite green.
+- [ ] Renderer/audio/input: keep the SDL3 + SDL_Renderer3 GPU path and native audio free of desktop assumptions; SDL gamepad-family detection already exists; text fields already use SDL_StartTextInput.
+- [ ] Packaging per platform: package script + licence list, no game data or keys, user-supplied dump only, ROM never bundled.
+- [ ] Early small spike build per platform to surface toolchain/library issues before features depend on them.
+
+### PS5 (planned)
+- [ ] Build target: native PS5 payload executable via the ps5-payloads/PS5SDK toolchain; CMake toolchain preset; CI compile check when the toolchain is available; package script and licences; update check via libcurl or disabled.
+- [ ] UI: Console UI on by default (`KQ9E_CONSOLE_UI_DEFAULT=ON`); TV scaling (1080p/4K, safe margins/overscan - scaling already exercised at 1920x1030/3840x2160); controller-only operation; no OS file dialogs - ROM/mod import from app/USB folder documented; on-screen keyboard needed for text fields (relay addresses, room names, chat) since SDL's soft keyboard is not available on PS5; suspend/resume and audio focus; no window-resize or menu-bar paths; stable frame pacing.
+- [ ] Preventative: keep desktop-only surfaces (menu bar, popup Preferences, mouse paths) guarded so Console UI is the complete shell; build a shared on-screen keyboard widget once and reuse on Android; no Win32/WinHTTP outside the Windows branch; logging and settings in writable storage dirs.
+
+### Android (planned)
+- [ ] Build target: SDL3 Android CMake/Gradle project producing APK/AAB for arm64-v8a (+ x86_64 emulator); CMake preset + CI build job; package script and licences; sideload APK distribution noted (no store promise).
+- [ ] UI: touch-first controls - virtual gamepad overlay plus DS touchscreen mapping; on-screen keyboard via SDL_StartTextInput (already used for text fields); safe areas/notches and portrait+landscape scaling (portrait 1080x2400 scaling already exercised); Console UI needs touch-friendly targets/tabs and no tiny hover/hint assumptions; Android Back maps to Back; pause/resume audio and lifecycle; prevent screen sleep; file import via Storage Access Framework for the user's ROM and save/config dirs; performance/battery considerations for the GPU renderer.
+- [ ] Preventative: paths via SDL_GetPrefPath/BasePath and std::filesystem (no Windows backslash assumptions); arm64 build in CI early; no mouse/keyboard-only assumptions; embedded fonts + licence list; update check via libcurl HTTPS; avoid exec/JIT dependencies.
+
 ## M9: Native hardware
 **Result: all game code and hardware run as native code, with melonDS kept only as the reference to
 compare against.**
