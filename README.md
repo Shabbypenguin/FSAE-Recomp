@@ -106,7 +106,8 @@ Mouse on the bottom screen acts as the touch screen.
 With the optional Console UI enabled (below), the pad shortcuts change: `R3` toggles the
 console Online page, holding `L2`+`R2` shows the other screen only while held, and holding
 `Start`+`Select` for about 0.5 s returns to the home screen (leaving any joined online room
-cleanly, so peers are told). `Select` and `Start` on their own stay game buttons.
+cleanly, so peers are told). `Select` and `Start` on their own stay game buttons. Opening the
+launcher while joined in game holds the other players until you close it.
 
 ## Interface
 
@@ -129,8 +130,8 @@ Color, CRT Plus, Edge Smoothing and DS Colour. Scanlines and CRT place the dark 
 lower part of each source row, so they show at exactly 2x window scale.
 
 **Console UI (optional).** A controller-first, full-screen home screen in the original
-storybook style, with four same-sized cards — **PLAY**, **ONLINE**, **PREFERENCES** and **QUIT**
-(triangle, globe, gear and door icons). Selection shows only in colour, gold and the gem: the
+storybook style, with four same-sized cards - **PLAY**, **ONLINE**, **PREFERENCES** and **QUIT**
+(centered play triangle, globe, gear and exit door with arrow tip). Selection shows only in colour, gold and the gem: the
 selected card takes its Link colour (Play green, Online red, Preferences blue, Quit violet).
 Left/right moves the selection; the confirm/back buttons follow the last input device and the
 controller family (South confirms and East goes back, swapped on Nintendo pads; PlayStation
@@ -144,22 +145,22 @@ Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds)
 enabled, the Stacked layout switches to **Single screen** (top screen, main) and the pad
 shortcuts above apply: `R3` toggles the console Online page, holding `L2`+`R2` momentarily shows
 the other screen, and holding `Start`+`Select` for about 0.5 s returns to the home screen,
-leaving any joined online room cleanly so peers are told. Offline, the game waits behind the
-home screen; online, the session keeps running behind it with no game input. Design mockups
-are in `design/` (`design/png/console-home-anim.gif`). With `console_ui` off the desktop app
-is unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
+leaving any joined online room cleanly so peers are told. When Console UI is on, the launcher
+(home screen, and Online pages opened from home) suspends the game and pauses audio - even while
+joined to a room and regardless of the desktop 'Pause the game while menus are open' setting.
+Opening the Online overlay in game with R3 does not pause, so an active game/group keeps running.
+Design mockups are in `design/` (`design/png/console-home-anim.gif`). With `console_ui` off the
+desktop app is unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
 
 **Online in Console UI mode.** The **ONLINE** card (or `R3` in game) opens a full-screen
 console Online page in the same storybook style, replacing the desktop Online play window in
 console mode only (the desktop window is unchanged when `console_ui` is off). All console screens share the home backdrop (gradient, light sweep, gold frame with corner ticks). It shows the
-selected relay (name, `host:port`, and Connecting / Connected / Unreachable state — Connected only after the relay answers a room-list request; left/right
-cycles the saved relays) and a parchment rooms list (Room / Host / Players / Status): up/down
+selected relay (Name (host:port), and Connecting / Connected / Unreachable state - Connected only after the relay answers a room-list request; relays are changed only via the Relays dialog (X)) and a parchment rooms list (Room / Host / Players / Status): up/down
 selects, confirm joins an open room, a locked room opens a password prompt, and the list refreshes
-on open and about every 2 s (`No rooms yet: create one.` when empty). Footer pills (labelled for
-the last input device, as on the home screen) are Select and Relay on the arrows, Join, Back,
-Refresh (Start on a controller, R on keyboard), Relays and Create room. The parchment dialogs are a Relays manager (Use, Add, Edit,
+on open and about every 2 s (`No rooms yet: create one.` when empty). Rooms refresh with Select (controller) or R (keyboard). Footer pills (labelled for
+the last input device, as on the home screen) are Join / Back / Refresh / Relays / Create / Prefs; Start opens Preferences with General selected. The parchment dialogs are a Relays manager (Use, Add, Edit,
 Delete, Back; the add/edit form takes Name / Address / Port with validation), Create room (Room
-name, Password — blank means open), and the locked-room Password prompt. Back/`Esc` cancels a
+name, Password - blank means open), and the locked-room Password prompt. Back/`Esc` cancels a
 dialog first and only backs out of the page when no dialog is open; leaving the page clears dialog
 state, and up/down move between form fields in the pressed direction. Create/join reports
 `Not connected to a relay.`, the relay error, or `No response from relay.` after about 3 s, and

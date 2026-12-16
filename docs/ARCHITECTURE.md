@@ -249,8 +249,8 @@ issue* button, and TOML settings.
 ### Console UI mode
 
 When `console_ui` is enabled the desktop menu bar is replaced by a controller-first, full-screen
-home screen in the original storybook style: four same-sized cards — PLAY, ONLINE, PREFERENCES,
-QUIT (triangle, globe, gear, door icons) — with selection shown only as colour, gold and gem: the
+home screen in the original storybook style: four same-sized cards - PLAY, ONLINE, PREFERENCES,
+QUIT (centered play triangle, globe, gear and exit door with arrow tip) - with selection shown only as colour, gold and gem: the
 selected card in its Link colour (Play green, Online red, Preferences blue, Quit violet).
 Left/right navigate; confirm/back follow the last input device and the controller family
 (`SDL_GetGamepadType`: non-Nintendo South confirms / East backs, Nintendo swapped; PlayStation
@@ -266,26 +266,30 @@ applied to online sessions immediately). Enabling Console UI switches the Stacke
 In game the pad chords are: `R3` toggles the console Online page, holding `L2`+`R2` shows the other screen
 only while held (momentary, after ~150 ms), and holding `Start`+`Select` for ~0.5 s returns to the
 home screen, leaving any joined online room cleanly (the same leave as Leave room, so peers are
-told). `Select`/`Start` alone stay game buttons. Offline the game waits behind the home screen;
-online the session keeps running behind it with input suppressed. With `console_ui` off the desktop
-app is unchanged (the game boots straight in, menu bar, `F2`/`F3`). Design mockups are in `design/`
-(`design/png/console-home-anim.gif`).
+told). `Select`/`Start` alone stay game buttons. When Console UI is on, the launcher (home screen,
+and Online pages opened from home) suspends the game and pauses audio - even while joined to a room
+and regardless of the desktop 'Pause the game while menus are open' setting. Opening the Online
+overlay in game with R3 does not pause, so an active game/group keeps running. (In-game netplay:
+opening the launcher while joined holds the other players until you close it.) With `console_ui`
+off the desktop app is unchanged (the game boots straight in, menu bar, `F2`/`F3`). Design mockups
+are in `design/` (`design/png/console-home-anim.gif`).
 
 The ONLINE card (or in-game `R3`) opens the console Online page - full-screen, same storybook style -
 which replaces the desktop Online play window in console mode only. All console screens share the
-home backdrop (gradient, light sweep, gold frame with corner ticks). It shows a relay row (name,
-`host:port`, Connecting / Connected / Unreachable - Connected only after a room-list reply; left/right
-cycles saved relays) over a parchment rooms list (Room / Host / Players / Status; up/down select,
-confirm joins an open room, a locked room opens a password prompt; refresh on open and every ~2 s;
-`No rooms yet: create one.` when empty). Footer key pills (labelled for the last input device, as
-on the home screen): arrows Select, arrows Relay, Join, Back, Refresh (`Start` on a controller, `R`
-on keyboard), Relays, Create room. Parchment modal dialogs cover the Relays manager (saved list;
-Use, Add, Edit, Delete, Back; add/edit form Name/Address/Port with validation), Create room (Room
-name, Password - blank is open), and the locked-room Password prompt. Back/`Esc` cancels a dialog
-first and only backs out of the page when no dialog is open; leaving the page clears dialog state;
-up/down move between form fields in the pressed direction. Create/join reports `Not connected to a
-relay.`, the relay error, or `No response from relay.` after ~3 s, and stays retryable. Text
-fields use SDL text input (soft keyboard where supported).
+home backdrop (gradient, light sweep, gold frame with corner ticks). It shows a relay row (Name
+(host:port), Connecting / Connected / Unreachable - Connected only after a room-list reply; relays
+are changed only via the Relays dialog (X)) over a parchment rooms list (Room / Host / Players /
+Status; up/down select, confirm joins an open room, a locked room opens a password prompt; refresh
+on open and every ~2 s; `No rooms yet: create one.` when empty). Rooms refresh with Select
+(controller) or R (keyboard). Footer key pills (labelled for the last input device, as on the home
+screen): Join / Back / Refresh / Relays / Create / Prefs. Start opens Preferences with General
+selected. Parchment modal dialogs cover the Relays manager (saved list; Use, Add, Edit, Delete,
+Back; add/edit form Name/Address/Port with validation), Create room (Room name, Password - blank
+is open), and the locked-room Password prompt. Back/`Esc` cancels a dialog first and only backs
+out of the page when no dialog is open; leaving the page clears dialog state; up/down move between
+form fields in the pressed direction. Create/join reports `Not connected to a relay.`, the relay
+error, or `No response from relay.` after ~3 s, and stays retryable. Text fields use SDL text
+input (soft keyboard where supported).
 
 Joined, the room view shows room name plus Host / Waiting / In game status, a SEATS panel (gem in
 each player's Link colour, name with You marker, Host marker, ping, link type relay/direct) and a
