@@ -123,7 +123,7 @@ This product uses a **native 2D renderer**.
 - [ ] No in-app issue reporting in this product
 
 ## Platform targets: PS5 and Android (planned)
-Planned platform expansion beyond Windows x64; neither target is started yet; ordered after M8 packaging.
+Planned platform expansion beyond Windows x64; PS5 PC-side module output exists, but no PS5/Android runtime is started yet; ordered after M8 packaging.
 
 Shared groundwork (do early):
 - [ ] Keep OS-specific code behind thin seams: file dialogs, user data/saves/config paths, HTTP for the update check (WinHTTP on Windows / libcurl elsewhere), logging, audio stream, text input, controller handling, timers; audit for Win32-only calls outside the Windows branch.
@@ -134,7 +134,8 @@ Shared groundwork (do early):
 - [ ] Early small spike build per platform to surface toolchain/library issues before features depend on them.
 
 ### PS5 (planned)
-- [ ] Build target: native PS5 payload executable via the ps5-payloads/PS5SDK toolchain; CMake toolchain preset; CI compile check when the toolchain is available; package script and licences; update check via libcurl or disabled.
+- [x] PC-side module build: `--setup-only <rom> --target ps5` emits a freestanding x86-64 ELF (`ntr_game_load` export, zero imports, RELATIVE relocations only) into `ps5/game/`.
+- [ ] Build target: native PS5 payload executable (PS5 runtime/loader/toolchain) via the ps5-payloads/PS5SDK toolchain; CMake toolchain preset; CI compile check when the toolchain is available; package script and licences; update check via libcurl or disabled. The ELF loader must map `PT_LOAD` segments, apply `R_X86_64_RELATIVE` relocations, `mprotect` exec, then call `ntr_game_load` with `NtrHostApi`.
 - [ ] UI: Console UI on by default (`KQ9E_CONSOLE_UI_DEFAULT=ON`); TV scaling (1080p/4K, safe margins/overscan - scaling already exercised at 1920x1030/3840x2160); controller-only operation; no OS file dialogs - ROM/mod import from app/USB folder documented; on-screen keyboard needed for text fields (relay addresses, room names, chat) since SDL's soft keyboard is not available on PS5; suspend/resume and audio focus; no window-resize or menu-bar paths; stable frame pacing.
 - [ ] Preventative: keep desktop-only surfaces (menu bar, popup Preferences, mouse paths) guarded so Console UI is the complete shell; build a shared on-screen keyboard widget once and reuse on Android; no Win32/WinHTTP outside the Windows branch; logging and settings in writable storage dirs.
 

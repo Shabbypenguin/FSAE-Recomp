@@ -69,6 +69,9 @@ their own dump.
   pressing **Build** starts the recompile. Unattended:
   `FourSwordsRecomp.exe --setup-only <rom-or-cia> [--language <id>]` builds and exits, and
   `--setup-and-run <rom-or-cia>` then starts the game.
+- PS5 module target: `--setup-only <rom-or-cia> --target ps5` emits a freestanding x86-64 ELF
+  module (`ps5/game/kq9e_game.elf`, `ntr_game_load` export) into `ps5/game/` (module only; no
+  PS5 app/runtime yet).
 - **Updating from an earlier build.** The generated module embeds its ROM SHA-1 and config
   id (module ABI version 3) and the runtime checks them at startup; a mismatch is shown as
   a message instead of crashing. A `game/` folder from an earlier version is rejected and
