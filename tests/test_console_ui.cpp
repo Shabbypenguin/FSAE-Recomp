@@ -103,7 +103,7 @@ int main() {
            "Link colour table");
     const std::array<std::string, 4> chat_players{"Hero", "Link", "Zelda", "Ganondorf"};
     const std::array<LinkColour, 4> expected_chat_colours{{
-        {31, 92, 47}, {114, 37, 33}, {33, 66, 114}, {77, 45, 108}}};
+        {56, 168, 86}, {207, 68, 60}, {60, 120, 208}, {140, 82, 196}}};
     bool player_chat_colours_match = true;
     for (size_t i = 0; i < expected_chat_colours.size(); ++i) {
         const auto actual = chat_speaker_colour(chat_players[i], chat_players);

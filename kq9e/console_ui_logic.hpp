@@ -97,9 +97,7 @@ constexpr LinkColour chat_speaker_colour(std::string_view who,
     for (size_t seat = 0; seat < seat_names.size(); ++seat) {
         if (!who.empty() && who == seat_names[seat]) {
             const LinkColour c = kLinkColours[seat];
-            constexpr float tint = .55f;
-            return {uint8_t(c.r * tint + .5f), uint8_t(c.g * tint + .5f),
-                    uint8_t(c.b * tint + .5f)};
+            return c;
         }
     }
     return {86, 67, 37};

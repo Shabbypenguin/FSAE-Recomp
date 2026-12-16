@@ -42,6 +42,10 @@ std::string hint_label(const char* key) {
     return key;
 }
 
+std::string prefs_hint_label() {
+    return g_input_source==InputSource::Gamepad ? hint_label("Start") : "F1";
+}
+
 ImU32 rgba(ImVec4 c, float alpha = 1.f) {
     return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * alpha));
 }
@@ -266,7 +270,7 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
     const std::string confirm=hint_label("A"),back=hint_label("B");
     const auto kw=[&](const std::string& value){return std::max(30*s,text_width(body_font,keysize,value.c_str())+12*s);};
     const char* captions[]={"Navigate","Select","Back"};
-    const float label_gap=9*s;
+    const float label_gap=5*s;
     const float group=(kw(left_key)+kw(right_key)+2*label_gap+text_width(body_font,textsize,captions[0])+28*s)+
         (kw(confirm)+label_gap+text_width(body_font,textsize,captions[1])+28*s)+
         (kw(back)+label_gap+text_width(body_font,textsize,captions[2]));
@@ -359,8 +363,19 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
     ImGui::BeginChild("##seats",portrait?ImVec2(0,120*s):ImVec2(half,215*s),true);
     { const ImVec2 p=ImGui::GetWindowPos(), z=ImGui::GetWindowSize(); panels.push_back({p,{p.x+z.x,p.y+z.y}}); }
+    ImGui::PushStyleColor(ImGuiCol_ChildBg,IM_COL32(214,195,148,255));
+    ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
+    { const ImVec2 p=ImGui::GetCursorScreenPos(); const float h=ImGui::GetTextLineHeightWithSpacing();
+      ImGui::GetWindowDrawList()->AddRectFilled({p.x,p.y},{p.x+ImGui::GetContentRegionAvail().x,p.y+h},IM_COL32(201,176,113,150)); }
     ImGui::TextColored(ImVec4(.55f,.4f,.12f,1),"SEATS");
+    ImGui::Separator();
+    int seat_row=0;
     for(const auto& seat:snapshot.seats) {
+        if(seat_row++%2==0) {
+            const ImVec2 p=ImGui::GetCursorScreenPos();
+            ImGui::GetWindowDrawList()->AddRectFilled({p.x,p.y},{p.x+ImGui::GetContentRegionAvail().x,
+                p.y+ImGui::GetTextLineHeightWithSpacing()},IM_COL32(239,227,195,110));
+        }
         const auto c=kLinkColours[size_t(std::clamp(seat.seat,0,3))];
         const ImVec2 gem_at=ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(18*s,ImGui::GetTextLineHeight()));
@@ -370,46 +385,59 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
         const std::string ping=seat.ping_ms<0?"—":std::to_string(seat.ping_ms)+" ms";
         ImGui::Text("%s%s%s  ·  %s  ·  %s",seat.name.c_str(),seat.is_you?" (You)":"",seat.host?" [Host]":"",ping.c_str(),seat.link==2?"direct":"relay");
     }
-    ImGui::EndChild(); ImGui::PopStyleColor(); if(portrait) ImGui::Spacing(); else ImGui::SameLine();
+    ImGui::PopStyleColor(2); ImGui::EndChild(); ImGui::PopStyleColor(); if(portrait) ImGui::Spacing(); else ImGui::SameLine();
     const float chat_panel_h=std::max(150*s,ImGui::GetContentRegionAvail().y-112*s);
     ImGui::BeginChild("##chat",portrait?ImVec2(0,chat_panel_h):ImVec2(half,chat_panel_h),true);
     { const ImVec2 p=ImGui::GetWindowPos(), z=ImGui::GetWindowSize(); panels.push_back({p,{p.x+z.x,p.y+z.y}}); }
+    ImGui::GetWindowDrawList()->AddRect(ImGui::GetWindowPos(),
+        {ImGui::GetWindowPos().x+ImGui::GetWindowSize().x,ImGui::GetWindowPos().y+ImGui::GetWindowSize().y},
+        IM_COL32(173,145,88,170),4*s,0,1*s);
+    { const ImVec2 p=ImGui::GetCursorScreenPos(); const float h=ImGui::GetTextLineHeightWithSpacing();
+      ImGui::GetWindowDrawList()->AddRectFilled({p.x,p.y},{p.x+ImGui::GetContentRegionAvail().x,p.y+h},IM_COL32(201,176,113,150)); }
     ImGui::TextColored(ImVec4(.55f,.4f,.12f,1),"CHAT");
+    ImGui::Separator();
     ImGui::BeginChild("##chat-lines",ImVec2(0,-ImGui::GetFrameHeightWithSpacing()-4*s),false);
     std::array<std::string,4> seat_names{};
     for(const auto& seat:snapshot.seats)
         seat_names[size_t(std::clamp(seat.seat,0,3))]=seat.name;
+    ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
     for(const auto& line:snapshot.chat) {
         ImGui::PushTextWrapPos();
         if(line.system) {
             ImGui::TextColored(ImVec4(.48f,.44f,.35f,1),"%s",line.text.c_str());
         } else {
             const LinkColour c=chat_speaker_colour(line.who,seat_names);
-            const std::string message=line.who.empty()?line.text:line.who+": "+line.text;
-            ImGui::TextColored(ImVec4(c.r/255.f,c.g/255.f,c.b/255.f,1),"%s",message.c_str());
+            if (!line.who.empty()) {
+                ImGui::TextColored(ImVec4(c.r/255.f,c.g/255.f,c.b/255.f,1),"%s:",line.who.c_str());
+                ImGui::SameLine(0,0);
+                ImGui::TextUnformatted((" "+line.text).c_str());
+            } else ImGui::TextUnformatted(line.text.c_str());
         }
         ImGui::PopTextWrapPos();
     }
+    ImGui::PopStyleColor();
     if(state.chat_scroll==0) ImGui::SetScrollHereY(1.f);
     else ImGui::SetScrollY(std::max(0.f,ImGui::GetScrollMaxY()-state.chat_scroll*ImGui::GetTextLineHeightWithSpacing()));
     ImGui::EndChild();
     ImGui::PushStyleColor(ImGuiCol_FrameBg,IM_COL32(238,224,186,255)); ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
     ImGui::PushStyleColor(ImGuiCol_Border,IM_COL32(186,145,55,255)); ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,state.chat_editing?2*s:1*s);
     ImGui::SetNextItemWidth(-1); state.field_active=state.chat_editing;
-    if(state.chat_editing) { ImGui::SetKeyboardFocusHere(); ImGui::InputText("##chat-input",state.chat.data(),state.chat.size()); }
-    else { ImGui::BeginDisabled(); ImGui::InputTextWithHint("##chat-input","Press X to chat",state.chat.data(),state.chat.size()); ImGui::EndDisabled(); }
+    if(state.chat_editing) ImGui::SetKeyboardFocusHere();
+    ImGui::InputTextWithHint("##chat-input",state.chat_editing?"":"Press X to chat",
+                             state.chat.data(),state.chat.size());
+    if(ImGui::IsItemActive()) state.chat_editing=true;
     ImGui::PopStyleVar(); ImGui::PopStyleColor(3); ImGui::EndChild(); ImGui::PopStyleColor();
     ImGui::Separator(); ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(194,181,139,255));
     ImGui::TextDisabled("In game: use the game's multiplayer menu to create or join a group.");
     ImGui::PopStyleColor();
     struct RoomHint { const char* key; const char* label; };
-    const RoomHint hints[]={{"A","Launch game"},{"X","Chat"},{"Y","Leave room"},{"B","Home"},{"Start","Prefs"}};
-    const float hint_h=28*s,key_size=12*s,label_size=14*s,gap=8*s,group_gap=16*s;
+    const RoomHint hints[]={{"A","Launch game"},{"X","Chat"},{"Y","Leave room"},{"B","Home"},{"Prefs","Prefs"}};
+    const float hint_h=28*s,key_size=12*s,label_size=14*s,gap=5*s,group_gap=22*s;
     float total_w=0.f;
     std::array<float,5> pill_widths{},label_widths{};
     std::array<std::string,5> labels{};
     for(size_t i=0;i<std::size(hints);++i) {
-        labels[i]=hint_label(hints[i].key);
+        labels[i]=std::strcmp(hints[i].key,"Prefs")==0 ? prefs_hint_label() : hint_label(hints[i].key);
         const ImVec2 measured=font_body()->CalcTextSizeA(key_size,FLT_MAX,0.f,labels[i].c_str());
         pill_widths[i]=std::max(28.f*s,measured.x+12*s);
         label_widths[i]=text_width(font_body(),label_size,hints[i].label);
@@ -492,6 +520,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.5f*scale);
     ImGui::Begin("##console-online-dialog", nullptr, ImGuiWindowFlags_NoDecoration|
         ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoResize);
+    ImGui::SetWindowFontScale(scale);
     const ImVec2 panel_min=ImGui::GetWindowPos(), panel_max(panel_min.x+ImGui::GetWindowSize().x,
                                                             panel_min.y+ImGui::GetWindowSize().y);
     std::vector<std::pair<ImVec2,ImVec2>> bounds;
@@ -522,7 +551,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
                       IM_COL32(240,215,131,255),shown.c_str());
         ImGui::Dummy(size);
         record();
-        ImGui::SameLine(0,9.f*scale);
+        ImGui::SameLine(0,5.f*scale);
         ImGui::TextUnformatted(label);
         record();
     };
@@ -622,6 +651,9 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
          relay_status==RelayState::Unreachable?IM_COL32(230,130,110,255):IM_COL32(190,205,155,255),state);
     const float x=o.x+80*s, width=z.x-160*s, top=o.y+215*s;
     dl->AddRectFilled(ImVec2(x,top),ImVec2(x+width,o.y+z.y-135*s),IM_COL32(205,187,137,235),8*s);
+    const float header_h=40*s;
+    dl->AddRectFilled({x+1*s,top+1*s},{x+width-1*s,top+header_h},IM_COL32(174,151,99,255),8*s);
+    dl->AddLine({x+8*s,top+header_h},{x+width-8*s,top+header_h},IM_COL32(112,91,51,210),1.5f*s);
     const float cols[] = {x+20*s, x+width*.40f, x+width*.60f, x+width*.74f};
     const char* headers[] = {"Room", "Host", "Players", "Status"};
     for (int i=0;i<4;++i) text(dl,body,15*s,ImVec2(cols[i],top+14*s),IM_COL32(86,67,37,255),headers[i]);
@@ -630,7 +662,11 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
         const float y=top+44*s+float(i)*rh;
         const bool selected=int(i)==selection;
         dl->AddRectFilled(ImVec2(x+10*s,y),ImVec2(x+width-10*s,y+rh-4*s),
-            selected?IM_COL32(117,133,78,255):IM_COL32(220,204,160,255),5*s);
+            selected?IM_COL32(117,133,78,255):(i%2?IM_COL32(220,204,160,255):IM_COL32(229,216,180,255)),5*s);
+        dl->AddRectFilled({x+14*s,y+5*s},{cols[1]-12*s,y+rh-9*s},
+            selected?IM_COL32(91,110,64,255):IM_COL32(239,227,195,255),4*s);
+        dl->AddRect({x+14*s,y+5*s},{cols[1]-12*s,y+rh-9*s},
+            selected?IM_COL32(216,188,99,190):IM_COL32(173,145,88,150),4*s);
         const auto& r=snapshot.rooms[i];
         text(dl,body,16*s,ImVec2(x+24*s,y+14*s),selected?IM_COL32(255,232,165,255):IM_COL32(86,67,37,255),r.name.c_str());
         text(dl,body,15*s,ImVec2(cols[1],y+15*s),IM_COL32(86,67,37,255),r.host.c_str());
@@ -648,7 +684,7 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     const char* labels[]={"Join","Back","Refresh","Relays","Create","Prefs"};
     const std::string keys[]={hint_label("A"),hint_label("B"),
         hint_label(std::string(refresh_hint(g_input_source)).c_str()),
-        hint_label("X"),hint_label("Y"),hint_label("Start")};
+        hint_label("X"),hint_label("Y"),prefs_hint_label()};
     const float widths[]={text_width(body,text_size,labels[0]),text_width(body,text_size,labels[1]),
         text_width(body,text_size,labels[2]),text_width(body,text_size,labels[3]),
         text_width(body,text_size,labels[4]),text_width(body,text_size,labels[5])};

@@ -1243,7 +1243,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     } else if(((keys&b)&&!(console_last_keys&b))||ImGui::IsKeyPressed(ImGuiKey_Escape))
                         console_online_dialog.chat_editing=false;
                 } else if(console_online_dialog.dialog==OnlineDialog::None&&
-                          (keys&start)&&!(console_last_keys&start)) {
+                          (((console_pad_buttons()&start)&&!(console_last_keys&start))||
+                           ImGui::IsKeyPressed(ImGuiKey_F1,false))) {
                     open_tab=TabGeneral;
                     show_prefs=true;
                 } else if((keys&a)&&!(console_last_keys&a)) {
@@ -1263,7 +1264,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if((keys&b)&&!(console_last_keys&b)) {
                 leave_console_online_page(); suppress_game_input_frame=true; console_last_keys=keys; return;
             }
-            if((keys&start)&&!(console_last_keys&start)) {
+            if(((console_pad_buttons()&start)&&!(console_last_keys&start))||
+               ImGui::IsKeyPressed(ImGuiKey_F1,false)) {
                 open_tab=TabGeneral;
                 show_prefs=true;
             } else if(((keys&select)&&!(console_last_keys&select))||
