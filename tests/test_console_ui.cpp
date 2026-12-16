@@ -11,6 +11,12 @@ int main() {
             ++failures;
         }
     };
+    CaptureCancelHold hold;
+    check(!hold.update(true, 100) && !hold.update(true, 2599) &&
+              hold.update(true, 2600) && hold.progress(1350) > 0.49f,
+          "cancel requires continuous 2500 ms hold");
+    check(!hold.update(false, 2601) && !hold.update(true, 3000),
+          "release resets cancel hold");
     check(wrap_selection(-1) == 3 && wrap_selection(4) == 0, "selection wraps");
     check(step_prefs_tab(0, -1) == 3 && step_prefs_tab(3, 1) == 0,
           "preferences tabs cycle");

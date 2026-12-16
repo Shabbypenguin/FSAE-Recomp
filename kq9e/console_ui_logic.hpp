@@ -86,6 +86,29 @@ constexpr std::string_view button_label(ControllerFamily family, ConsoleButton b
     return "?";
 }
 
+constexpr uint32_t kCaptureCancelHoldMs = 2500;
+struct CaptureCancelHold {
+    uint32_t started_ms = 0;
+    bool down = false;
+    bool update(bool is_down, uint32_t now_ms) {
+        if (!is_down) {
+            down = false;
+            started_ms = 0;
+            return false;
+        }
+        if (!down) {
+            down = true;
+            started_ms = now_ms;
+            return false;
+        }
+        return uint32_t(now_ms - started_ms) >= kCaptureCancelHoldMs;
+    }
+    float progress(uint32_t now_ms) const {
+        return down ? std::clamp(float(uint32_t(now_ms - started_ms)) /
+                                 float(kCaptureCancelHoldMs), 0.f, 1.f) : 0.f;
+    }
+};
+
 struct LinkColour {
     uint8_t r, g, b;
 };

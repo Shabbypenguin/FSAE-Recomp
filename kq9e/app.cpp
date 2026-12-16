@@ -328,6 +328,8 @@ public:
     bool menu_forced = false;     // Esc in fullscreen
     float menu_height_px = 0;     // in render pixels, 0 when hidden
     int capture_key = -1, capture_pad = -1;  // Controls page: waiting for a key / pad input for this button
+    kq9e::console_ui::CaptureCancelHold console_cancel_hold;
+    kq9e::PadInput console_cancel_candidate{};
     enum class Confirm { None, Import, Delete, Restart } confirm = Confirm::None;
     fs::path import_path;
     std::string message;
@@ -675,19 +677,37 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     for (int b = 0; b < kq9e::BtnCount; ++b) {
                         const std::string name = kq9e::button_info(b).name;
                         const bool capturing = capture_key == b;
+                        std::string help = "Press A, then press the key to bind.";
+                        if (capturing) {
+                            help = "Bind: press a key. Hold Esc ~2.5 s to cancel; Backspace clears.";
+                            if (console_cancel_hold.down) {
+                                const float progress = console_cancel_hold.progress(SDL_GetTicks());
+                                help = progress >= 0.999f ? "Cancelling..." :
+                                    "Hold Esc to cancel: " +
+                                    std::to_string(int(std::ceil((1.f - progress) * 2.5f))) + " s...";
+                            }
+                        }
                         rows.push_back({PrefRowType::Text, name + " key",
                             capturing ? "Press a key..." :
                                 (settings.keys[b] == SDLK_UNKNOWN ? "None" : SDL_GetKeyName(settings.keys[b])), 0,
-                            capturing ? "Press the key to bind. Esc cancels, Backspace clears." :
-                                "Press A, then press the key to bind."});
+                            std::move(help)});
                     }
                     for (int b = 0; b < kq9e::BtnCount; ++b) {
                         const std::string name = kq9e::button_info(b).name;
                         const bool capturing = capture_pad == b;
+                        std::string help = "Press A, then press a gamepad button to bind.";
+                        if (capturing) {
+                            help = "Bind: press a button. Hold Back ~2.5 s to cancel.";
+                            if (console_cancel_hold.down) {
+                                const float progress = console_cancel_hold.progress(SDL_GetTicks());
+                                help = progress >= 0.999f ? "Cancelling..." :
+                                    "Hold Back to cancel: " +
+                                    std::to_string(int(std::ceil((1.f - progress) * 2.5f))) + " s...";
+                            }
+                        }
                         rows.push_back({PrefRowType::Text, name + " pad",
                             capturing ? "Press a button..." : kq9e::pad_input_label(pad_slot(b), pad_family()), 0,
-                            capturing ? "Press a gamepad button to bind. Esc cancels." :
-                                "Press A, then press a gamepad button to bind."});
+                            std::move(help)});
                     }
                     rows.push_back({PrefRowType::Toggle, "Left stick also moves",
                         settings.stick_moves ? "On" : "Off", 0, "Use the left stick for menu navigation."});
@@ -1386,6 +1406,14 @@ kq9e::ui_shot::write_png(renderer, out_path);
     void tick_console_ui() {
         if (!settings.console_ui) return;
         if (capture_key >= 0 || capture_pad >= 0) {
+            const uint32_t now = SDL_GetTicks();
+            const bool esc_down = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE];
+            const bool pad_cancel_down = console_cancel_candidate.kind == kq9e::PadInput::Button;
+            if ((esc_down || pad_cancel_down) && console_cancel_hold.update(true, now)) {
+                capture_key = capture_pad = -1;
+                console_cancel_candidate = {};
+                console_cancel_hold.update(false, now);
+            }
             console_prefs_input = {};
             console_last_keys = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | console_pad_buttons();
             return;
@@ -1760,19 +1788,48 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 }
             }
             // Rebinding comes first: the pressed key or button must not also drive the menus.
+            const bool console_capture = settings.console_ui && console_prefs_open;
+            if (console_capture && (capture_key >= 0 || capture_pad >= 0) &&
+                e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.key == SDLK_ESCAPE) {
+                console_cancel_hold.update(true, SDL_GetTicks());
+                continue;
+            }
+            if (console_capture && (capture_key >= 0 || capture_pad >= 0) &&
+                e.type == SDL_EVENT_KEY_UP && e.key.key == SDLK_ESCAPE) {
+                console_cancel_hold.update(false, SDL_GetTicks());
+                continue;
+            }
             if (capture_key >= 0 && e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
-                if (e.key.key == SDLK_ESCAPE) capture_key = -1;
+                if (e.key.key == SDLK_ESCAPE && !console_capture) capture_key = -1;
+                else if (e.key.key == SDLK_ESCAPE) {}
                 else bind_key(e.key.key == SDLK_BACKSPACE || e.key.key == SDLK_DELETE ? SDLK_UNKNOWN : e.key.key);
                 continue;
             }
             if (capture_pad >= 0) {
                 if (e.type == SDL_EVENT_KEY_DOWN && (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_BACKSPACE || e.key.key == SDLK_DELETE)) {
-                    if (e.key.key == SDLK_ESCAPE) capture_pad = -1;
+                    if (e.key.key == SDLK_ESCAPE && !console_capture) capture_pad = -1;
+                    else if (e.key.key == SDLK_ESCAPE) {}
                     else bind_pad({});
                     continue;
                 }
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                    const bool back = (console_controller_family == kq9e::console_ui::ControllerFamily::Nintendo)
+                        ? e.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH
+                        : e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST;
+                    if (console_capture && back) {
+                        console_cancel_candidate = {kq9e::PadInput::Button, e.gbutton.button};
+                        console_cancel_hold.update(true, SDL_GetTicks());
+                        continue;
+                    }
                     bind_pad({kq9e::PadInput::Button, e.gbutton.button});
+                    continue;
+                }
+                if (console_capture && e.type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
+                    console_cancel_candidate.kind == kq9e::PadInput::Button &&
+                    console_cancel_candidate.index == e.gbutton.button) {
+                    console_cancel_hold.update(false, SDL_GetTicks());
+                    bind_pad(console_cancel_candidate);
+                    console_cancel_candidate = {};
                     continue;
                 }
                 if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && e.gaxis.value > 24000 &&
