@@ -987,6 +987,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             suppress_game_input_frame = true;
             break;
         case Action::Online:
+            console_online_dialog={};
             console_online = true;
             console_room_selection = 0;
             online.refresh_rooms();
@@ -1015,6 +1016,15 @@ kq9e::ui_shot::write_png(renderer, out_path);
         console_online_dialog.dialog = next;
         console_online_dialog.error.clear();
         console_online_dialog.request_sent = false;
+        console_online_dialog.request_started_ms = 0;
+        console_online_dialog.chat_editing = false;
+    }
+
+    void leave_console_online_page() {
+        if(console_text_input) SDL_StopTextInput(window);
+        console_text_input=false;
+        console_online_dialog={};
+        console_online=false;
     }
 
     void sync_console_text_input() {
@@ -1056,14 +1066,30 @@ kq9e::ui_shot::write_png(renderer, out_path);
             return true;
         }
         if(d.request_sent) {
-            if(snap.in_room) close_online_dialog();
-            else if(!snap.notice.empty()&&snap.notice!=d.prior_notice) d.error=snap.notice;
+            switch(kq9e::console_ui::request_progress(snap.in_room,snap.notice,d.prior_notice,
+                                                      SDL_GetTicks(),d.request_started_ms)) {
+            case kq9e::console_ui::RequestProgress::Succeeded:
+                close_online_dialog();
+                return true;
+            case kq9e::console_ui::RequestProgress::Failed:
+                d.error=snap.notice;
+                d.request_sent=false;
+                d.request_started_ms=0;
+                break;
+            case kq9e::console_ui::RequestProgress::TimedOut:
+                d.error="No response from relay.";
+                d.request_sent=false;
+                d.request_started_ms=0;
+                break;
+            case kq9e::console_ui::RequestProgress::Pending:
+                break;
+            }
         }
         const bool confirm=pressed(a)||enter;
         if(d.dialog==OnlineDialog::Relays) {
             const int count=int(snap.relays.size());
-            if(pressed(up)) d.selection=kq9e::console_ui::wrap_dialog_selection(d.selection-1,count);
-            if(pressed(down)) d.selection=kq9e::console_ui::wrap_dialog_selection(d.selection+1,count);
+            if(pressed(up)) d.selection=kq9e::console_ui::step_dialog_selection(d.selection,-1,count);
+            if(pressed(down)) d.selection=kq9e::console_ui::step_dialog_selection(d.selection,1,count);
             if(confirm&&count) { online.select_relay(d.selection); close_online_dialog(); }
             else if(pressed(x)) {
                 d.edit_index=-1; d.relay_name.fill(0); d.relay_host.fill(0);
@@ -1083,8 +1109,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 else { online.remove_relay(d.selection); d.selection=std::min(d.selection,int(snap.relays.size())-2); }
             }
         } else if(d.dialog==OnlineDialog::RelayForm) {
-            if(pressed(up)||pressed(down))
-                d.focus=(d.focus+1)%3;
+            if(pressed(up)) d.focus=kq9e::console_ui::step_dialog_field(d.focus,-1,3);
+            if(pressed(down)) d.focus=kq9e::console_ui::step_dialog_field(d.focus,1,3);
             if(confirm) {
                 char* end=nullptr; const long port=std::strtol(d.relay_port.data(),&end,10);
                 const bool valid=end!=d.relay_port.data()&&*end=='\0'&&port>=1&&port<=65535&&
@@ -1100,15 +1126,20 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
         } else if(d.dialog==OnlineDialog::CreateRoom||d.dialog==OnlineDialog::Password) {
             const int fields=d.dialog==OnlineDialog::CreateRoom?2:1;
-            if(pressed(up)||pressed(down))
-                d.focus=(d.focus+1)%fields;
+            if(pressed(up)) d.focus=kq9e::console_ui::step_dialog_field(d.focus,-1,fields);
+            if(pressed(down)) d.focus=kq9e::console_ui::step_dialog_field(d.focus,1,fields);
             if(confirm&&!d.request_sent) {
                 d.prior_notice=snap.notice;
                 d.error.clear();
-                if(d.dialog==OnlineDialog::CreateRoom) {
-                    if(!d.room_name[0]) d.error="Enter a room name.";
-                    else { online.create_room(d.room_name.data(),d.password.data()); d.request_sent=true; }
-                } else { online.join_room_password(d.password.data()); d.request_sent=true; }
+                if(!snap.relay_ok) d.error="Not connected to a relay.";
+                else if(d.dialog==OnlineDialog::CreateRoom&&!d.room_name[0]) d.error="Enter a room name.";
+                else {
+                    if(d.dialog==OnlineDialog::CreateRoom)
+                        online.create_room(d.room_name.data(),d.password.data());
+                    else online.join_room_password(d.password.data());
+                    d.request_sent=true;
+                    d.request_started_ms=SDL_GetTicks();
+                }
             }
         }
         return true;
@@ -1141,21 +1172,18 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
         if(events.return_home) {
             if(online.snapshot().in_room) online.leave_room();
-            console_online_dialog.chat_editing=false;
-            if(console_text_input) SDL_StopTextInput(window);
-            console_text_input=false;
+            leave_console_online_page();
             console_home=true; online.open=false; console_online=false;
             show_prefs=show_about=show_mods=false; suppress_game_input_frame=true;
             console_last_keys=keys; return;
         }
         if(events.online) {
-            if(console_online) console_online=false;
-            else { console_online=true; online.refresh_rooms(); console_online_refresh_ms=SDL_GetTicks(); }
-            if(!console_online) {
-                console_online_dialog.chat_editing=false;
-                if(console_text_input) SDL_StopTextInput(window);
-                console_text_input=false;
-                console_online_dialog.field_active=false;
+            if(console_online) leave_console_online_page();
+            else {
+                console_online_dialog={};
+                console_online=true;
+                online.refresh_rooms();
+                console_online_refresh_ms=SDL_GetTicks();
             }
             suppress_game_input_frame=true; console_last_keys=keys; return;
         }
@@ -1166,8 +1194,11 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 if(console_online_dialog.dialog!=OnlineDialog::None && console_online_dialog.dialog!=OnlineDialog::LeaveRoom)
                     close_online_dialog();
                 if(console_online_dialog.dialog==OnlineDialog::LeaveRoom) {
-                    if((keys&a)&&!(console_last_keys&a)) { online.leave_room(); close_online_dialog(); }
-                    else if((keys&b)&&!(console_last_keys&b)) close_online_dialog();
+                    if(((keys&a)&&!(console_last_keys&a))||ImGui::IsKeyPressed(ImGuiKey_Enter,false)) {
+                        online.leave_room(); close_online_dialog();
+                    }
+                    else if(((keys&b)&&!(console_last_keys&b))||ImGui::IsKeyPressed(ImGuiKey_Escape,false))
+                        close_online_dialog();
                 } else if(console_online_dialog.chat_editing) {
                     if(((keys&a)&&!(console_last_keys&a))||ImGui::IsKeyPressed(ImGuiKey_Enter)) {
                         const std::string message(console_online_dialog.chat.data());
@@ -1176,30 +1207,30 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     } else if(((keys&b)&&!(console_last_keys&b))||ImGui::IsKeyPressed(ImGuiKey_Escape))
                         console_online_dialog.chat_editing=false;
                 } else if((keys&a)&&!(console_last_keys&a)) {
-                    console_home=false; console_online=false; suppress_game_input_frame=true;
+                    console_home=false; leave_console_online_page(); suppress_game_input_frame=true;
                 } else if((keys&x_button)&&!(console_last_keys&x_button)) {
                     console_online_dialog.chat_editing=true;
                 } else if((keys&y_button)&&!(console_last_keys&y_button)) open_online_dialog(OnlineDialog::LeaveRoom);
                 else if((keys&b)&&!(console_last_keys&b)) {
-                    console_online=false; suppress_game_input_frame=true;
+                    leave_console_online_page(); suppress_game_input_frame=true;
                 } else if(ImGui::IsKeyPressed(ImGuiKey_PageUp)) ++console_online_dialog.chat_scroll;
                 else if(ImGui::IsKeyPressed(ImGuiKey_PageDown)) console_online_dialog.chat_scroll=std::max(0,console_online_dialog.chat_scroll-1);
                 console_last_keys=keys; return;
             }
-            if((keys&b)&&!(console_last_keys&b)) {
-                console_online=false; suppress_game_input_frame=true; console_last_keys=keys; return;
-            }
             if(tick_online_dialog(snap,keys,console_last_keys,a,b,x_button,y_button,up,down,start)) {
                 console_last_keys=keys; return;
+            }
+            if((keys&b)&&!(console_last_keys&b)) {
+                leave_console_online_page(); suppress_game_input_frame=true; console_last_keys=keys; return;
             }
             if(!snap.relays.empty()&&(keys&left)&&!(console_last_keys&left))
                 online.select_relay((snap.relay_index+int(snap.relays.size())-1)%int(snap.relays.size()));
             if(!snap.relays.empty()&&(keys&right)&&!(console_last_keys&right))
                 online.select_relay((snap.relay_index+1)%int(snap.relays.size()));
             if((keys&up)&&!(console_last_keys&up)&&!snap.rooms.empty())
-                console_room_selection=clamp_room_selection(console_room_selection-1,int(snap.rooms.size()));
+                console_room_selection=step_clamped_selection(console_room_selection,-1,int(snap.rooms.size()));
             if((keys&down)&&!(console_last_keys&down)&&!snap.rooms.empty())
-                console_room_selection=clamp_room_selection(console_room_selection+1,int(snap.rooms.size()));
+                console_room_selection=step_clamped_selection(console_room_selection,1,int(snap.rooms.size()));
             if((keys&a)&&!(console_last_keys&a)&&console_room_selection>=0&&console_room_selection<int(snap.rooms.size())&&
                !snap.rooms[size_t(console_room_selection)].locked&&!snap.rooms[size_t(console_room_selection)].playing)
                 online.join_room(console_room_selection);

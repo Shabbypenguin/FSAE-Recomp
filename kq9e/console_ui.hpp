@@ -24,6 +24,7 @@ struct OnlineDialogState {
     std::string error;
     std::string prior_notice;
     bool request_sent = false;
+    uint32_t request_started_ms = 0;
     bool field_active = false;
     std::array<char, 201> chat{};
     int chat_scroll = 0;

@@ -40,6 +40,18 @@ int main() {
           "room selection clamps and handles empty list");
     check(wrap_dialog_selection(-1, 3) == 2 && wrap_dialog_selection(3, 3) == 0 &&
               wrap_dialog_selection(0, 0) == 0, "dialog selection wraps safely");
+    check(step_dialog_field(0,-1,3)==2 && step_dialog_field(2,1,3)==0 &&
+              step_dialog_field(1,-1,3)==0 && step_dialog_field(0,1,1)==0,
+          "form focus follows direction and wraps");
+    check(step_dialog_selection(0,-1,3)==2 && step_dialog_selection(2,1,3)==0 &&
+              step_clamped_selection(1,-1,3)==0 && step_clamped_selection(1,1,3)==2,
+          "dialog lists move in the pressed direction");
+    check(request_progress(false,"","",999,0)==RequestProgress::Pending &&
+              request_progress(true,"","",4000,0)==RequestProgress::Succeeded &&
+              request_progress(false,"room full","old",100,0)==RequestProgress::Failed &&
+              request_progress(false,"","",3000,0)==RequestProgress::TimedOut &&
+              request_progress(false,"","",1499,UINT32_MAX-1499)==RequestProgress::Pending,
+          "room requests resolve, fail, timeout and handle tick wrap");
     check(valid_relay_form("Relay", "host.example", 1) &&
               valid_relay_form("Relay", "host.example", 65535) &&
               !valid_relay_form("", "host.example", 1234) &&

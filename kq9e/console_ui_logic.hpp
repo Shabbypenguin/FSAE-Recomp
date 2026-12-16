@@ -93,6 +93,25 @@ constexpr int clamp_room_selection(int value, int count) {
 constexpr int wrap_dialog_selection(int value, int count) {
     return count <= 0 ? 0 : (value % count + count) % count;
 }
+constexpr int step_dialog_field(int value, int delta, int count) {
+    return count <= 1 ? 0 : wrap_dialog_selection(value + delta, count);
+}
+constexpr int step_dialog_selection(int value, int delta, int count) {
+    return wrap_dialog_selection(value + delta, count);
+}
+constexpr int step_clamped_selection(int value, int delta, int count) {
+    return clamp_room_selection(value + delta, count);
+}
+enum class RequestProgress { Pending, Succeeded, Failed, TimedOut };
+constexpr RequestProgress request_progress(bool in_room, std::string_view notice,
+                                           std::string_view prior_notice,
+                                           uint32_t now_ms, uint32_t started_ms,
+                                           uint32_t timeout_ms = 3000) {
+    if (in_room) return RequestProgress::Succeeded;
+    if (!notice.empty() && notice != prior_notice) return RequestProgress::Failed;
+    return uint32_t(now_ms - started_ms) >= timeout_ms
+        ? RequestProgress::TimedOut : RequestProgress::Pending;
+}
 constexpr bool has_non_space(std::string_view value) {
     for (char c : value) if (c != ' ' && c != '\t' && c != '\r' && c != '\n') return true;
     return false;
