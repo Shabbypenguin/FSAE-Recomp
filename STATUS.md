@@ -45,12 +45,17 @@ their own dump.
   such as default `X`/`Z`), mouse click/hover-select and hold-to-quit, hold the confirm button
   ~1.2 s on Quit to quit; in game, `R3` toggles the console
   Online page, holding `L2`+`R2` shows the other screen only while held, and holding
-  `Start`+`Select` ~0.5 s returns home, leaving any joined room cleanly. The console Online
-  page (relay row and cycling, rooms list, Relays/Create room/Password dialogs; rooms refresh with Start on a controller or R on keyboard; relay state shows Connected only after a relay reply — back/Esc
-  cancels the dialog first, up/down move fields in the pressed direction, create/join failures
-  report `Not connected to a relay.` / `No response from relay.` after ~3 s and stay retryable)
-  and room view
-  (seats with gems/pings/link types, chat, Launch game / Leave room / Home) replace the desktop
+  `Start`+`Select` ~0.5 s returns home, leaving any joined room cleanly. Preferences > General
+  starts with a **Netplay name** field (16 characters, applied to online sessions immediately).
+  All console screens share the home backdrop (gradient, light sweep, gold frame with corner ticks).
+  The console Online page (relay row and cycling, rooms list, Relays/Create room/Password dialogs;
+  rooms refresh with Start on a controller or R on keyboard; relay state shows Connected only after
+  a relay reply - back/Esc cancels the dialog first, up/down move fields in the pressed direction,
+  create/join failures report `Not connected to a relay.` / `No response from relay.` after ~3 s
+  and stay retryable) and room view (seats with gems/pings/link types, chat with player lines
+  tinted in the speaker's seat Link colour and dim system lines, Launch game / Leave room / Home /
+  Start = Prefs to open Preferences on the General tab; console input paused while Preferences is
+  open, `B`/`Esc` closes it; room-view text and footer scale with the window) replace the desktop
   Online play window in console mode only; the desktop window is unchanged when `console_ui` is
   off. See [README.md](README.md) Interface and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Update notices: one background GitHub releases check at launch (plain HTTPS GET, ~4 s

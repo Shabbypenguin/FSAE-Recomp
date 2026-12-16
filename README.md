@@ -112,7 +112,7 @@ cleanly, so peers are told). `Select` and `Start` on their own stay game buttons
 
 The UI uses a redesigned Four Swords-era theme (original art only) and an embedded PNG window
 icon. Preferences has Video, Audio, Controls and General tabs in a fixed-size window; only the
-tab content scrolls. The Online play window is restyled to match. Preferences → Audio groups
+tab content scrolls. General starts with a **Netplay name** field (16 characters, applied to online sessions immediately). The Online play window is restyled to match. Preferences → Audio groups
 volume by kind — Volume (master), Music (including fanfares and jingles), Sound effects,
 Low-health warning and Mute. The setup screen fits the default 514 px window, the Online play
 dialogs keep a fixed width, and the app shows its version in Help > About (with the
@@ -151,7 +151,7 @@ is unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
 
 **Online in Console UI mode.** The **ONLINE** card (or `R3` in game) opens a full-screen
 console Online page in the same storybook style, replacing the desktop Online play window in
-console mode only (the desktop window is unchanged when `console_ui` is off). It shows the
+console mode only (the desktop window is unchanged when `console_ui` is off). All console screens share the home backdrop (gradient, light sweep, gold frame with corner ticks). It shows the
 selected relay (name, `host:port`, and Connecting / Connected / Unreachable state — Connected only after the relay answers a room-list request; left/right
 cycles the saved relays) and a parchment rooms list (Room / Host / Players / Status): up/down
 selects, confirm joins an open room, a locked room opens a password prompt, and the list refreshes
@@ -168,14 +168,16 @@ provides one).
 
 Once joined, the room view shows the room name with Host / Waiting / In game status, a SEATS
 panel (each player's gem in their Link colour, name with You and Host markers, ping, and
-relay/direct link type) and a CHAT panel (wrapped log, system lines dim, `PageUp`/`PageDown`
-scroll, `Press X to chat` hint: the chat button starts typing, `Enter`/confirm sends,
-back/`Esc` cancels). Footer keys (device-labelled as above) are Launch game, Chat, Leave room
-and Home: Launch game
-closes the console UI and shows the game immediately while staying in the room (`R3` in game
-reopens the room view), `B` returns to the home screen keeping the room joined, and `Y` opens
-a Leave room confirmation. A dim guidance line reminds players to use the game's own
-multiplayer menu in game to create or join a group.
+relay/direct link type) and a CHAT panel (wrapped log; player lines are tinted in the speaker's
+seat Link colour, system lines dim, `PageUp`/`PageDown` scroll, `Press X to chat` hint: the chat
+button starts typing, `Enter`/confirm sends, back/`Esc` cancels). The room view's text and
+footer scale with the window. Footer keys (device-labelled as above) are Launch game, Chat,
+Leave room, Home and Start = Prefs (opens Preferences with the General tab selected; console
+input is paused while Preferences is open and `B`/`Esc` closes it). Launch game closes the
+console UI and shows the game immediately while staying in the room (`R3` in game reopens the
+room view), `B` returns to the home screen keeping the room joined, and `Y` opens a Leave room
+confirmation. A dim guidance line reminds players to use the game's own multiplayer menu in game
+to create or join a group.
 
 **Update notices.** At launch the app makes one background check of the GitHub releases API
 (`api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest`, a plain HTTPS GET with a
