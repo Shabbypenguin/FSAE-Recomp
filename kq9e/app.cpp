@@ -35,6 +35,7 @@
 #include "console_ui.hpp"
 #include "console_ui_logic.hpp"
 #include "kq9e_version.h"
+#include "update_check.hpp"
 #include "game_language.hpp"
 #include "log_redaction.hpp"
 #include "log_retention.hpp"
@@ -334,6 +335,9 @@ public:
     float console_quit_progress = 0.f;
     bool console_flip_screen = false, swallow_start_select = false, suppress_game_input_frame = false;
     kq9e::console_ui::ChordState console_chords;
+    kq9e::UpdateChecker update_checker;
+    kq9e::UpdateResult update_result;
+    bool update_result_logged = false;
 
     bool init() {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) return fail("SDL_Init failed");
@@ -341,6 +345,7 @@ public:
         const int win_h = settings.window_h > 0 ? settings.window_h : 768 + 22;
         window = SDL_CreateWindow(kTitle, win_w, win_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (!window) return fail("cannot open the game window");
+        update_checker.start(KQ9E_VERSION_STRING);
         SDL_SetWindowMinimumSize(window, 256, 192 + 22);
         clamp_window_to_display();
         // Application icon (embedded PNG from kq9e/res/icon_png.h, decoded at startup).
@@ -426,6 +431,13 @@ public:
     }
 
     void run_ui_shot(const std::string& scene, const std::string& out_path) {
+        if (const char* forced = std::getenv("KQ9E_UI_UPDATE_TAG"); forced && *forced) {
+            update_result.state = kq9e::UpdateState::Available;
+            update_result.latest_tag = forced;
+            update_result.html_url = "https://github.com/Shabbypenguin/FSAE-Recomp/releases";
+        } else {
+            update_result = {};
+        }
         if (const char* code = std::getenv("KQ9E_UI_REGION"))
             game_region = kq9e::region_for_game_code(code);
         int ui_scale = 1;
@@ -480,6 +492,8 @@ public:
             if (scene == "console-home-quit-holding") console_quit_progress = .55f;
         } else if (scene == "about") {
             show_about = true;
+        } else if (scene == "update-notice") {
+            // Capture the application menu bar itself at both narrow and full window sizes.
         } else if (scene.rfind("prefs-", 0) == 0) {
             show_prefs = true;
             std::string tab = scene.substr(6);
@@ -562,7 +576,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
         }
         auto draw_frame = [&]() {
             if (console_home && settings.console_ui) {
-                (void)kq9e::console_ui::draw(console_selection, console_quit_progress);
+                const std::string notice = update_result.state == kq9e::UpdateState::Available
+                    ? "Update available: " + update_result.latest_tag : "";
+                (void)kq9e::console_ui::draw(console_selection, console_quit_progress, notice,
+                                             update_result.html_url);
                 if (std::getenv("KQ9E_UI_SHOT")) {
                     const auto stats = kq9e::console_ui::last_layout_stats();
                     std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
@@ -1300,6 +1317,15 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if (ImGui::MenuItem("About")) show_about = true;
             ImGui::EndMenu();
         }
+        if (update_result.state == kq9e::UpdateState::Available) {
+            const std::string label = "Update: " + update_result.latest_tag;
+            const float width = ImGui::CalcTextSize(label.c_str()).x;
+            ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - width - 12.f));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, .82f, .42f, 1.f));
+            if (ImGui::Selectable(label.c_str(), false, 0, ImVec2(width, 0)))
+                SDL_OpenURL(update_result.html_url.c_str());
+            ImGui::PopStyleColor();
+        }
         menu_height_px = ImGui::GetWindowSize().y * px_per_point();
         ImGui::EndMainMenuBar();
     }
@@ -1680,20 +1706,6 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     ImGui::Dummy(ImVec2(0, 10.f * ui));
                     kq9e::heading_small_caps("Online Play");
                     {
-                        int rb = settings.rollback ? 0 : 1;
-                        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
-                        if (ImGui::Combo("Online rollback", &rb, "Auto\0Off\0")) {
-                            settings.rollback = rb == 0;
-                            kq9e::net::set_rollback(settings.rollback);
-                            changed = true;
-                        }
-                        ImGui::PushTextWrapPos(0.f);
-                        ImGui::TextDisabled("Auto: when every player in the group has it, your buttons respond at once and the\n"
-                                            "others' are guessed until they arrive (the game corrects itself when a guess was\n"
-                                            "wrong). Turns itself off if this PC can't keep up. Off: the input delay is used.");
-                        ImGui::PopTextWrapPos();
-                        record_text("text: rollback help");
-                        ImGui::Spacing();
                         if (ImGui::Checkbox("Allow direct connections", &settings.direct)) {
                             kq9e::net::set_direct(settings.direct);
                             changed = true;
@@ -1706,10 +1718,6 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                             "Only turn it on when playing with people you trust.");
                         ImGui::PopTextWrapPos();
                         record_text("text: direct connection help");
-                        if (!kq9e::net::rollback_available())
-                            ImGui::TextDisabled("(Not available here: this build cannot save the game's state.)");
-                        else if (kq9e::net::rollback_too_slow())
-                            ImGui::TextDisabled("(Off for now: this PC could not keep up. Restart the game to try again.)");
                     }
                     ImGui::Separator();
                     ImGui::TextDisabled("Settings are saved in settings.ini next to the program.");
@@ -1973,11 +1981,28 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
     // One UI frame over the current game picture.
     void render() {
+        const auto update = update_checker.poll();
+        if (update.state == kq9e::UpdateState::Available && !update_result_logged) {
+            SDL_Log("update available: %s", update.latest_tag.c_str());
+            update_result_logged = true;
+        } else if (update.state == kq9e::UpdateState::Failed && !update_result_logged) {
+            SDL_LogDebug(SDL_LOG_CATEGORY_APPLICATION, "update check failed: %s", update.error.c_str());
+            update_result_logged = true;
+        }
+        update_result = update;
+        if (const char* forced = std::getenv("KQ9E_UI_UPDATE_TAG"); forced && *forced) {
+            update_result.state = kq9e::UpdateState::Available;
+            update_result.latest_tag = forced;
+            update_result.html_url = "https://github.com/Shabbypenguin/FSAE-Recomp/releases";
+        }
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
         if (console_home && settings.console_ui) {
-            const auto action = kq9e::console_ui::draw(console_selection, console_quit_progress);
+            const std::string notice = update_result.state == kq9e::UpdateState::Available
+                ? "Update available: " + update_result.latest_tag : "";
+            const auto action = kq9e::console_ui::draw(console_selection, console_quit_progress, notice,
+                                                       update_result.html_url);
             if (action != kq9e::console_ui::Action::None) activate_console_item(action);
         } else {
             draw_menu_bar();
@@ -2918,7 +2943,7 @@ int main(int argc, char** argv) {
         }
         app.rt = rt.get();
         kq9e::net::rollback_attach(rt.get());
-        kq9e::net::set_rollback(app.settings.rollback);
+        kq9e::net::set_rollback(false);
         kq9e::net::set_direct(app.settings.direct);
         rc = rt->run();
         app.save_window_size(true);

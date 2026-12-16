@@ -2,6 +2,7 @@
 
 #include "console_ui_logic.hpp"
 #include "imgui.h"
+#include <SDL3/SDL.h>
 #include "kq9e_version.h"
 #include "ui_theme.hpp"
 
@@ -79,7 +80,7 @@ ImVec2 centered(ImVec2 p, float width, float height, const char* label, ImFont* 
 }
 }  // namespace
 
-Action draw(int& selection, float quit_progress, std::string_view update_notice) {
+Action draw(int& selection, float quit_progress, std::string_view update_notice, std::string_view update_url) {
     g_layout_stats={};
     selection = wrap_selection(selection);
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
@@ -113,10 +114,22 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice)
     text(dl,title_font,heading_size,title_at,IM_COL32(240,215,131,255),"FOUR SWORDS RECOMP");
     const float version_x=x0+w-92*s;
     if (!update_notice.empty()) {
-        const std::string notice(update_notice);
-        const ImVec2 notice_at(std::max(x0+450*s,version_x-220*s),y0+56*s);
+        std::string notice(update_notice);
+        const ImVec2 version_at(version_x,y0+56*s);
+        const float available = std::max(0.f, version_x - (x0 + 300*s) - 8*s);
+        if (portrait)
+            notice = "Update: " + notice.substr(notice.find_last_of(' ') + 1);
+        else if (text_width(body_font, small_size, notice.c_str()) > available)
+            notice = "Update: " + notice.substr(notice.find_last_of(' ') + 1);
+        const ImVec2 notice_at(std::max(x0+300*s,version_x-text_width(body_font,small_size,notice.c_str())-8*s),y0+56*s);
         check_text(g_layout_stats,origin,vp_max,body_font,small_size,notice_at,notice.c_str());
         text(dl,body_font,small_size,notice_at,IM_COL32(240,215,131,255),notice.c_str());
+        const ImVec2 notice_size(text_width(body_font,small_size,notice.c_str()),small_size);
+        const ImVec2 notice_max(notice_at.x+notice_size.x,notice_at.y+notice_size.y);
+        const bool notice_hovered = ImGui::IsMouseHoveringRect(notice_at, notice_max);
+        if (notice_hovered) dl->AddRect(notice_at, notice_max, IM_COL32(255,235,170,190));
+        if (notice_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !update_url.empty())
+            SDL_OpenURL(std::string(update_url).c_str());
     }
     const ImVec2 version_at(version_x,y0+56*s);
     check_text(g_layout_stats,origin,vp_max,body_font,small_size,version_at,KQ9E_VERSION_STRING);

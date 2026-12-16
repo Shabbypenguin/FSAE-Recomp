@@ -304,7 +304,7 @@ Settings load_settings(const std::filesystem::path& path, uint8_t default_langua
             if (key == "name" && valid_utf8(val)) s.player_name = truncate_utf8(val, 16);
             else if (key == "relay_index") s.relay_index = to_int(val, 0, 0, 63);
             else if (key == "direct") s.direct = val == "on" || val == "1";
-            else if (key == "rollback") s.rollback = !(val == "off" || val == "0");  // auto (or 1) / off
+            else if (key == "rollback") s.rollback = false;  // retired desktop setting; ignore legacy values
             else if (key == "relay") {
                 if (!relays_read) s.relays.clear();
                 relays_read = true;
@@ -337,7 +337,7 @@ bool save_settings(const std::filesystem::path& path, const Settings& s) {
         out << "[general]\npause_in_menus = " << s.pause_in_menus << "\nconsole_ui = " << s.console_ui
             << "\nlanguage = " << int(s.language) << "\n\n";
         out << "# Online play. relay = name | host | port (one line per saved relay)\n[online]\nname = " << s.player_name
-            << "\nrelay_index = " << s.relay_index << "\nrollback = " << (s.rollback ? "auto" : "off") << "\ndirect = " << (s.direct ? "on" : "off") << "\n";
+            << "\nrelay_index = " << s.relay_index << "\nrollback = off\ndirect = " << (s.direct ? "on" : "off") << "\n";
         for (const auto& r : s.relays) out << "relay = " << r.name << " | " << r.host << " | " << r.port << "\n";
         out << "\n";
         out << "[video]\nlayout = " << layout_key(s.layout) << "\nswap_screens = " << s.swap_screens

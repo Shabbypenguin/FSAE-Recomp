@@ -17,6 +17,7 @@ SCENES = [
     "setup-error",
     "setup-amber",
     "prefs-video",
+    "update-notice",
     "prefs-audio",
     "prefs-controls",
     "prefs-controls-short",

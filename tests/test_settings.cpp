@@ -38,6 +38,19 @@ int main() {
     CHECK(defaults.sfx_volume == 100);
     CHECK(defaults.low_health_volume == 100);
     CHECK(!defaults.console_ui);
+    CHECK(!defaults.rollback);
+    for (const char* value : {"auto", "1", "on", "off", "0"}) {
+        write_text(path, std::string("[online]\nrollback = ") + value + "\n");
+        CHECK(!kq9e::load_settings(path).rollback);
+    }
+    {
+        kq9e::Settings legacy;
+        legacy.rollback = true;
+        CHECK(kq9e::save_settings(path, legacy));
+        std::ifstream saved(path);
+        const std::string contents((std::istreambuf_iterator<char>(saved)), {});
+        CHECK(contents.find("rollback = off") != std::string::npos);
+    }
     for (const auto& [value, expected] : {std::pair{"1", true}, std::pair{"true", true}, std::pair{"on", true},
                                           std::pair{"0", false}, std::pair{"false", false}, std::pair{"off", false}})
         CHECK(kq9e::parse_console_ui_env(value) == expected);
