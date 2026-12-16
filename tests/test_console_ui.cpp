@@ -35,6 +35,17 @@ int main() {
               button_label(ControllerFamily::PlayStation,ConsoleButton::Y)=="Triangle" &&
               button_label(ControllerFamily::Nintendo,ConsoleButton::Confirm)=="A",
           "controller-specific action labels");
+    check(relay_state(false,false,false,0)==RelayState::Unreachable &&
+              relay_state(true,true,false,0)==RelayState::Unreachable &&
+              relay_state(true,false,false,5000)==RelayState::Connecting &&
+              relay_state(true,false,false,5001)==RelayState::Unreachable &&
+              relay_state(true,false,true,5000)==RelayState::Connected &&
+              relay_state(true,false,true,5001)==RelayState::Unreachable,
+          "relay status requires a recent reply from the active relay");
+    check(refresh_hint(InputSource::Gamepad)=="Start" &&
+              refresh_hint(InputSource::Keyboard)=="R" &&
+              refresh_hint(InputSource::Mouse)=="R",
+          "refresh hint matches active input mode");
     check(clamp_room_selection(-1, 3) == 0 && clamp_room_selection(4, 3) == 2 &&
               clamp_room_selection(1, 0) == 0,
           "room selection clamps and handles empty list");

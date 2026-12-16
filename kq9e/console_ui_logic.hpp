@@ -32,6 +32,15 @@ enum class ControllerKind { Xbox360, XboxOne, Ps3, Ps4, Ps5, SwitchPro,
 enum class FacePosition { South, East, West, North };
 enum class ConsoleButton { Confirm, Back, X, Y };
 enum class InputSource { Keyboard, Mouse, Gamepad };
+enum class RelayState { Unreachable, Connecting, Connected };
+constexpr RelayState relay_state(bool socket_open, bool open_failed, bool heard_reply,
+                                 uint64_t silent_ms, uint64_t timeout_ms = 5000) {
+    if (!socket_open || open_failed || silent_ms > timeout_ms) return RelayState::Unreachable;
+    return heard_reply ? RelayState::Connected : RelayState::Connecting;
+}
+constexpr std::string_view refresh_hint(InputSource source) {
+    return source == InputSource::Gamepad ? "Start" : "R";
+}
 constexpr ControllerFamily classify_controller(ControllerKind kind) {
     switch(kind) {
     case ControllerKind::Xbox360: case ControllerKind::XboxOne: return ControllerFamily::Xbox;

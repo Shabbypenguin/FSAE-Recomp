@@ -332,7 +332,6 @@ public:
     bool console_home = false;
     bool console_online = false;
     int console_room_selection = 0;
-    uint64_t console_online_refresh_ms = 0;
     kq9e::console_ui::OnlineDialogState console_online_dialog;
     bool console_text_input = false;
     int console_selection = 0;
@@ -991,7 +990,6 @@ kq9e::ui_shot::write_png(renderer, out_path);
             console_online = true;
             console_room_selection = 0;
             online.refresh_rooms();
-            console_online_refresh_ms = SDL_GetTicks();
             break;
         case Action::Preferences: show_prefs = true; break;
         default: break;  // Quit requires the hold gesture.
@@ -1131,7 +1129,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if(confirm&&!d.request_sent) {
                 d.prior_notice=snap.notice;
                 d.error.clear();
-                if(!snap.relay_ok) d.error="Not connected to a relay.";
+                if(kq9e::console_ui::relay_state(snap.relay_ok,snap.relay_failed,
+                                                snap.relay_heard,snap.relay_silent_ms)==
+                   kq9e::console_ui::RelayState::Unreachable)
+                    d.error="Not connected to a relay.";
                 else if(d.dialog==OnlineDialog::CreateRoom&&!d.room_name[0]) d.error="Enter a room name.";
                 else {
                     if(d.dialog==OnlineDialog::CreateRoom)
@@ -1183,7 +1184,6 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 console_online_dialog={};
                 console_online=true;
                 online.refresh_rooms();
-                console_online_refresh_ms=SDL_GetTicks();
             }
             suppress_game_input_frame=true; console_last_keys=keys; return;
         }
@@ -1223,6 +1223,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if((keys&b)&&!(console_last_keys&b)) {
                 leave_console_online_page(); suppress_game_input_frame=true; console_last_keys=keys; return;
             }
+            if(((keys&start)&&!(console_last_keys&start))||ImGui::IsKeyPressed(ImGuiKey_R,false))
+                online.refresh_rooms();
             if(!snap.relays.empty()&&(keys&left)&&!(console_last_keys&left))
                 online.select_relay((snap.relay_index+int(snap.relays.size())-1)%int(snap.relays.size()));
             if(!snap.relays.empty()&&(keys&right)&&!(console_last_keys&right))
@@ -1234,9 +1236,6 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if((keys&a)&&!(console_last_keys&a)&&console_room_selection>=0&&console_room_selection<int(snap.rooms.size())&&
                !snap.rooms[size_t(console_room_selection)].locked&&!snap.rooms[size_t(console_room_selection)].playing)
                 online.join_room(console_room_selection);
-            if(SDL_GetTicks()-console_online_refresh_ms>=2000) {
-                online.refresh_rooms(); console_online_refresh_ms=SDL_GetTicks();
-            }
             console_last_keys=keys; return;
         }
         if (console_home) {
@@ -2301,12 +2300,19 @@ kq9e::ui_shot::write_png(renderer, out_path);
     void draw_console_online_page() {
         set_console_hint_mode();
         kq9e::OnlineSnapshot snap=online.snapshot();
-        if (!snap.in_room) online.tick_browser();
-        snap=online.snapshot();
         const char* scene=std::getenv("KQ9E_UI_SCENE");
         const bool capture_scene=scene&&std::string(scene).rfind("console-online-",0)==0;
-        if(capture_scene)
+        if (!capture_scene && !snap.in_room) {
+            online.tick_browser();
+            snap=online.snapshot();
+        }
+        if(capture_scene) {
+            snap.relay_ok=true;
+            snap.relay_failed=false;
+            snap.relay_heard=true;
+            snap.relay_silent_ms=0;
             snap.rooms={{"Chambers Run","Hero",2,4,false,false},{"Death Mountain 100%","Link",1,4,true,false},{"Realm of Memories","Zelda",3,4,false,true}};
+        }
         if(scene&&std::string(scene)=="console-online-room") {
             snap.in_room=true; snap.room_name="Chambers Run"; snap.is_host=true;
             snap.seats={{0,"Hero",18,true,true,1},{1,"Link",42,false,false,2},{2,"Zelda",67,false,false,1}};

@@ -249,7 +249,7 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
     }
 
     const char* chord="In game: R3 Online · Hold L2+R2 Switch screen · Hold Start+Select Back here";
-    const float chord_size=12*s, chord_w=text_width(body_font,chord_size,chord);
+    const float chord_size=15*s, chord_w=text_width(body_font,chord_size,chord);
     const ImVec2 chord_at(x0+(w-chord_w)*.5f,y0+h-121*s);
     check_text(g_layout_stats,origin,vp_max,body_font,chord_size,chord_at,chord);
     text(dl,body_font,chord_size,chord_at,IM_COL32(177,166,112,255),chord);
@@ -260,9 +260,10 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
     const std::string confirm=hint_label("A"),back=hint_label("B");
     const auto kw=[&](const std::string& value){return std::max(30*s,text_width(body_font,keysize,value.c_str())+12*s);};
     const char* captions[]={"Navigate","Select","Back"};
-    const float group=(kw(left_key)+kw(right_key)+32*s+text_width(body_font,textsize,captions[0]))+
-        (kw(confirm)+text_width(body_font,textsize,captions[1]))+28*s+
-        (kw(back)+text_width(body_font,textsize,captions[2]));
+    const float label_gap=9*s;
+    const float group=(kw(left_key)+kw(right_key)+2*label_gap+text_width(body_font,textsize,captions[0])+28*s)+
+        (kw(confirm)+label_gap+text_width(body_font,textsize,captions[1])+28*s)+
+        (kw(back)+label_gap+text_width(body_font,textsize,captions[2]));
     float fx=x0+(w-group)*.5f, fy=y0+h-68*s;
     const auto key=[&](const std::string& label,int arrow=0) {
         const float keyw=kw(label); const ImVec2 lo(fx,fy-keyh),hi(fx+keyw,fy);
@@ -279,7 +280,7 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
             text(dl,body_font,keysize,at,gold,label.c_str());
             check_text(g_layout_stats,origin,vp_max,body_font,keysize,at,label.c_str());
         }
-        fx+=keyw+4*s;
+        fx+=keyw+label_gap;
     };
     const auto caption=[&](const char* value) {
         const ImVec2 at(fx,fy-keyh+(keyh-textsize)*.5f);
@@ -287,9 +288,9 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
         check_text(g_layout_stats,origin,vp_max,body_font,textsize,at,value);
         fx+=text_width(body_font,textsize,value)+28*s;
     };
-    key(left_key,-1);key(right_key,1);fx-=4*s;caption(captions[0]);
-    key(confirm);fx-=4*s;caption(captions[1]);
-    key(back);fx-=4*s;
+    key(left_key,-1);key(right_key,1);caption(captions[0]);
+    key(confirm);caption(captions[1]);
+    key(back);
     const ImVec2 back_at(fx,fy-keyh+(keyh-textsize)*.5f);
     text(dl,body_font,textsize,back_at,IM_COL32(239,225,185,255),captions[2]);
     check_text(g_layout_stats,origin,vp_max,body_font,textsize,back_at,captions[2]);
@@ -384,7 +385,7 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
         draw->AddRect(at,{at.x+pill.x,at.y+pill.y},IM_COL32(216,188,99,220),4.f*s,0,1.f*s);
         draw->AddText(font_body(),12.f*s,{at.x+(pill.x-key_size.x)*.5f,at.y+(pill.y-key_size.y)*.5f},
                       IM_COL32(240,215,131,255),shown.c_str());
-        ImGui::Dummy(pill); ImGui::SameLine(0,4.f*s); ImGui::TextUnformatted(label);
+        ImGui::Dummy(pill); ImGui::SameLine(0,9.f*s); ImGui::TextUnformatted(label);
         ImGui::SameLine(0,12.f*s);
     };
     room_key("A","Launch game"); room_key("X","Chat"); room_key("Y","Leave room"); room_key("B","Home");
@@ -456,7 +457,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
                       IM_COL32(240,215,131,255),shown.c_str());
         ImGui::Dummy(size);
         record();
-        ImGui::SameLine(0,4.f*scale);
+        ImGui::SameLine(0,9.f*scale);
         ImGui::TextUnformatted(label);
         record();
     };
@@ -545,9 +546,13 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     dl->AddLine(ImVec2(o.x+70*s,o.y+116*s),ImVec2(o.x+z.x-70*s,o.y+116*s),IM_COL32(211,180,85,85),s);
     const std::string relay="< "+snapshot.relay_name+" ("+snapshot.relay_addr+") >";
     text(dl,body,18*s,ImVec2(o.x+90*s,o.y+145*s),IM_COL32(244,224,174,255),relay.c_str());
-    const char* state=snapshot.relay_ok?"Connected":snapshot.relay_failed?snapshot.relay_error.c_str():"Connecting…";
+    const RelayState relay_status=relay_state(snapshot.relay_ok,snapshot.relay_failed,
+                                              snapshot.relay_heard,snapshot.relay_silent_ms);
+    const char* state=relay_status==RelayState::Connected?"Connected":
+        relay_status==RelayState::Connecting?"Connecting…":
+        snapshot.relay_failed&&!snapshot.relay_error.empty()?snapshot.relay_error.c_str():"Unreachable";
     text(dl,body,16*s,ImVec2(o.x+z.x-220*s,o.y+147*s),
-         snapshot.relay_failed?IM_COL32(230,130,110,255):IM_COL32(190,205,155,255),state);
+         relay_status==RelayState::Unreachable?IM_COL32(230,130,110,255):IM_COL32(190,205,155,255),state);
     const float x=o.x+80*s, width=z.x-160*s, top=o.y+215*s;
     dl->AddRectFilled(ImVec2(x,top),ImVec2(x+width,o.y+z.y-135*s),IM_COL32(205,187,137,235),8*s);
     const float cols[] = {x+20*s, x+width*.40f, x+width*.60f, x+width*.74f};
@@ -575,17 +580,18 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     const float keyh=28*s,text_size=15*s;
     const char* labels[]={"Select","Relay","Join","Back","Refresh","Relays","Create"};
     const std::string key_select=hint_label("A"),key_back=hint_label("B"),key_relay=hint_label("X"),key_create=hint_label("Y");
+    const std::string key_refresh(refresh_hint(g_input_source));
     const float widths[]={text_width(body,text_size,labels[0]),text_width(body,text_size,labels[1]),
         text_width(body,text_size,labels[2]),text_width(body,text_size,labels[3]),
         text_width(body,text_size,labels[4]),text_width(body,text_size,labels[5]),
         text_width(body,text_size,labels[6])};
     const auto pill_width=[&](const std::string& label){return std::max(30*s,text_width(body,13*s,label.c_str())+12*s);};
-    const float nav_group=2*30*s+8*s+18*s+widths[0];
-    const float relay_group=2*30*s+8*s+18*s+widths[1];
+    const float nav_group=2*30*s+18*s+widths[0];
+    const float relay_group=2*30*s+18*s+widths[1];
     const float group=nav_group+22*s+relay_group+22*s+
-        (pill_width(key_select)+10*s+widths[2])+22*s+(pill_width(key_back)+10*s+widths[3])+22*s+
-        (pill_width("R")+10*s+widths[4])+22*s+(pill_width("X")+10*s+widths[5])+22*s+
-        (pill_width(key_create)+10*s+widths[6]);
+        (pill_width(key_select)+9*s+widths[2])+22*s+(pill_width(key_back)+9*s+widths[3])+22*s+
+        (pill_width(key_refresh)+9*s+widths[4])+22*s+(pill_width(key_relay)+9*s+widths[5])+22*s+
+        (pill_width(key_create)+9*s+widths[6]);
     float fx=o.x+(z.x-group)*.5f, fy=o.y+z.y-36*s;
     const auto pill=[&](const std::string& label,int arrow=0) {
         const float keyw=arrow?30*s:pill_width(label);
@@ -600,7 +606,7 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
             const ImVec2 p=centered(lo,keyw,keyh,label.c_str(),body,13*s);
             text(dl,body,13*s,p,IM_COL32(240,215,131,255),label.c_str());
         }
-        fx+=keyw+4*s;
+        fx+=keyw+9*s;
     };
     const auto caption=[&](const char* value,float width) {
         const ImVec2 p(fx,fy-keyh+(keyh-text_size)*.5f);
@@ -608,11 +614,11 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
         fx+=width;
     };
     const auto group_gap=[&] { fx+=22*s; };
-    pill("",-1); pill("",1); fx-=4*s; caption(labels[0],widths[0]); group_gap();
-    pill("",-1); pill("",1); fx-=4*s; caption(labels[1],widths[1]); group_gap();
+    pill("",-1); pill("",1); caption(labels[0],widths[0]); group_gap();
+    pill("",-1); pill("",1); caption(labels[1],widths[1]); group_gap();
     pill(key_select); caption(labels[2],widths[2]); group_gap();
     pill(key_back); caption(labels[3],widths[3]); group_gap();
-    pill("R"); caption(labels[4],widths[4]); group_gap();
+    pill(key_refresh); caption(labels[4],widths[4]); group_gap();
     pill(key_relay); caption(labels[5],widths[5]); group_gap();
     pill(key_create); caption(labels[6],widths[6]);
 }
