@@ -661,8 +661,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 } else if (console_prefs.tab == int(PrefTab::Video)) {
                     const int filter = std::clamp(settings.filter, 0, int(kq9e::ScreenFilter::Count) - 1);
                     rows = {
-                        {PrefRowType::Info, "Screen layout", "Single screen", 0,
-                         "Console UI uses one screen; hold L2+R2 in game to peek at the other."},
+                        {PrefRowType::Choice, "Screen layout", kq9e::layout_name(settings.layout), 0,
+                         "Single screen hides one screen (hold L2+R2 in game to peek at the other). Stacked shows both."},
                         {PrefRowType::Toggle, "Fullscreen", settings.fullscreen ? "On" : "Off", 0, "Toggle fullscreen (F11)"},
                         {PrefRowType::Toggle, "Whole-number scaling only", settings.integer_scale ? "On" : "Off", 0,
                          "Scale by whole-number multiples for the sharpest image."},
@@ -751,7 +751,12 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     } else if (console_prefs.tab == int(PrefTab::Audio) && row == 4) {
                         settings.mute = !settings.mute;
                     } else if (console_prefs.tab == int(PrefTab::Video)) {
-                        if (row == 1) settings.fullscreen = !settings.fullscreen;
+                        if (row == 0) {
+                            set_layout(kq9e::Layout(step_prefs_option(
+                                int(settings.layout), 1, kq9e::kLayoutCount)));
+                            return;
+                        }
+                        else if (row == 1) settings.fullscreen = !settings.fullscreen;
                         else if (row == 2) settings.integer_scale = !settings.integer_scale;
                         else if (row == 5) settings.smooth = !settings.smooth;
                         else return;
@@ -771,7 +776,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     change();
                 };
                 const auto change_video = [&](int row, int delta) {
-                    if (row == 3) {
+                    if (row == 0) {
+                        set_layout(kq9e::Layout(step_prefs_option(int(settings.layout), delta, kq9e::kLayoutCount)));
+                    } else if (row == 3) {
                         settings.filter = step_prefs_option(settings.filter, delta, int(kq9e::ScreenFilter::Count));
                     } else if (row == 4) {
                         settings.filter_strength = step_prefs_slider(settings.filter_strength, delta, 0, 100);
@@ -1464,7 +1471,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             physical_trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), physical_trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER),
             start_down, select_down, quit_confirm, SDL_GetTicksNS());
         console_quit_progress = events.quit_progress;
-        console_flip_screen = !console_home && events.flip_screen;
+        console_flip_screen = !console_home && settings.layout == kq9e::Layout::Single && events.flip_screen;
         swallow_start_select = menu_chord;
 
         if(events.return_home) {
