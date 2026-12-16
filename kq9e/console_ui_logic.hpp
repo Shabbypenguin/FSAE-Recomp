@@ -121,6 +121,18 @@ constexpr int step_dialog_selection(int value, int delta, int count) {
 constexpr int step_clamped_selection(int value, int delta, int count) {
     return clamp_room_selection(value + delta, count);
 }
+constexpr int step_prefs_tab(int tab, int delta) {
+    return wrap_dialog_selection(tab + delta, 4);
+}
+constexpr int step_prefs_selection(int selection, int delta, int count) {
+    return step_clamped_selection(selection, delta, count);
+}
+constexpr int step_prefs_slider(int value, int delta, int minimum, int maximum) {
+    return std::clamp(value + delta * 5, minimum, maximum);
+}
+constexpr int step_prefs_option(int value, int delta, int count) {
+    return step_dialog_field(value, delta, count);
+}
 constexpr bool relay_delete_needs_confirmation(int relay_count) {
     return relay_count > 1;
 }

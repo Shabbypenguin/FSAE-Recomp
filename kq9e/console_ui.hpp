@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string_view>
+#include <vector>
 #include <array>
 #include <string>
 #include "online_ui.hpp"
@@ -9,6 +10,29 @@
 namespace kq9e::console_ui {
 
 struct LayoutStats { int overlaps = 0, text_outside = 0; };
+enum class PrefTab : int { Video = 0, Audio, Controls, General, Count };
+enum class PrefRowType : int { Toggle, Choice, Slider, Text, Button, Info };
+struct PrefRow {
+    PrefRowType type = PrefRowType::Info;
+    std::string label;
+    std::string value;
+    int percent = 0;
+    std::string help;
+};
+struct PrefScreenState { int tab = int(PrefTab::General); int selection = 0; };
+struct PrefInput {
+    int tab_delta = 0;
+    int move = 0;
+    int adjust = 0;
+    bool confirm = false;
+    bool back = false;
+};
+struct PrefEvents {
+    int activate_row = -1;
+    int adjust_row = -1;
+    int adjust_delta = 0;
+    bool back = false;
+};
 void set_input_hints(InputSource source, ControllerFamily family,
                      const std::array<std::string, kq9e::BtnCount>& keyboard_keys);
 bool quit_card_mouse_down(int selection);
@@ -34,6 +58,9 @@ struct OnlineDialogState {
 Action draw(int& selection, float quit_progress, std::string_view update_notice = {},
             std::string_view update_url = {});
 LayoutStats last_layout_stats();
+PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
+                           const std::vector<PrefRow>& rows,
+                           std::string_view update_notice, std::string_view update_url);
 void draw_online(const OnlineSnapshot& snapshot, int& selection);
 LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& state,
                              std::string_view chat_text);

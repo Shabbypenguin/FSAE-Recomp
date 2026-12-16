@@ -32,13 +32,18 @@ std::string hint_label(const char* key) {
     const int slot = std::strcmp(key,"A")==0 ? kq9e::BtnA :
         std::strcmp(key,"B")==0 ? kq9e::BtnB : std::strcmp(key,"X")==0 ? kq9e::BtnX :
         std::strcmp(key,"Y")==0 ? kq9e::BtnY : std::strcmp(key,"Start")==0 ? kq9e::BtnStart :
-        std::strcmp(key,"Select")==0 ? kq9e::BtnSelect : -1;
+        std::strcmp(key,"Select")==0 ? kq9e::BtnSelect : std::strcmp(key,"L")==0 ? kq9e::BtnL :
+        std::strcmp(key,"R")==0 ? kq9e::BtnR : -1;
     if(g_input_source!=InputSource::Gamepad && slot>=0 && !g_keyboard_keys[size_t(slot)].empty())
         return g_keyboard_keys[size_t(slot)];
     if(slot==kq9e::BtnA) return std::string(button_label(g_controller_family,ConsoleButton::Confirm));
     if(slot==kq9e::BtnB) return std::string(button_label(g_controller_family,ConsoleButton::Back));
     if(slot==kq9e::BtnX) return std::string(button_label(g_controller_family,ConsoleButton::X));
     if(slot==kq9e::BtnY) return std::string(button_label(g_controller_family,ConsoleButton::Y));
+    if(slot==kq9e::BtnL) return g_controller_family==ControllerFamily::Xbox?"LB":
+        g_controller_family==ControllerFamily::PlayStation?"L1":"L";
+    if(slot==kq9e::BtnR) return g_controller_family==ControllerFamily::Xbox?"RB":
+        g_controller_family==ControllerFamily::PlayStation?"R1":"R";
     return key;
 }
 
@@ -308,6 +313,152 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
 }
 
 LayoutStats last_layout_stats() { return g_layout_stats; }
+
+PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
+                           const std::vector<PrefRow>& rows,
+                           std::string_view update_notice, std::string_view update_url) {
+    PrefEvents events;
+    events.back=in.back;
+    state.tab=step_prefs_tab(state.tab,in.tab_delta);
+    state.selection=step_prefs_selection(state.selection,in.move,int(rows.size()));
+    if(in.confirm && !rows.empty()) events.activate_row=state.selection;
+    if(in.adjust && !rows.empty() && (rows[size_t(state.selection)].type==PrefRowType::Slider ||
+       rows[size_t(state.selection)].type==PrefRowType::Choice ||
+       rows[size_t(state.selection)].type==PrefRowType::Toggle)) {
+        events.adjust_row=state.selection; events.adjust_delta=in.adjust;
+    }
+    g_layout_stats={};
+    const ImGuiViewport* vp=ImGui::GetMainViewport();
+    const ImVec2 o=vp->Pos,z=vp->Size;
+    const bool portrait=z.y>z.x;
+    const float s=std::max(.25f,portrait?z.x/1280.f:std::min(z.x/1280.f,z.y/800.f));
+    ImDrawList* dl=ImGui::GetBackgroundDrawList();
+    ImFont* title=font_title(); ImFont* body=font_body();
+    const ImU32 dark=IM_COL32(76,58,34,255), parchment=IM_COL32(226,208,166,255);
+    draw_backdrop(dl,o,z,s);
+    draw_compass_emblem(dl,{o.x+75*s,o.y+74*s},42*s);
+    text(dl,title,25*s,{o.x+119*s,o.y+58*s},IM_COL32(240,215,131,255),"PREFERENCES");
+    check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},title,25*s,{o.x+119*s,o.y+58*s},"PREFERENCES");
+    const float version_x=o.x+z.x-90*s;
+    text(dl,body,14*s,{version_x,o.y+57*s},IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
+    check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,14*s,{version_x,o.y+57*s},KQ9E_VERSION_STRING);
+    if(!update_notice.empty()) {
+        const std::string notice(update_notice);
+        const float nw=text_width(body,14*s,notice.c_str());
+        const ImVec2 at(std::max(o.x+330*s,version_x-nw-8*s),o.y+57*s);
+        text(dl,body,14*s,at,IM_COL32(240,215,131,255),notice.c_str());
+        check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,14*s,at,notice.c_str());
+        const ImVec2 hi(at.x+nw,at.y+14*s);
+        if(ImGui::IsMouseHoveringRect(at,hi)) {
+            dl->AddRect(at,hi,IM_COL32(255,235,170,190));
+            if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)&&!update_url.empty())
+                SDL_OpenURL(std::string(update_url).c_str());
+        }
+    }
+    const char* tabs[]={"VIDEO","AUDIO","CONTROLS","GENERAL"};
+    const float tab_y=o.y+112*s, tab_h=38*s, gap=10*s;
+    const float tab_ws[]={132*s,132*s,170*s,150*s};
+    float total=0; for(float w:tab_ws) total+=w; total+=3*gap;
+    float tx=o.x+(z.x-total)*.5f;
+    for(int i=0;i<4;++i) {
+        const ImVec2 lo(tx,tab_y),hi(tx+tab_ws[i],tab_y+tab_h);
+        const bool selected=state.tab==i;
+        dl->AddRectFilled(lo,hi,selected?IM_COL32(117,133,78,255):IM_COL32(226,208,166,255),6*s);
+        dl->AddRect(lo,hi,IM_COL32(216,188,99,210),6*s,0,1*s);
+        const ImVec2 at=centered(lo,tab_ws[i],tab_h,tabs[i],title,15*s);
+        text(dl,title,15*s,at,selected?IM_COL32(255,232,165,255):dark,tabs[i]);
+        check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},title,15*s,at,tabs[i]);
+        if(ImGui::IsMouseHoveringRect(lo,hi)&&ImGui::IsMouseClicked(ImGuiMouseButton_Left)) state.tab=i;
+        tx+=tab_ws[i]+gap;
+    }
+    const float px=o.x+48*s, py=o.y+170*s, pw=z.x-96*s, ph=z.y-286*s;
+    const ImVec2 plo(px,py),phi(px+pw,py+ph);
+    dl->AddRectFilled(plo,phi,parchment,8*s);
+    dl->AddRect(plo,phi,IM_COL32(173,145,88,210),8*s,0,1.5f*s);
+    const float row_h=std::min(66*s,std::max(44*s,(ph-70*s)/float(std::max<size_t>(1,rows.size()))));
+    const float row_x=px+22*s,row_w=pw-44*s;
+    const ImVec2 mouse=ImGui::GetIO().MousePos;
+    const ImVec2 md=ImGui::GetIO().MouseDelta;
+    const bool moved=std::abs(md.x)>.1f||std::abs(md.y)>.1f;
+    std::vector<ImVec4> row_bounds;
+    if(rows.empty()) text(dl,body,18*s,{px+34*s,py+35*s},dark,"No settings");
+    for(size_t i=0;i<rows.size();++i) {
+        const float ry=py+18*s+float(i)*row_h;
+        const ImVec2 lo(row_x,ry),hi(row_x+row_w,ry+row_h-5*s);
+        for (const ImVec4& prior : row_bounds)
+            if (lo.x < prior.z && hi.x > prior.x && lo.y < prior.w && hi.y > prior.y)
+                ++g_layout_stats.overlaps;
+        row_bounds.emplace_back(lo.x,lo.y,hi.x,hi.y);
+        const bool selected=int(i)==state.selection;
+        if(selected) dl->AddRectFilled(lo,hi,IM_COL32(117,133,78,255),5*s);
+        else if(i%2==0) dl->AddRectFilled(lo,hi,IM_COL32(239,227,195,150),5*s);
+        if(g_input_source==InputSource::Mouse&&moved&&mouse.x>=lo.x&&mouse.x<=hi.x&&mouse.y>=lo.y&&mouse.y<=hi.y)
+            state.selection=int(i);
+        const ImU32 fg=selected?IM_COL32(255,232,165,255):dark;
+        const PrefRow& r=rows[i];
+        const ImVec2 label_at(row_x+16*s,ry+(row_h-20*s)*.5f);
+        text(dl,body,17*s,label_at,fg,r.label.c_str());
+        check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,17*s,label_at,r.label.c_str());
+        const float valw=text_width(body,16*s,r.value.c_str());
+        const float vx=row_x+row_w-20*s-valw;
+        if(r.type==PrefRowType::Slider) {
+            const float bw=std::max(110*s,row_w*.30f), bh=8*s, bx=row_x+row_w-bw-90*s, by=ry+row_h*.5f;
+            dl->AddRectFilled({bx,by-bh*.5f},{bx+bw,by+bh*.5f},IM_COL32(173,157,119,255),4*s);
+            dl->AddRectFilled({bx,by-bh*.5f},{bx+bw*std::clamp(r.percent,0,100)/100.f,by+bh*.5f},IM_COL32(117,133,78,255),4*s);
+            const std::string percent=std::to_string(std::clamp(r.percent,0,100))+"%";
+            text(dl,body,15*s,{bx+bw+10*s,ry+(row_h-18*s)*.5f},fg,percent.c_str());
+            check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,15*s,
+                       {bx+bw+10*s,ry+(row_h-18*s)*.5f},percent.c_str());
+        } else if(r.type==PrefRowType::Text) {
+            const float fieldw=std::min(row_w*.55f,std::max(130*s,valw+28*s));
+            dl->AddRectFilled({vx-fieldw-10*s,ry+12*s},{vx+valw+8*s,ry+row_h-17*s},IM_COL32(245,235,207,255),4*s);
+            text(dl,body,16*s,{vx,ry+(row_h-18*s)*.5f},fg,r.value.c_str());
+            check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,16*s,
+                       {vx,ry+(row_h-18*s)*.5f},r.value.c_str());
+        } else {
+            if(r.type==PrefRowType::Toggle) {
+                const float ww=std::max(48*s,valw+20*s);
+                dl->AddRectFilled({vx-10*s,ry+12*s},{vx+ww,ry+row_h-17*s},IM_COL32(201,176,113,210),9*s);
+            }
+            text(dl,body,16*s,{vx,ry+(row_h-18*s)*.5f},fg,r.value.c_str());
+            check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,16*s,
+                       {vx,ry+(row_h-18*s)*.5f},r.value.c_str());
+        }
+        if(g_input_source==InputSource::Mouse&&ImGui::IsMouseClicked(ImGuiMouseButton_Left)&&mouse.x>=lo.x&&mouse.x<=hi.x&&mouse.y>=lo.y&&mouse.y<=hi.y) {
+            events.activate_row=int(i);
+            if(r.type==PrefRowType::Slider) { events.adjust_row=int(i); events.adjust_delta=mouse.x<(lo.x+hi.x)*.5f?-1:1; }
+        }
+        if(selected) dl->AddLine({row_x,ry+row_h-2*s},{row_x+row_w,ry+row_h-2*s},IM_COL32(173,145,88,100),1*s);
+    }
+    const size_t selected_index=rows.empty()?0:size_t(std::clamp(state.selection,0,int(rows.size())-1));
+    if(!rows.empty()&&!rows[selected_index].help.empty())
+        text(dl,body,14*s,{px+28*s,py+ph-39*s},IM_COL32(108,91,57,255),rows[selected_index].help.c_str());
+    if(!rows.empty()&&!rows[selected_index].help.empty())
+        check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,14*s,
+                   {px+28*s,py+ph-39*s},rows[selected_index].help.c_str());
+    // Compact device-labelled footer hints.
+    const std::string tab_l=hint_label("L"),tab_r=hint_label("R"),a=hint_label("A"),b=hint_label("B");
+    const char* captions[]={"Tabs","Navigate","Change","Back"};
+    const std::string keys[]={tab_l+"/"+tab_r,g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnUp]+"/"+g_keyboard_keys[kq9e::BtnDown],a,b};
+    float fx=o.x+45*s, fy=o.y+z.y-43*s;
+    for(int i=0;i<4;++i) {
+        const float kw=std::max(34*s,text_width(body,13*s,keys[i].c_str())+12*s);
+        dl->AddRectFilled({fx,fy-26*s},{fx+kw,fy},IM_COL32(49,79,53,255),4*s);
+        dl->AddRect({fx,fy-26*s},{fx+kw,fy},IM_COL32(216,188,99,220),4*s,0,1*s);
+        if(i==1&&g_input_source==InputSource::Gamepad) {
+            const float cx=fx+kw*.5f, cy=fy-13*s;
+            dl->AddTriangleFilled({cx-5*s,cy+2*s},{cx,cy-5*s},{cx+5*s,cy+2*s},IM_COL32(240,215,131,255));
+            dl->AddTriangleFilled({cx-5*s,cy+6*s},{cx,cy+13*s},{cx+5*s,cy+6*s},IM_COL32(240,215,131,255));
+        } else {
+            text(dl,body,13*s,{fx+6*s,fy-21*s},IM_COL32(240,215,131,255),keys[i].c_str());
+            check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,13*s,{fx+6*s,fy-21*s},keys[i].c_str());
+        }
+        fx+=kw+7*s; text(dl,body,14*s,{fx,fy-21*s},IM_COL32(239,225,185,255),captions[i]);
+        check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,14*s,{fx,fy-21*s},captions[i]);
+        fx+=text_width(body,14*s,captions[i])+24*s;
+    }
+    return events;
+}
 
 void set_input_hints(InputSource source, ControllerFamily family,
                      const std::array<std::string,kq9e::BtnCount>& keyboard_keys) {

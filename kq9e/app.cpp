@@ -310,6 +310,11 @@ public:
 
     // UI state
     bool show_prefs = false, show_about = false;
+    bool console_prefs_open = false;
+    kq9e::console_ui::PrefScreenState console_prefs;
+    kq9e::console_ui::PrefInput console_prefs_input;
+    bool console_prefs_name_editing = false;
+    std::string console_prefs_name_before_edit;
     // [MODS] In-app Mods manager window state.
     bool show_mods = false, mods_restart_needed = false;
     fs::path mods_dir;
@@ -454,7 +459,8 @@ public:
             try { float s = std::stof(se); if (s == 1.f || s == 2.f || s == 3.f) ui_scale = int(s); } catch (...) {}
         }
         const bool is_setup = (scene.rfind("setup-", 0) == 0);
-        const bool is_console_scene = scene.rfind("console-home-", 0) == 0 || scene.rfind("console-online-", 0) == 0;
+        const bool is_console_scene = scene.rfind("console-home-", 0) == 0 ||
+            scene.rfind("console-online-", 0) == 0 || scene.rfind("console-prefs-", 0) == 0;
         const bool is_filter_scene = (scene.rfind("filter-", 0) == 0);
         float filter_dst_scale = 2.f;
         bool custom_filter_scale = false;
@@ -494,6 +500,17 @@ public:
             settings.console_ui = true;
             console_home = scene.rfind("console-online-",0) != 0;
             console_online = scene.rfind("console-online-",0) == 0;
+            console_prefs_open = scene.rfind("console-prefs-",0) == 0;
+            if (console_prefs_open) {
+                console_home = false;
+                console_prefs.tab = scene == "console-prefs-audio" ?
+                    int(kq9e::console_ui::PrefTab::Audio) :
+                    scene == "console-prefs-video" ? int(kq9e::console_ui::PrefTab::Video) :
+                    scene == "console-prefs-controls" ? int(kq9e::console_ui::PrefTab::Controls) :
+                    int(kq9e::console_ui::PrefTab::General);
+                console_prefs.selection = console_prefs.tab == int(kq9e::console_ui::PrefTab::Audio) ? 1 :
+                    console_prefs.tab == int(kq9e::console_ui::PrefTab::Video) ? 4 : 3;
+            }
             console_room_selection = 0;
             settings.layout = kq9e::Layout::Single;
             if (scene == "console-home-online") console_selection = 1;
@@ -609,7 +626,145 @@ kq9e::ui_shot::write_png(renderer, out_path);
             return;
         }
         auto draw_frame = [&]() {
-            if (console_online && settings.console_ui) {
+            if (settings.console_ui && console_prefs_open) {
+                using namespace kq9e::console_ui;
+                set_console_hint_mode();
+                std::vector<PrefRow> rows;
+                const auto languages = game_region ? kq9e::languages_for_region(*game_region)
+                    : std::span<const kq9e::GameLanguage>(kq9e::kAllGameLanguages);
+                const auto language_it = std::find_if(languages.begin(), languages.end(),
+                    [&](const auto& item) { return item.id == settings.language; });
+                const std::string language_name = language_it == languages.end() ? "English" : language_it->name;
+                if (console_prefs.tab == int(PrefTab::General)) {
+                    rows = {
+                        {PrefRowType::Text, "Netplay name", console_prefs_name_editing ? settings.player_name :
+                            (settings.player_name.empty() ? "Player" : settings.player_name), 0,
+                            console_prefs_name_editing ? "Type your name; Enter to finish" : "Press A to edit your name in online rooms"},
+                        {PrefRowType::Toggle, "Pause the game while menus are open", settings.pause_in_menus ? "On" : "Off", 0, "While a menu is open, the game waits."},
+                        {PrefRowType::Toggle, "Console UI", settings.console_ui ? "On" : "Off", 0, "Controller-first home screen and menus"},
+                        {PrefRowType::Choice, "Game language", language_name, 0, "Takes effect the next time the game starts"},
+                        {PrefRowType::Toggle, "Allow direct connections", settings.direct ? "On" : "Off", 0, "Allow direct peer connections"}
+                    };
+                } else if (console_prefs.tab == int(PrefTab::Audio)) {
+                    const auto slider = [](const char* label, int value, const char* help) {
+                        return PrefRow{PrefRowType::Slider, label, std::to_string(value) + "%", value, help};
+                    };
+                    rows = {slider("Master volume", settings.volume, "Overall audio level"),
+                            slider("Music", settings.music_volume, "Music, fanfares and jingles"),
+                            slider("Sound effects", settings.sfx_volume, "Sound effects"),
+                            slider("Low-health beeps", settings.low_health_volume, "Repeating low-health warning"),
+                            {PrefRowType::Toggle, "Mute", settings.mute ? "On" : "Off", 0, "Mute all audio"}};
+                } else if (console_prefs.tab == int(PrefTab::Video)) {
+                    const int filter = std::clamp(settings.filter, 0, int(kq9e::ScreenFilter::Count) - 1);
+                    rows = {
+                        {PrefRowType::Info, "Screen layout", "Single screen", 0,
+                         "Console UI uses one screen; hold L2+R2 in game to peek at the other."},
+                        {PrefRowType::Toggle, "Fullscreen", settings.fullscreen ? "On" : "Off", 0, "Toggle fullscreen (F11)"},
+                        {PrefRowType::Toggle, "Whole-number scaling only", settings.integer_scale ? "On" : "Off", 0,
+                         "Scale by whole-number multiples for the sharpest image."},
+                        {PrefRowType::Choice, "Filter", kq9e::filter_name(kq9e::ScreenFilter(filter)), 0,
+                         kq9e::filter_help(kq9e::ScreenFilter(filter))},
+                        {PrefRowType::Slider, "Filter strength", std::to_string(settings.filter_strength) + "%",
+                         settings.filter_strength, "Adjust the selected filter strength."},
+                        {PrefRowType::Toggle, "Smooth pixels", settings.smooth ? "On" : "Off", 0,
+                         "Applies linear filtering when Filter is None."}
+                    };
+                } else {
+                    rows = {{PrefRowType::Info, "Controls", "", 0, "Coming next"}};
+                }
+                const std::string notice = update_result.state == kq9e::UpdateState::Available
+                    ? "Update available: " + update_result.latest_tag : "";
+                const auto events = draw_preferences(console_prefs, console_prefs_input, rows,
+                                                       notice, update_result.html_url);
+                if (const char* shot = std::getenv("KQ9E_UI_SHOT")) {
+                    const auto stats = kq9e::console_ui::last_layout_stats();
+                    std::ofstream report(std::string(shot) + ".layout.txt");
+                    report << "scene=" << std::getenv("KQ9E_UI_SCENE")
+                           << "\nOVERLAP_COUNT=" << stats.overlaps
+                           << "\ntext_outside_content=" << stats.text_outside << "\n";
+                }
+                console_prefs_input = {};
+                const auto change = [&] { settings_changed(); };
+                const auto toggle = [&](int row) {
+                    if (console_prefs.tab == int(PrefTab::General)) {
+                        switch (row) {
+                        case 1: settings.pause_in_menus = !settings.pause_in_menus; break;
+                        case 2:
+                            settings.console_ui = !settings.console_ui;
+                            change();
+                            if (!settings.console_ui) {
+                                close_console_prefs();
+                                console_home = false;
+                                suppress_game_input_frame = true;
+                            }
+                            return;
+                        case 4:
+                            settings.direct = !settings.direct;
+                            kq9e::net::set_direct(settings.direct);
+                            break;
+                        default: return;
+                        }
+                    } else if (console_prefs.tab == int(PrefTab::Audio) && row == 4) {
+                        settings.mute = !settings.mute;
+                    } else if (console_prefs.tab == int(PrefTab::Video)) {
+                        if (row == 1) settings.fullscreen = !settings.fullscreen;
+                        else if (row == 2) settings.integer_scale = !settings.integer_scale;
+                        else if (row == 5) settings.smooth = !settings.smooth;
+                        else return;
+                    } else return;
+                    change();
+                };
+                const auto change_choice = [&](int delta) {
+                    const int count = int(languages.size());
+                    if (!count) return;
+                    int selected = 0;
+                    for (int i = 0; i < count; ++i)
+                        if (languages[size_t(i)].id == settings.language) selected = i;
+                    selected = step_prefs_option(selected, delta, count);
+                    settings.language = languages[size_t(selected)].id;
+                    change();
+                };
+                const auto change_video = [&](int row, int delta) {
+                    if (row == 3) {
+                        settings.filter = step_prefs_option(settings.filter, delta, int(kq9e::ScreenFilter::Count));
+                    } else if (row == 4) {
+                        settings.filter_strength = step_prefs_slider(settings.filter_strength, delta, 0, 100);
+                    } else return;
+                    change();
+                };
+                if (console_prefs_name_editing && (events.back || events.activate_row == 0)) {
+                    if (events.back && settings.player_name != console_prefs_name_before_edit) {
+                        settings.player_name = console_prefs_name_before_edit;
+                        kq9e::net::set_player_name(settings.player_name);
+                        change();
+                    }
+                    console_prefs_name_editing = false;
+                    SDL_StopTextInput(window);
+                } else if (events.activate_row >= 0) {
+                    const int row = events.activate_row;
+                    if (console_prefs.tab == int(PrefTab::General) && row == 0) {
+                        console_prefs_name_before_edit = settings.player_name;
+                        console_prefs_name_editing = true;
+                        SDL_StartTextInput(window);
+                    } else if (console_prefs.tab == int(PrefTab::General) && row == 3) change_choice(1);
+                    else if (console_prefs.tab == int(PrefTab::Video) && row == 3) change_video(row, 1);
+                    else toggle(row);
+                }
+                if (events.adjust_row >= 0 && events.adjust_delta) {
+                    const int row = events.adjust_row;
+                    if (console_prefs.tab == int(PrefTab::General) && row == 3) change_choice(events.adjust_delta);
+                    else if (console_prefs.tab == int(PrefTab::Video)) change_video(row, events.adjust_delta);
+                    else if (console_prefs.tab == int(PrefTab::Audio)) {
+                        int* value = row == 0 ? &settings.volume : row == 1 ? &settings.music_volume :
+                                     row == 2 ? &settings.sfx_volume : row == 3 ? &settings.low_health_volume : nullptr;
+                        if (value) {
+                            *value = step_prefs_slider(*value, events.adjust_delta, 0, 100);
+                            change();
+                        }
+                    }
+                }
+                if (events.back) close_console_prefs();
+            } else if (console_online && settings.console_ui) {
                 draw_console_online_page();
             } else if (console_home && settings.console_ui) {
                 set_console_hint_mode();
@@ -1005,10 +1160,21 @@ kq9e::ui_shot::write_png(renderer, out_path);
             console_room_selection = 0;
             online.refresh_rooms();
             break;
-        case Action::Preferences: show_prefs = true; break;
+        case Action::Preferences:
+            if (settings.console_ui) open_console_prefs(int(kq9e::console_ui::PrefTab::Video));
+            else show_prefs = true;
+            break;
         default: break;  // Quit requires the hold gesture.
         }
     }
+
+    void open_console_prefs(int tab) {
+        console_prefs.selection = 0;
+        console_prefs.tab = tab;
+        console_prefs_open = true;
+    }
+
+    void close_console_prefs() { console_prefs_open = false; }
 
     void open_online_dialog(kq9e::console_ui::OnlineDialog dialog) {
         console_online_dialog = {};
@@ -1187,6 +1353,24 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const uint32_t down = kq9e::button_info(kq9e::BtnDown).mask;
         const uint32_t start = kq9e::button_info(kq9e::BtnStart).mask;
         const uint32_t select = kq9e::button_info(kq9e::BtnSelect).mask;
+        if (console_prefs_open) {
+            const auto edge = [&](uint32_t mask) { return (keys & mask) && !(console_last_keys & mask); };
+            const uint32_t l = kq9e::button_info(kq9e::BtnL).mask;
+            const uint32_t r = kq9e::button_info(kq9e::BtnR).mask;
+            console_prefs_input = console_prefs_name_editing
+                ? kq9e::console_ui::PrefInput{0, 0, 0,
+                    console_input_source == kq9e::console_ui::InputSource::Gamepad && edge(a),
+                    console_input_source == kq9e::console_ui::InputSource::Gamepad && edge(b)}
+                : kq9e::console_ui::PrefInput{
+                    edge(r) ? 1 : (edge(l) ? -1 : 0),
+                    edge(down) ? 1 : (edge(up) ? -1 : 0),
+                    edge(right) ? 1 : (edge(left) ? -1 : 0),
+                    edge(a),
+                    edge(b) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)
+                };
+            console_last_keys = keys;
+            return;
+        }
         const bool start_down = (keys & start) != 0;
         const bool select_down = (keys & select) != 0;
         if (console_online && show_prefs) {
@@ -1245,8 +1429,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 } else if(console_online_dialog.dialog==OnlineDialog::None&&
                           (((console_pad_buttons()&start)&&!(console_last_keys&start))||
                            ImGui::IsKeyPressed(ImGuiKey_F1,false))) {
-                    open_tab=TabGeneral;
-                    show_prefs=true;
+                    open_console_prefs(int(kq9e::console_ui::PrefTab::General));
                 } else if((keys&a)&&!(console_last_keys&a)) {
                     console_home=false; leave_console_online_page(); suppress_game_input_frame=true;
                 } else if((keys&x_button)&&!(console_last_keys&x_button)) {
@@ -1266,8 +1449,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
             if(((console_pad_buttons()&start)&&!(console_last_keys&start))||
                ImGui::IsKeyPressed(ImGuiKey_F1,false)) {
-                open_tab=TabGeneral;
-                show_prefs=true;
+                open_console_prefs(int(kq9e::console_ui::PrefTab::General));
             } else if(((keys&select)&&!(console_last_keys&select))||
                       ImGui::IsKeyPressed(ImGuiKey_R,false)) {
                 online.refresh_rooms();
@@ -1334,7 +1516,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     bool ui_blocks_game() const {
-        return console_home || kq9e::console_ui::console_online_blocks_game(settings.console_ui, console_online) ||
+        return console_home || console_prefs_open || kq9e::console_ui::console_online_blocks_game(settings.console_ui, console_online) ||
                show_prefs || show_about || show_mods || confirm != Confirm::None || capture_key >= 0 ||
                capture_pad >= 0 || dialog->pending || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     }
@@ -1494,6 +1676,41 @@ kq9e::ui_shot::write_png(renderer, out_path);
         save_window_size();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
+            if (console_prefs_name_editing) {
+                if (e.type == SDL_EVENT_TEXT_INPUT) {
+                    settings.player_name = kq9e::truncate_utf8(
+                        settings.player_name + e.text.text, 16);
+                    kq9e::net::set_player_name(settings.player_name);
+                    settings_changed();
+                    continue;
+                }
+                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+                    if (e.key.key == SDLK_BACKSPACE) {
+                        if (!settings.player_name.empty()) {
+                            size_t start = settings.player_name.size() - 1;
+                            while (start > 0 &&
+                                   (static_cast<unsigned char>(settings.player_name[start]) & 0xC0) == 0x80)
+                                --start;
+                            settings.player_name.erase(start);
+                            kq9e::net::set_player_name(settings.player_name);
+                            settings_changed();
+                        }
+                        continue;
+                    }
+                    if (e.key.key == SDLK_ESCAPE &&
+                        settings.player_name != console_prefs_name_before_edit) {
+                        settings.player_name = console_prefs_name_before_edit;
+                        kq9e::net::set_player_name(settings.player_name);
+                        settings_changed();
+                    }
+                    if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER ||
+                        e.key.key == SDLK_ESCAPE) {
+                        console_prefs_name_editing = false;
+                        SDL_StopTextInput(window);
+                        continue;
+                    }
+                }
+            }
             // Rebinding comes first: the pressed key or button must not also drive the menus.
             if (capture_key >= 0 && e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
                 if (e.key.key == SDLK_ESCAPE) capture_key = -1;

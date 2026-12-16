@@ -46,6 +46,9 @@ SCENES = [
     "console-home-preferences",
     "console-home-quit",
     "console-home-quit-holding",
+    "console-prefs-general",
+    "console-prefs-audio",
+    "console-prefs-video",
     "console-online-rooms",
     "console-online-room",
     "console-online-relays-dialog",
@@ -198,6 +201,11 @@ def main():
                     print((proc.stderr or "")[-2000:], file=sys.stderr)
                 failures.extend(check_console_layout(outpath))
             elif scene.startswith("console-online-"):
+                if proc.returncode:
+                    failures.append(f"{scene}: app exited {proc.returncode}")
+                    print((proc.stderr or "")[-2000:], file=sys.stderr)
+                failures.extend(check_console_layout(outpath))
+            elif scene.startswith("console-prefs-"):
                 if proc.returncode:
                     failures.append(f"{scene}: app exited {proc.returncode}")
                     print((proc.stderr or "")[-2000:], file=sys.stderr)

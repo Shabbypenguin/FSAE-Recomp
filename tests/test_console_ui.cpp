@@ -12,6 +12,18 @@ int main() {
         }
     };
     check(wrap_selection(-1) == 3 && wrap_selection(4) == 0, "selection wraps");
+    check(step_prefs_tab(0, -1) == 3 && step_prefs_tab(3, 1) == 0,
+          "preferences tabs cycle");
+    check(step_prefs_selection(0, -1, 4) == 0 &&
+              step_prefs_selection(2, 1, 4) == 3 &&
+              step_prefs_selection(3, 1, 0) == 0,
+          "preferences row selection clamps and handles empty rows");
+    check(step_prefs_slider(50, -1, 0, 100) == 45 &&
+              step_prefs_slider(98, 1, 0, 100) == 100 &&
+              step_prefs_slider(2, -1, 0, 100) == 0,
+          "preferences slider steps and clamps");
+    check(step_prefs_option(0, -1, 3) == 2 && step_prefs_option(2, 1, 3) == 0,
+          "preferences option cycles");
     check(action_for_item(0)==Action::Play && action_for_item(1)==Action::Online &&
               action_for_item(2)==Action::Preferences && action_for_item(3)==Action::Quit &&
               action_for_item(-1)==Action::None && action_for_item(4)==Action::None,
