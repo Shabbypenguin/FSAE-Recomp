@@ -271,11 +271,11 @@ app is unchanged (the game boots straight in, menu bar, `F2`/`F3`). Design mocku
 
 The ONLINE card (or in-game `R3`) opens the console Online page — full-screen, same storybook style —
 which replaces the desktop Online play window in console mode only. It shows a relay row (name,
-`host:port`, Connecting / Connected / relay error; left/right cycles saved relays) over a parchment
+`host:port`, Connecting / Connected / Unreachable — Connected only after a room-list reply; left/right cycles saved relays) over a parchment
 rooms list (Room / Host / Players / Status; up/down select, confirm joins an open room, a locked room
 opens a password prompt; refresh on open and every ~2 s; `No rooms yet: create one.` when empty).
 Footer key pills (labelled for the last input device, as on the home screen): arrows Select,
-arrows Relay, Join, Back, Refresh, Relays, Create room. Parchment modal dialogs cover the Relays
+arrows Relay, Join, Back, Refresh (`Start` on a controller, `R` on keyboard), Relays, Create room. Parchment modal dialogs cover the Relays
 manager (saved list; Use, Add, Edit, Delete, Back; add/edit form Name/Address/Port with
 validation), Create room (Room name, Password — blank is open), and the locked-room Password
 prompt. Back/`Esc` cancels a dialog first and only backs out of the page when no dialog is open;

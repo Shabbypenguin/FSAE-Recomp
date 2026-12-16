@@ -46,7 +46,7 @@ their own dump.
   ~1.2 s on Quit to quit; in game, `R3` toggles the console
   Online page, holding `L2`+`R2` shows the other screen only while held, and holding
   `Start`+`Select` ~0.5 s returns home, leaving any joined room cleanly. The console Online
-  page (relay row and cycling, rooms list, Relays/Create room/Password dialogs — back/Esc
+  page (relay row and cycling, rooms list, Relays/Create room/Password dialogs; rooms refresh with Start on a controller or R on keyboard; relay state shows Connected only after a relay reply — back/Esc
   cancels the dialog first, up/down move fields in the pressed direction, create/join failures
   report `Not connected to a relay.` / `No response from relay.` after ~3 s and stay retryable)
   and room view

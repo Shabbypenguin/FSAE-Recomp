@@ -152,12 +152,12 @@ is unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
 **Online in Console UI mode.** The **ONLINE** card (or `R3` in game) opens a full-screen
 console Online page in the same storybook style, replacing the desktop Online play window in
 console mode only (the desktop window is unchanged when `console_ui` is off). It shows the
-selected relay (name, `host:port`, and Connecting / Connected / relay error state; left/right
+selected relay (name, `host:port`, and Connecting / Connected / Unreachable state — Connected only after the relay answers a room-list request; left/right
 cycles the saved relays) and a parchment rooms list (Room / Host / Players / Status): up/down
 selects, confirm joins an open room, a locked room opens a password prompt, and the list refreshes
 on open and about every 2 s (`No rooms yet: create one.` when empty). Footer pills (labelled for
 the last input device, as on the home screen) are Select and Relay on the arrows, Join, Back,
-Refresh, Relays and Create room. The parchment dialogs are a Relays manager (Use, Add, Edit,
+Refresh (Start on a controller, R on keyboard), Relays and Create room. The parchment dialogs are a Relays manager (Use, Add, Edit,
 Delete, Back; the add/edit form takes Name / Address / Port with validation), Create room (Room
 name, Password — blank means open), and the locked-room Password prompt. Back/`Esc` cancels a
 dialog first and only backs out of the page when no dialog is open; leaving the page clears dialog
