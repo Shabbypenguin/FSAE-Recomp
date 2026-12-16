@@ -104,7 +104,7 @@ Preferences menu.
 Mouse on the bottom screen acts as the touch screen.
 
 With the optional Console UI enabled (below), the pad shortcuts change: `R3` toggles the
-console Online page, holding `L2`+`R2` shows the other screen only while held, and holding
+console Online page, pressing `L2`+`R2` switches between the two screens (persistent toggle), and holding
 `Start`+`Select` for about 0.5 s returns to the home screen (leaving any joined online room
 cleanly, so peers are told). `Select` and `Start` on their own stay game buttons. Opening the
 launcher while joined in game holds the other players until you close it.
@@ -145,8 +145,8 @@ Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds)
 enabled, the layout defaults to **Single screen** (top screen, main); Preferences → Video →
 Screen layout offers Stacked / Side by side / Single screen / Large + small (two-screen parts
 such as the DS file select can use Stacked to show both). The pad shortcuts above apply: `R3`
-toggles the console Online page, holding `L2`+`R2` momentarily shows the other screen (Single
-screen layout only), and holding `Start`+`Select` for about 0.5 s returns to the home screen,
+toggles the console Online page, pressing `L2`+`R2` switches between the two screens (persistent
+toggle, Single screen layout only), and holding `Start`+`Select` for about 0.5 s returns to the home screen,
 leaving any joined online room cleanly so peers are told. **PREFERENCES** (and `Start`/`F1` from
 the Online rooms page or room view) opens a full-screen console Preferences screen - tabs Video,
 Audio, Controls, General (shoulder buttons or bound L/R cycle tabs, D-pad selects, Left/Right

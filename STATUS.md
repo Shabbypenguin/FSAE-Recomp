@@ -41,7 +41,7 @@ their own dump.
   the default in console builds): a controller-first full-screen home screen with PLAY /
   ONLINE / PREFERENCES / QUIT cards (selection in Link colours, footer hints follow the last input
   device/controller family, mouse click/hover-select, hold confirm ~1.2 s on Quit). In game `R3`
-  toggles the console Online page, holding `L2`+`R2` shows the other screen while held (Single
+  toggles the console Online page, pressing `L2`+`R2` switches between the two screens (persistent toggle, Single
   screen layout only), and holding `Start`+`Select` ~0.5 s returns home leaving any joined room
   cleanly. The launcher (home/Online pages opened from home) suspends the game and pauses audio
   while Console UI is on; the in-game R3 overlay does not pause. **PREFERENCES** and `Start`/`F1`

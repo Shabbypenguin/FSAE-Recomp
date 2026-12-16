@@ -268,8 +268,8 @@ The **PREFERENCES** card (and `Start`/`F1` from the Online rooms page or room vi
 opens a full-screen console Preferences screen (tabs Video/Audio/Controls/General; L/R or shoulder
 buttons cycle tabs, D-pad selects, Left/Right adjusts, A changes, B backs, mouse click); the
 desktop Preferences popup is used only when `console_ui` is off.
-In game the pad chords are: `R3` toggles the console Online page, holding `L2`+`R2` shows the other screen
-only while held (momentary, after ~150 ms, Single screen layout only), and holding `Start`+`Select` for ~0.5 s returns to the
+In game the pad chords are: `R3` toggles the console Online page, pressing `L2`+`R2` switches between the two screens
+(persistent toggle, Single screen layout only), and holding `Start`+`Select` for ~0.5 s returns to the
 home screen, leaving any joined online room cleanly (the same leave as Leave room, so peers are
 told). `Select`/`Start` alone stay game buttons. When Console UI is on, the launcher (home screen,
 and Online pages opened from home) suspends the game and pauses audio - even while joined to a room
