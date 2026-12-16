@@ -582,10 +582,20 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     ImGui::PushStyleColor(ImGuiCol_FrameBg,IM_COL32(238,224,186,255)); ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
     ImGui::PushStyleColor(ImGuiCol_Border,IM_COL32(186,145,55,255)); ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,state.chat_editing?2*s:1*s);
     ImGui::SetNextItemWidth(-1); state.field_active=state.chat_editing;
-    if(state.chat_editing) ImGui::SetKeyboardFocusHere();
-    ImGui::InputTextWithHint("##chat-input",state.chat_editing?"":"Press X to chat",
-                             state.chat.data(),state.chat.size());
-    if(ImGui::IsItemActive()) state.chat_editing=true;
+    if(state.chat_editing) {
+        ImGui::SetKeyboardFocusHere();
+        ImGui::InputTextWithHint("##chat-input","",state.chat.data(),state.chat.size());
+    } else {
+        const ImVec2 field_size(-1, ImGui::GetFrameHeight());
+        if(ImGui::InvisibleButton("##chat-prompt",field_size)) state.chat_editing=true;
+        const ImVec2 min=ImGui::GetItemRectMin(), max=ImGui::GetItemRectMax();
+        ImDrawList* draw=ImGui::GetWindowDrawList();
+        draw->AddRectFilled(min,max,IM_COL32(238,224,186,255),4*s);
+        draw->AddRect(min,max,IM_COL32(186,145,55,255),4*s,0,1*s);
+        const std::string prompt="Press "+hint_label("X")+" to chat";
+        draw->AddText(ImVec2(min.x+10*s,min.y+(max.y-min.y-ImGui::GetTextLineHeight())*.5f),
+                      IM_COL32(76,58,34,255),prompt.c_str());
+    }
     ImGui::PopStyleVar(); ImGui::PopStyleColor(3); ImGui::EndChild(); ImGui::PopStyleColor();
     ImGui::Separator(); ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(194,181,139,255));
     ImGui::TextDisabled("In game: use the game's multiplayer menu to create or join a group.");

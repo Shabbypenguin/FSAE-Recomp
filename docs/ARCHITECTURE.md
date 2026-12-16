@@ -299,7 +299,7 @@ input (soft keyboard where supported).
 Joined, the room view shows room name plus Host / Waiting / In game status, a SEATS panel (gem in
 each player's Link colour, name with You marker, Host marker, ping, link type relay/direct) and a
 CHAT panel (wrapped log; player lines are tinted in the speaker's seat Link colour, system lines
-dim, `PageUp`/`PageDown` scroll, `Press X to chat` hint - the chat button activates the field,
+dim, `PageUp`/`PageDown` scroll, a hint naming the device's chat button (e.g. `Press Square to chat` on PlayStation, the bound key on keyboard) - the chat button activates the field,
 type, `Enter`/confirm sends, back/`Esc` cancels). The room view's text and footer scale with the
 window. Footer (device-labelled as above): Launch game, Chat, Leave room, Home, Start/F1 = Prefs
 (opens the console Preferences screen, General tab; console input is paused while Preferences is open

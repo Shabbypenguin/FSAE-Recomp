@@ -176,7 +176,7 @@ provides one).
 Once joined, the room view shows the room name with Host / Waiting / In game status, a SEATS
 panel (each player's gem in their Link colour, name with You and Host markers, ping, and
 relay/direct link type) and a CHAT panel (wrapped log; player lines are tinted in the speaker's
-seat Link colour, system lines dim, `PageUp`/`PageDown` scroll, `Press X to chat` hint: the chat
+seat Link colour, system lines dim, `PageUp`/`PageDown` scroll, a hint naming the device's chat button (e.g. `Press Square to chat` on PlayStation, the bound key on keyboard): the chat
 button starts typing, `Enter`/confirm sends, back/`Esc` cancels). The room view's text and
 footer scale with the window. Footer keys (device-labelled as above) are Launch game, Chat,
 Leave room, Home and Start/F1 = Prefs (opens the console Preferences screen on the General tab; console
