@@ -949,6 +949,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
         } else {
             if (events.online) online.open = !online.open;
             if (events.return_home) {
+                // Returning to the launcher during netplay is an explicit leave.
+                if (online.snapshot().in_room) online.leave_room();
                 console_home = true;
                 online.open = false;
                 show_prefs = show_about = show_mods = false;
