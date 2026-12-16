@@ -39,11 +39,17 @@ their own dump.
 - Optional Console UI mode (`console_ui` in `settings.ini`, Preferences > General checkbox, or
   `KQ9E_CONSOLE_UI=1/0` persisted back to `settings.ini`; `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it
   the default in console builds): a controller-first full-screen home screen with PLAY /
-  ONLINE / PREFERENCES / QUIT cards in their Link colours (green, red, blue, violet),
-  left/right + `A`/`B`, hold `A` ~1.2 s on Quit to quit; in game, `R3` toggles the console
+  ONLINE / PREFERENCES / QUIT cards (same size; selection in Link colours green/red/blue/violet,
+  gold and gem), footer hints following the last input device and controller family (Nintendo
+  confirm/back positions swapped, PlayStation Cross/Circle/Square/Triangle, bound keyboard keys
+  such as default `X`/`Z`), mouse click/hover-select and hold-to-quit, hold the confirm button
+  ~1.2 s on Quit to quit; in game, `R3` toggles the console
   Online page, holding `L2`+`R2` shows the other screen only while held, and holding
   `Start`+`Select` ~0.5 s returns home, leaving any joined room cleanly. The console Online
-  page (relay row and cycling, rooms list, Relays/Create room/Password dialogs) and room view
+  page (relay row and cycling, rooms list, Relays/Create room/Password dialogs — back/Esc
+  cancels the dialog first, up/down move fields in the pressed direction, create/join failures
+  report `Not connected to a relay.` / `No response from relay.` after ~3 s and stay retryable)
+  and room view
   (seats with gems/pings/link types, chat, Launch game / Leave room / Home) replace the desktop
   Online play window in console mode only; the desktop window is unchanged when `console_ui` is
   off. See [README.md](README.md) Interface and [ARCHITECTURE.md](docs/ARCHITECTURE.md).

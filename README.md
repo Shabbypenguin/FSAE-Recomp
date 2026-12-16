@@ -129,10 +129,15 @@ Color, CRT Plus, Edge Smoothing and DS Colour. Scanlines and CRT place the dark 
 lower part of each source row, so they show at exactly 2x window scale.
 
 **Console UI (optional).** A controller-first, full-screen home screen in the original
-storybook style, with four cards — **PLAY**, **ONLINE**, **PREFERENCES** and **QUIT**. The
-selected card takes its Link colour (Play green, Online red, Preferences blue, Quit violet);
-left/right moves the selection, `A` selects and `B` goes back. Quit needs a hold: keep `A`
-pressed on the Quit card for about 1.2 s while a ring fills. Enable it with `console_ui` in
+storybook style, with four same-sized cards — **PLAY**, **ONLINE**, **PREFERENCES** and **QUIT**
+(triangle, globe, gear and door icons). Selection shows only in colour, gold and the gem: the
+selected card takes its Link colour (Play green, Online red, Preferences blue, Quit violet).
+Left/right moves the selection; the confirm/back buttons follow the last input device and the
+controller family (South confirms and East goes back, swapped on Nintendo pads; PlayStation
+labels are Cross/Circle/Square/Triangle), and keyboard/mouse use shows the bound keys (arrows,
+default `X` select, `Z` back). With the mouse, click a card to choose it and hover (mouse moved)
+to select it. Quit needs a hold: keep the confirm button (or the mouse button) held on the Quit
+card for about 1.2 s while a ring fills. Enable it with `console_ui` in
 `settings.ini`, the **Console UI** checkbox in Preferences > General, or the environment
 variable `KQ9E_CONSOLE_UI=1` (or `0` to turn it off; the value is persisted to `settings.ini`).
 Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds). When it is
@@ -149,19 +154,24 @@ console Online page in the same storybook style, replacing the desktop Online pl
 console mode only (the desktop window is unchanged when `console_ui` is off). It shows the
 selected relay (name, `host:port`, and Connecting / Connected / relay error state; left/right
 cycles the saved relays) and a parchment rooms list (Room / Host / Players / Status): up/down
-selects, `A` joins an open room, a locked room opens a password prompt, and the list refreshes
-on open and about every 2 s (`No rooms yet: create one.` when empty). Footer keys: arrows
-Select and Relay, `A` Join, `B` Back, `R` Refresh, `X` Relays, `Y` Create room. The parchment
-dialogs are a Relays manager (`A` Use, `X` Add, `Y` Edit, `Start` Delete, `B` Back; the
-add/edit form takes Name / Address / Port with validation), Create room (Room name, Password —
-blank means open), and the locked-room Password prompt. Text fields use SDL text input (an
-on-screen keyboard where the platform provides one).
+selects, confirm joins an open room, a locked room opens a password prompt, and the list refreshes
+on open and about every 2 s (`No rooms yet: create one.` when empty). Footer pills (labelled for
+the last input device, as on the home screen) are Select and Relay on the arrows, Join, Back,
+Refresh, Relays and Create room. The parchment dialogs are a Relays manager (Use, Add, Edit,
+Delete, Back; the add/edit form takes Name / Address / Port with validation), Create room (Room
+name, Password — blank means open), and the locked-room Password prompt. Back/`Esc` cancels a
+dialog first and only backs out of the page when no dialog is open; leaving the page clears dialog
+state, and up/down move between form fields in the pressed direction. Create/join reports
+`Not connected to a relay.`, the relay error, or `No response from relay.` after about 3 s, and
+stays retryable. Text fields use SDL text input (an on-screen keyboard where the platform
+provides one).
 
 Once joined, the room view shows the room name with Host / Waiting / In game status, a SEATS
 panel (each player's gem in their Link colour, name with You and Host markers, ping, and
 relay/direct link type) and a CHAT panel (wrapped log, system lines dim, `PageUp`/`PageDown`
-scroll, `Press X to chat` hint: `X` starts typing, `Enter`/`A` sends, `B`/`Esc` cancels).
-Footer keys are `[A] Launch game`, `[X] Chat`, `[Y] Leave room`, `[B] Home`: Launch game
+scroll, `Press X to chat` hint: the chat button starts typing, `Enter`/confirm sends,
+back/`Esc` cancels). Footer keys (device-labelled as above) are Launch game, Chat, Leave room
+and Home: Launch game
 closes the console UI and shows the game immediately while staying in the room (`R3` in game
 reopens the room view), `B` returns to the home screen keeping the room joined, and `Y` opens
 a Leave room confirmation. A dim guidance line reminds players to use the game's own

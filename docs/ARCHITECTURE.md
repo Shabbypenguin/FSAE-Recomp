@@ -249,10 +249,15 @@ issue* button, and TOML settings.
 ### Console UI mode
 
 When `console_ui` is enabled the desktop menu bar is replaced by a controller-first, full-screen
-home screen in the original storybook style: four cards — PLAY, ONLINE, PREFERENCES, QUIT — with the
-selected card in its Link colour (Play green, Online red, Preferences blue, Quit violet). Left/right
-navigate, `A` selects, `B` goes back (on the home screen it closes the Preferences/Online windows);
-Quit needs `A` held for about 1.2 s while a ring fills. Enable it with the `console_ui` key in
+home screen in the original storybook style: four same-sized cards — PLAY, ONLINE, PREFERENCES,
+QUIT (triangle, globe, gear, door icons) — with selection shown only as colour, gold and gem: the
+selected card in its Link colour (Play green, Online red, Preferences blue, Quit violet).
+Left/right navigate; confirm/back follow the last input device and the controller family
+(`SDL_GetGamepadType`: non-Nintendo South confirms / East backs, Nintendo swapped; PlayStation
+labels Cross/Circle/Square/Triangle, Xbox/Nintendo A/B/X/Y at their positions), and keyboard/mouse
+use shows the bound keys (default `X` select, `Z` back). On the home screen back closes the
+Preferences/Online windows. Mouse: click selects, hover (mouse moved) selects, and holding the
+mouse button on Quit fills the ring like the confirm hold (~1.2 s). Enable it with the `console_ui` key in
 `settings.ini`, the **Console UI** checkbox in Preferences > General, or `KQ9E_CONSOLE_UI=1`/`0`
 (persisted to `settings.ini`); building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default
 (console builds). Enabling it switches the Stacked layout to **Single screen** (top screen, main).
@@ -267,19 +272,22 @@ app is unchanged (the game boots straight in, menu bar, `F2`/`F3`). Design mocku
 The ONLINE card (or in-game `R3`) opens the console Online page — full-screen, same storybook style —
 which replaces the desktop Online play window in console mode only. It shows a relay row (name,
 `host:port`, Connecting / Connected / relay error; left/right cycles saved relays) over a parchment
-rooms list (Room / Host / Players / Status; up/down select, `A` joins an open room, a locked room
+rooms list (Room / Host / Players / Status; up/down select, confirm joins an open room, a locked room
 opens a password prompt; refresh on open and every ~2 s; `No rooms yet: create one.` when empty).
-Footer key pills: arrows Select, arrows Relay, `A` Join, `B` Back, `R` Refresh, `X` Relays, `Y`
-Create room. Parchment modal dialogs cover the Relays manager (saved list; `A` Use, `X` Add, `Y`
-Edit, `Start` Delete, `B` Back; add/edit form Name/Address/Port with validation), Create room (Room
-name, Password — blank is open), and the locked-room Password prompt. Text fields use SDL text
-input (soft keyboard where supported).
+Footer key pills (labelled for the last input device, as on the home screen): arrows Select,
+arrows Relay, Join, Back, Refresh, Relays, Create room. Parchment modal dialogs cover the Relays
+manager (saved list; Use, Add, Edit, Delete, Back; add/edit form Name/Address/Port with
+validation), Create room (Room name, Password — blank is open), and the locked-room Password
+prompt. Back/`Esc` cancels a dialog first and only backs out of the page when no dialog is open;
+leaving the page clears dialog state; up/down move between form fields in the pressed direction.
+Create/join reports `Not connected to a relay.`, the relay error, or `No response from relay.`
+after ~3 s, and stays retryable. Text fields use SDL text input (soft keyboard where supported).
 
 Joined, the room view shows room name plus Host / Waiting / In game status, a SEATS panel (gem in
 each player's Link colour, name with You marker, Host marker, ping, link type relay/direct) and a
-CHAT panel (wrapped log, system lines dim, `PageUp`/`PageDown` scroll, `Press X to chat` hint — `X`
-activates the field, type, `Enter`/`A` sends, `B`/`Esc` cancels). Footer: `[A] Launch game`,
-`[X] Chat`, `[Y] Leave room`, `[B] Home`. Launch game closes the console UI and shows the game
+CHAT panel (wrapped log, system lines dim, `PageUp`/`PageDown` scroll, `Press X to chat` hint — the
+chat button activates the field, type, `Enter`/confirm sends, back/`Esc` cancels). Footer
+(device-labelled as above): Launch game, Chat, Leave room, Home. Launch game closes the console UI and shows the game
 immediately while staying in the room (in-game `R3` reopens the view); `B` returns to the home
 screen keeping the room joined; `Y` opens a Leave room confirmation. A dim guidance line points to
 the game's own multiplayer menu in game for creating or joining a group.
