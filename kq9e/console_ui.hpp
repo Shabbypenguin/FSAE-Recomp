@@ -19,7 +19,7 @@ struct PrefRow {
     int percent = 0;
     std::string help;
 };
-struct PrefScreenState { int tab = int(PrefTab::General); int selection = 0; };
+struct PrefScreenState { int tab = int(PrefTab::General); int selection = 0; int scroll = 0; };
 struct PrefInput {
     int tab_delta = 0;
     int move = 0;

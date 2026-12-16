@@ -127,6 +127,13 @@ constexpr int step_prefs_tab(int tab, int delta) {
 constexpr int step_prefs_selection(int selection, int delta, int count) {
     return step_clamped_selection(selection, delta, count);
 }
+constexpr int prefs_scroll(int scroll, int selection, int count, int visible) {
+    visible = std::max(1, visible);
+    scroll = std::clamp(scroll, 0, std::max(0, count - visible));
+    if (selection < scroll) scroll = selection;
+    else if (selection >= scroll + visible) scroll = selection - visible + 1;
+    return std::clamp(scroll, 0, std::max(0, count - visible));
+}
 constexpr int step_prefs_slider(int value, int delta, int minimum, int maximum) {
     return std::clamp(value + delta * 5, minimum, maximum);
 }

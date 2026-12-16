@@ -509,7 +509,9 @@ public:
                     scene == "console-prefs-controls" ? int(kq9e::console_ui::PrefTab::Controls) :
                     int(kq9e::console_ui::PrefTab::General);
                 console_prefs.selection = console_prefs.tab == int(kq9e::console_ui::PrefTab::Audio) ? 1 :
-                    console_prefs.tab == int(kq9e::console_ui::PrefTab::Video) ? 4 : 3;
+                    console_prefs.tab == int(kq9e::console_ui::PrefTab::Video) ? 4 :
+                    console_prefs.tab == int(kq9e::console_ui::PrefTab::Controls) ? 15 : 3;
+                console_prefs.scroll = 0;
             }
             console_room_selection = 0;
             settings.layout = kq9e::Layout::Single;
@@ -670,7 +672,29 @@ kq9e::ui_shot::write_png(renderer, out_path);
                          "Applies linear filtering when Filter is None."}
                     };
                 } else {
-                    rows = {{PrefRowType::Info, "Controls", "", 0, "Coming next"}};
+                    for (int b = 0; b < kq9e::BtnCount; ++b) {
+                        const std::string name = kq9e::button_info(b).name;
+                        const bool capturing = capture_key == b;
+                        rows.push_back({PrefRowType::Text, name + " key",
+                            capturing ? "Press a key..." :
+                                (settings.keys[b] == SDLK_UNKNOWN ? "None" : SDL_GetKeyName(settings.keys[b])), 0,
+                            capturing ? "Press the key to bind. Esc cancels, Backspace clears." :
+                                "Press A, then press the key to bind."});
+                    }
+                    for (int b = 0; b < kq9e::BtnCount; ++b) {
+                        const std::string name = kq9e::button_info(b).name;
+                        const bool capturing = capture_pad == b;
+                        rows.push_back({PrefRowType::Text, name + " pad",
+                            capturing ? "Press a button..." : kq9e::pad_input_label(pad_slot(b), pad_family()), 0,
+                            capturing ? "Press a gamepad button to bind. Esc cancels." :
+                                "Press A, then press a gamepad button to bind."});
+                    }
+                    rows.push_back({PrefRowType::Toggle, "Left stick also moves",
+                        settings.stick_moves ? "On" : "Off", 0, "Use the left stick for menu navigation."});
+                    rows.push_back({PrefRowType::Button, "Reset keyboard", "", 0, "Restore default keyboard bindings."});
+                    rows.push_back({PrefRowType::Button, "Reset gamepad", "", 0, "Restore default gamepad bindings."});
+                    rows.push_back({PrefRowType::Info, "Hotkeys", "", 0,
+                        "F11 fullscreen, F2 cycle layout, F3 swap screens"});
                 }
                 const std::string notice = update_result.state == kq9e::UpdateState::Available
                     ? "Update available: " + update_result.latest_tag : "";
@@ -711,6 +735,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         else if (row == 2) settings.integer_scale = !settings.integer_scale;
                         else if (row == 5) settings.smooth = !settings.smooth;
                         else return;
+                    } else if (console_prefs.tab == int(PrefTab::Controls) && row == 24) {
+                        settings.stick_moves = !settings.stick_moves;
                     } else return;
                     change();
                 };
@@ -748,6 +774,20 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         SDL_StartTextInput(window);
                     } else if (console_prefs.tab == int(PrefTab::General) && row == 3) change_choice(1);
                     else if (console_prefs.tab == int(PrefTab::Video) && row == 3) change_video(row, 1);
+                    else if (console_prefs.tab == int(PrefTab::Controls) && row == 25) {
+                        settings.reset_keys();
+                        change();
+                    } else if (console_prefs.tab == int(PrefTab::Controls) && row == 26) {
+                        settings.reset_pad();
+                        change();
+                    } else if (console_prefs.tab == int(PrefTab::Controls) && row >= 0 && row < kq9e::BtnCount) {
+                        capture_key = row;
+                        capture_pad = -1;
+                    } else if (console_prefs.tab == int(PrefTab::Controls) &&
+                               row >= kq9e::BtnCount && row < 2 * kq9e::BtnCount) {
+                        capture_pad = row - kq9e::BtnCount;
+                        capture_key = -1;
+                    }
                     else toggle(row);
                 }
                 if (events.adjust_row >= 0 && events.adjust_delta) {
@@ -1174,7 +1214,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
         console_prefs_open = true;
     }
 
-    void close_console_prefs() { console_prefs_open = false; }
+    void close_console_prefs() {
+        console_prefs_open = false;
+        capture_key = capture_pad = -1;
+    }
 
     void open_online_dialog(kq9e::console_ui::OnlineDialog dialog) {
         console_online_dialog = {};
@@ -1342,6 +1385,11 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
     void tick_console_ui() {
         if (!settings.console_ui) return;
+        if (capture_key >= 0 || capture_pad >= 0) {
+            console_prefs_input = {};
+            console_last_keys = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | console_pad_buttons();
+            return;
+        }
         const uint32_t keys = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | console_pad_buttons();
         const uint32_t a = kq9e::button_info(kq9e::BtnA).mask;
         const uint32_t b = kq9e::button_info(kq9e::BtnB).mask;

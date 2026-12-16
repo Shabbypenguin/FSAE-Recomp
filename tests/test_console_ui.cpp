@@ -18,6 +18,13 @@ int main() {
               step_prefs_selection(2, 1, 4) == 3 &&
               step_prefs_selection(3, 1, 0) == 0,
           "preferences row selection clamps and handles empty rows");
+    check(prefs_scroll(0, 0, 28, 6) == 0 &&
+              prefs_scroll(0, 8, 28, 6) == 3 &&
+              prefs_scroll(99, 27, 28, 6) == 22 &&
+              prefs_scroll(5, 2, 4, 8) == 0,
+          "preferences scroll keeps selection visible and clamps bounds");
+    check(clamp_room_selection(-3, 29) == 0 && clamp_room_selection(40, 29) == 28,
+          "long preference selection stays within available rows");
     check(step_prefs_slider(50, -1, 0, 100) == 45 &&
               step_prefs_slider(98, 1, 0, 100) == 100 &&
               step_prefs_slider(2, -1, 0, 100) == 0,

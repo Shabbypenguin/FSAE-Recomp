@@ -49,6 +49,7 @@ SCENES = [
     "console-prefs-general",
     "console-prefs-audio",
     "console-prefs-video",
+    "console-prefs-controls",
     "console-online-rooms",
     "console-online-room",
     "console-online-relays-dialog",

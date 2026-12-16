@@ -375,15 +375,18 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
     const ImVec2 plo(px,py),phi(px+pw,py+ph);
     dl->AddRectFilled(plo,phi,parchment,8*s);
     dl->AddRect(plo,phi,IM_COL32(173,145,88,210),8*s,0,1.5f*s);
-    const float row_h=std::min(66*s,std::max(44*s,(ph-70*s)/float(std::max<size_t>(1,rows.size()))));
+    const int visible=std::max(1,int(std::floor((ph-70*s)/(66*s))));
+    state.scroll=prefs_scroll(state.scroll,state.selection,int(rows.size()),visible);
+    const int row_end=std::min(int(rows.size()),state.scroll+visible);
+    const float row_h=std::min(66*s,std::max(44*s,(ph-70*s)/float(std::max(1,row_end-state.scroll))));
     const float row_x=px+22*s,row_w=pw-44*s;
     const ImVec2 mouse=ImGui::GetIO().MousePos;
     const ImVec2 md=ImGui::GetIO().MouseDelta;
     const bool moved=std::abs(md.x)>.1f||std::abs(md.y)>.1f;
     std::vector<ImVec4> row_bounds;
     if(rows.empty()) text(dl,body,18*s,{px+34*s,py+35*s},dark,"No settings");
-    for(size_t i=0;i<rows.size();++i) {
-        const float ry=py+18*s+float(i)*row_h;
+    for(int i=state.scroll;i<row_end;++i) {
+        const float ry=py+18*s+float(i-state.scroll)*row_h;
         const ImVec2 lo(row_x,ry),hi(row_x+row_w,ry+row_h-5*s);
         for (const ImVec4& prior : row_bounds)
             if (lo.x < prior.z && hi.x > prior.x && lo.y < prior.w && hi.y > prior.y)
@@ -429,6 +432,12 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
             if(r.type==PrefRowType::Slider) { events.adjust_row=int(i); events.adjust_delta=mouse.x<(lo.x+hi.x)*.5f?-1:1; }
         }
         if(selected) dl->AddLine({row_x,ry+row_h-2*s},{row_x+row_w,ry+row_h-2*s},IM_COL32(173,145,88,100),1*s);
+    }
+    if(int(rows.size())>visible) {
+        const std::string indicator=std::to_string(state.scroll+1)+"/"+std::to_string(rows.size());
+        const ImVec2 at(px+pw-58*s,py+ph-39*s);
+        text(dl,body,12*s,at,IM_COL32(108,91,57,220),indicator.c_str());
+        check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,12*s,at,indicator.c_str());
     }
     const size_t selected_index=rows.empty()?0:size_t(std::clamp(state.selection,0,int(rows.size())-1));
     if(!rows.empty()&&!rows[selected_index].help.empty())
