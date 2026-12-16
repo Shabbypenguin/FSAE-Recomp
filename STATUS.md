@@ -11,7 +11,7 @@ their own dump.
 | `ctest --test-dir build/release` | **17/17** pass on Windows (counted on Windows; every configured test is ROM-free), including the `native2d` golden pixels, the `console_ui` and `update_check` tests, and the `melonds_patch` guard |
 | Reduced build (`KQ9E_BUILD_GAME=OFF`, release preset) | **13/13** pass from a fresh configure (the reduced set configured when the game targets are omitted) |
 | Copyright guard (`tools/check_no_game_data.py`) | clean over **1,145** files |
-| Docs links (`python tools/check_docs_links.py`) | **97 OK** |
+| Docs links (`python tools/check_docs_links.py`) | **102 OK** |
 | melonDS patch reverse-check | clean against base `48afbe4`; the vendored melonDS gained only a notification hook for channel-enable writes (the patch is zero-context, so the checker uses `--unidiff-zero`) |
 | USA state-hash baseline | reproduces byte for byte (4,240 records, sha256 `9BE8CBCE99A25734A0919492F52DD47FBC5E845C6A38161C7CC36DB6A260430C`) |
 | Audio gains at 100% | bit-identical output; the per-group gains are host settings, never part of savestates or the desync hash |
