@@ -15,6 +15,16 @@ int main() {
     check(clamp_room_selection(-1, 3) == 0 && clamp_room_selection(4, 3) == 2 &&
               clamp_room_selection(1, 0) == 0,
           "room selection clamps and handles empty list");
+    check(wrap_dialog_selection(-1, 3) == 2 && wrap_dialog_selection(3, 3) == 0 &&
+              wrap_dialog_selection(0, 0) == 0, "dialog selection wraps safely");
+    check(valid_relay_form("Relay", "host.example", 1) &&
+              valid_relay_form("Relay", "host.example", 65535) &&
+              !valid_relay_form("", "host.example", 1234) &&
+              !valid_relay_form("   ", "host.example", 1234) &&
+              !valid_relay_form("Relay", "", 1234) &&
+              !valid_relay_form("Relay", "  ", 1234) &&
+              !valid_relay_form("Relay", "host.example", 0) &&
+              !valid_relay_form("Relay", "host.example", 65536), "relay form validation");
     check(kLinkColours[0].r == 0x38 && kLinkColours[0].g == 0xA8 && kLinkColours[0].b == 0x56 &&
               kLinkColours[1].r == 0xCF && kLinkColours[1].g == 0x44 && kLinkColours[1].b == 0x3C &&
               kLinkColours[2].r == 0x3C && kLinkColours[2].g == 0x78 && kLinkColours[2].b == 0xD0 &&

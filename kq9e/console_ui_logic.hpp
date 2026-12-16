@@ -3,6 +3,7 @@
 #include <array>
 #include <algorithm>
 #include <cstdint>
+#include <string_view>
 
 namespace kq9e::console_ui {
 
@@ -20,6 +21,16 @@ constexpr int wrap_selection(int value) {
 }
 constexpr int clamp_room_selection(int value, int count) {
     return count <= 0 ? 0 : (value < 0 ? 0 : (value >= count ? count - 1 : value));
+}
+constexpr int wrap_dialog_selection(int value, int count) {
+    return count <= 0 ? 0 : (value % count + count) % count;
+}
+constexpr bool has_non_space(std::string_view value) {
+    for (char c : value) if (c != ' ' && c != '\t' && c != '\r' && c != '\n') return true;
+    return false;
+}
+constexpr bool valid_relay_form(std::string_view name, std::string_view host, int port) {
+    return has_non_space(name) && has_non_space(host) && port >= 1 && port <= 65535;
 }
 
 struct ChordEvents {

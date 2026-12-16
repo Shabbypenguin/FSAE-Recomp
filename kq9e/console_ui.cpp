@@ -11,7 +11,10 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace kq9e::console_ui {
 namespace {
@@ -240,6 +243,129 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
 
 LayoutStats last_layout_stats() { return g_layout_stats; }
 
+LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState& state) {
+    LayoutStats stats{};
+    state.field_active=false;
+    const ImVec2 viewport = ImGui::GetIO().DisplaySize;
+    const float scale = std::max(.25f, std::min(viewport.x / 1280.f, viewport.y / 800.f));
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0,0), viewport, IM_COL32(0,0,0,155));
+    const float width = std::min(660.f * scale, viewport.x - 40.f * scale);
+    const int relay_rows = std::clamp(std::max(4, int(snapshot.relays.size())), 4, 8);
+    const float relay_list_h = 34.f * scale * float(relay_rows);
+    const float base_h = state.dialog == OnlineDialog::Relays ? 100.f * scale + relay_list_h :
+        state.dialog == OnlineDialog::RelayForm ? 260.f * scale :
+        state.dialog == OnlineDialog::CreateRoom ? 220.f * scale : 180.f * scale;
+    const float height = std::min(base_h * scale, viewport.y - 40.f * scale);
+    ImGui::SetNextWindowPos(ImVec2(viewport.x*.5f, viewport.y*.5f), ImGuiCond_Always, ImVec2(.5f,.5f));
+    ImGui::SetNextWindowSize(ImVec2(width,height), ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(205,187,137,255));
+    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(216,188,99,255));
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(76,58,34,255));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 9.f*scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.f*scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.f*scale,20.f*scale));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(238,224,186,255));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(246,235,207,255));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(250,239,211,255));
+    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, IM_COL32(56,168,86,155));
+    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(186,145,55,255));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(226,208,166,255));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.5f*scale);
+    ImGui::Begin("##console-online-dialog", nullptr, ImGuiWindowFlags_NoDecoration|
+        ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoResize);
+    std::vector<std::pair<ImVec2,ImVec2>> bounds;
+    const auto record = [&] {
+        const ImVec2 lo=ImGui::GetItemRectMin(), hi=ImGui::GetItemRectMax();
+        if(lo.x<0 || lo.y<0 || hi.x>viewport.x || hi.y>viewport.y) ++stats.text_outside;
+        bounds.emplace_back(lo,hi);
+    };
+    const char* heading = state.dialog == OnlineDialog::Relays ? "RELAYS" :
+        state.dialog == OnlineDialog::RelayForm ? (state.edit_index<0 ? "ADD RELAY" : "EDIT RELAY") :
+        state.dialog == OnlineDialog::CreateRoom ? "CREATE ROOM" : "PASSWORD";
+    ImGui::TextColored(ImVec4(.39f,.29f,.12f,1.f), "%s", heading); record();
+    ImGui::Separator(); record();
+    const auto footer_key = [&](const char* key, const char* label) {
+        ImGui::SameLine(0,8.f*scale);
+        const ImVec2 at=ImGui::GetCursorScreenPos();
+        const ImVec2 size((std::strlen(key)>3?42.f:28.f)*scale,24.f*scale);
+        ImDrawList* draw=ImGui::GetWindowDrawList();
+        draw->AddRectFilled(at,ImVec2(at.x+size.x,at.y+size.y),IM_COL32(49,79,53,255),4.f*scale);
+        draw->AddRect(at,ImVec2(at.x+size.x,at.y+size.y),IM_COL32(216,188,99,220),4.f*scale,0,1.f*scale);
+        const ImVec2 ts=font_body()->CalcTextSizeA(12.f*scale,FLT_MAX,0.f,key);
+        draw->AddText(font_body(),12.f*scale,ImVec2(at.x+(size.x-ts.x)*.5f,at.y+(size.y-ts.y)*.5f),
+                      IM_COL32(240,215,131,255),key);
+        ImGui::Dummy(size);
+        record();
+        ImGui::SameLine(0,4.f*scale);
+        ImGui::TextUnformatted(label);
+        record();
+    };
+    if(state.dialog == OnlineDialog::Relays) {
+        const float maximum_list_h=std::max(34.f*scale, height-110.f*scale);
+        const float visible_list_h=std::min(relay_list_h,maximum_list_h);
+        ImGui::BeginChild("##relay-items",ImVec2(0,visible_list_h),ImGuiChildFlags_Borders);
+        ImGui::PushStyleColor(ImGuiCol_Header, IM_COL32(117,133,78,255));
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, IM_COL32(128,145,85,255));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, IM_COL32(102,120,68,255));
+        for(size_t i=0;i<snapshot.relays.size();++i) {
+            if(i>0) ImGui::Spacing();
+            const auto& relay=snapshot.relays[i];
+            const bool selected=int(i)==state.selection;
+            const std::string label=(selected?"> ":"  ")+relay.name+"    "+relay.host+":"+std::to_string(relay.port)+
+                (int(i)==snapshot.relay_index?"   Default":"");
+            ImGui::PushStyleColor(ImGuiCol_Text,selected?IM_COL32(255,232,165,255):IM_COL32(76,58,34,255));
+            if(ImGui::Selectable(label.c_str(),selected,0,ImVec2(0,34.f*scale))) state.selection=int(i);
+            ImGui::PopStyleColor();
+            record();
+        }
+        if(snapshot.relays.empty()) { ImGui::TextDisabled("No saved relays."); record(); }
+        ImGui::PopStyleColor(3);
+        ImGui::EndChild();
+        ImGui::Spacing();
+        footer_key("A","Use"); footer_key("X","Add"); footer_key("Y","Edit");
+        footer_key("Start","Delete"); footer_key("B","Back");
+    } else if(state.dialog == OnlineDialog::RelayForm) {
+        ImGui::TextUnformatted("Name"); record();
+        if(state.focus==0&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1); ImGui::InputText("##relay-name",state.relay_name.data(),state.relay_name.size()); record(); state.field_active|=ImGui::IsItemActive();
+        ImGui::TextUnformatted("Address"); record();
+        if(state.focus==1&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1); ImGui::InputText("##relay-address",state.relay_host.data(),state.relay_host.size()); record(); state.field_active|=ImGui::IsItemActive();
+        ImGui::TextUnformatted("Port"); record();
+        if(state.focus==2&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1); ImGui::InputText("##relay-port",state.relay_port.data(),state.relay_port.size(),ImGuiInputTextFlags_CharsDecimal); record(); state.field_active|=ImGui::IsItemActive();
+        state.applied_focus=state.focus;
+        ImGui::Spacing(); ImGui::Separator();
+        ImGui::Text("Tab / Up-Down: field"); record(); footer_key("A","Save"); footer_key("B","Cancel");
+    } else if(state.dialog == OnlineDialog::CreateRoom) {
+        ImGui::TextUnformatted("Room name"); record();
+        if(state.focus==0&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1); ImGui::InputText("##room-name",state.room_name.data(),state.room_name.size()); record(); state.field_active|=ImGui::IsItemActive();
+        ImGui::TextUnformatted("Password (blank = open)"); record();
+        if(state.focus==1&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1); ImGui::InputText("##room-password",state.password.data(),state.password.size(),ImGuiInputTextFlags_Password); record(); state.field_active|=ImGui::IsItemActive();
+        state.applied_focus=state.focus;
+        ImGui::Spacing(); ImGui::Separator();
+        footer_key("A","Create"); footer_key("B","Cancel");
+    } else {
+        ImGui::TextUnformatted("Password"); record();
+        if(state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1); ImGui::InputText("##join-password",state.password.data(),state.password.size(),ImGuiInputTextFlags_Password); record(); state.field_active|=ImGui::IsItemActive();
+        state.applied_focus=state.focus;
+        ImGui::Spacing(); ImGui::Separator();
+        footer_key("A","Join"); footer_key("B","Cancel");
+    }
+    if(!state.error.empty()) { ImGui::TextColored(ImVec4(.55f,.18f,.12f,1.f),"%s",state.error.c_str()); record(); }
+    for(size_t i=0;i<bounds.size();++i) for(size_t j=i+1;j<bounds.size();++j) {
+        const auto& a=bounds[i]; const auto& b=bounds[j];
+        if(a.first.x<b.second.x&&a.second.x>b.first.x&&a.first.y<b.second.y&&a.second.y>b.first.y) ++stats.overlaps;
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(4);
+    ImGui::PopStyleColor(9);
+    return stats;
+}
+
 void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -284,13 +410,15 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     if(!message.empty()) text(dl,body,14*s,ImVec2(x,top+width*.0f+std::min(440*s,float(snapshot.rooms.size())*rh+65*s)),
                                IM_COL32(177,166,112,255),message.c_str());
     const float keyh=28*s, keyw=30*s, gap=10*s, text_size=15*s;
-    const char* labels[]={"Select","Relay","Join","Back","Refresh"};
+    const char* labels[]={"Select","Relay","Join","Back","Refresh","Relays","Create"};
     const float widths[]={text_width(body,text_size,labels[0]),text_width(body,text_size,labels[1]),
         text_width(body,text_size,labels[2]),text_width(body,text_size,labels[3]),
-        text_width(body,text_size,labels[4])};
+        text_width(body,text_size,labels[4]),text_width(body,text_size,labels[5]),
+        text_width(body,text_size,labels[6])};
     const float group=(2*keyw+4*s+gap+widths[0])+22*s+
         (2*keyw+4*s+gap+widths[1])+22*s+
-        (keyw+gap+widths[2])+22*s+(keyw+gap+widths[3])+22*s+(keyw+gap+widths[4]);
+        (keyw+gap+widths[2])+22*s+(keyw+gap+widths[3])+22*s+(keyw+gap+widths[4])+22*s+
+        (keyw+gap+widths[5])+22*s+(keyw+gap+widths[6]);
     float fx=o.x+(z.x-group)*.5f, fy=o.y+z.y-36*s;
     const auto pill=[&](const char* label,int arrow=0) {
         const ImVec2 lo(fx,fy-keyh), hi(fx+keyw,fy);
@@ -316,7 +444,9 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     pill("",-1); pill("",1); fx-=4*s; caption(labels[1],widths[1]); group_gap();
     pill("A"); caption(labels[2],widths[2]); group_gap();
     pill("B"); caption(labels[3],widths[3]); group_gap();
-    pill("R"); caption(labels[4],widths[4]);
+    pill("R"); caption(labels[4],widths[4]); group_gap();
+    pill("X"); caption(labels[5],widths[5]); group_gap();
+    pill("Y"); caption(labels[6],widths[6]);
 }
 
 }  // namespace kq9e::console_ui

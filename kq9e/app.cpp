@@ -333,6 +333,8 @@ public:
     bool console_online = false;
     int console_room_selection = 0;
     uint64_t console_online_refresh_ms = 0;
+    kq9e::console_ui::OnlineDialogState console_online_dialog;
+    bool console_text_input = false;
     int console_selection = 0;
     uint32_t console_last_keys = 0;
     float console_quit_progress = 0.f;
@@ -448,7 +450,7 @@ public:
             try { float s = std::stof(se); if (s == 1.f || s == 2.f || s == 3.f) ui_scale = int(s); } catch (...) {}
         }
         const bool is_setup = (scene.rfind("setup-", 0) == 0);
-        const bool is_console_scene = scene.rfind("console-home-", 0) == 0 || scene == "console-online-rooms";
+        const bool is_console_scene = scene.rfind("console-home-", 0) == 0 || scene.rfind("console-online-", 0) == 0;
         const bool is_filter_scene = (scene.rfind("filter-", 0) == 0);
         float filter_dst_scale = 2.f;
         bool custom_filter_scale = false;
@@ -486,8 +488,8 @@ public:
         }
         if (is_console_scene) {
             settings.console_ui = true;
-            console_home = scene != "console-online-rooms";
-            console_online = scene == "console-online-rooms";
+            console_home = scene.rfind("console-online-",0) != 0;
+            console_online = scene.rfind("console-online-",0) == 0;
             console_room_selection = 0;
             settings.layout = kq9e::Layout::Single;
             if (scene == "console-home-online") console_selection = 1;
@@ -495,6 +497,18 @@ public:
             else if (scene == "console-home-quit" || scene == "console-home-quit-holding") console_selection = 3;
             else console_selection = 0;
             if (scene == "console-home-quit-holding") console_quit_progress = .55f;
+            if(scene=="console-online-relays-dialog") console_online_dialog.dialog=kq9e::console_ui::OnlineDialog::Relays;
+            else if(scene=="console-online-create-room") console_online_dialog.dialog=kq9e::console_ui::OnlineDialog::CreateRoom;
+            else if(scene=="console-online-password-dialog") console_online_dialog.dialog=kq9e::console_ui::OnlineDialog::Password;
+            if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None) {
+                console_online_dialog.selection=0;
+                if(console_online_dialog.dialog==kq9e::console_ui::OnlineDialog::CreateRoom) {
+                    std::snprintf(console_online_dialog.room_name.data(),console_online_dialog.room_name.size(),"Chambers Run");
+                    std::snprintf(console_online_dialog.password.data(),console_online_dialog.password.size(),"");
+                } else if(console_online_dialog.dialog==kq9e::console_ui::OnlineDialog::Password) {
+                    std::snprintf(console_online_dialog.password.data(),console_online_dialog.password.size(),"");
+                }
+            }
         } else if (scene == "about") {
             show_about = true;
         } else if (scene == "update-notice") {
@@ -582,12 +596,17 @@ kq9e::ui_shot::write_png(renderer, out_path);
         auto draw_frame = [&]() {
             if (console_online && settings.console_ui && !online.snapshot().in_room) {
                 auto snap=online.snapshot();
-                if (scene == "console-online-rooms")
+                if (scene.rfind("console-online-",0)==0)
                     snap.rooms={{"Chambers Run","Hero",2,4,false,false},{"Death Mountain 100%","Link",1,4,true,false},{"Realm of Memories","Zelda",3,4,false,true}};
                 kq9e::console_ui::draw_online(snap,console_room_selection);
+                kq9e::console_ui::LayoutStats stats{};
+                if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None)
+                    stats=kq9e::console_ui::draw_online_dialog(snap,console_online_dialog);
+                sync_console_text_input();
                 if (std::getenv("KQ9E_UI_SHOT")) {
                     std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
-                    log << "scene=" << scene << "\nOVERLAP_COUNT=0\ntext_outside_content=0\n";
+                    log << "scene=" << scene << "\nOVERLAP_COUNT=" << stats.overlaps
+                        << "\ntext_outside_content=" << stats.text_outside << "\n";
                 }
             } else if (console_home && settings.console_ui) {
                 const std::string notice = update_result.state == kq9e::UpdateState::Available
@@ -927,11 +946,127 @@ kq9e::ui_shot::write_png(renderer, out_path);
         }
     }
 
+    void open_online_dialog(kq9e::console_ui::OnlineDialog dialog) {
+        console_online_dialog = {};
+        console_online_dialog.dialog = dialog;
+        console_online_dialog.prior_notice = online.snapshot().notice;
+        if (dialog == kq9e::console_ui::OnlineDialog::RelayForm)
+            std::snprintf(console_online_dialog.relay_port.data(), console_online_dialog.relay_port.size(), "%d", 27400);
+        if (dialog == kq9e::console_ui::OnlineDialog::CreateRoom)
+            std::snprintf(console_online_dialog.room_name.data(), console_online_dialog.room_name.size(), "My room");
+        if (dialog == kq9e::console_ui::OnlineDialog::Password)
+            console_online_dialog.prior_notice = online.snapshot().notice;
+    }
+
+    void close_online_dialog(kq9e::console_ui::OnlineDialog next = kq9e::console_ui::OnlineDialog::None) {
+        if(console_text_input) SDL_StopTextInput(window);
+        console_text_input=false;
+        console_online_dialog.dialog = next;
+        console_online_dialog.error.clear();
+        console_online_dialog.request_sent = false;
+    }
+
+    void sync_console_text_input() {
+        const auto dialog=console_online_dialog.dialog;
+        const bool wants=console_online_dialog.field_active &&
+            (dialog==kq9e::console_ui::OnlineDialog::RelayForm ||
+             dialog==kq9e::console_ui::OnlineDialog::CreateRoom ||
+             dialog==kq9e::console_ui::OnlineDialog::Password);
+        if(wants&&!console_text_input) { SDL_StartTextInput(window); console_text_input=true; }
+        else if(!wants&&console_text_input) { SDL_StopTextInput(window); console_text_input=false; }
+    }
+
+    bool tick_online_dialog(const kq9e::OnlineSnapshot& snap, uint32_t keys, uint32_t prior,
+                            uint32_t a, uint32_t b, uint32_t x, uint32_t y,
+                            uint32_t up, uint32_t down, uint32_t start) {
+        using kq9e::console_ui::OnlineDialog;
+        auto& d = console_online_dialog;
+        if(d.dialog == OnlineDialog::None) {
+            if((keys&x)&&!(prior&x)) { open_online_dialog(OnlineDialog::Relays); return true; }
+            if((keys&y)&&!(prior&y)) { open_online_dialog(OnlineDialog::CreateRoom); return true; }
+            if((keys&a)&&!(prior&a)&&console_room_selection>=0&&console_room_selection<int(snap.rooms.size())) {
+                const auto& room=snap.rooms[size_t(console_room_selection)];
+                if(room.locked) { online.prepare_password_room(console_room_selection); open_online_dialog(OnlineDialog::Password); return true; }
+                if(!room.playing) online.join_room(console_room_selection);
+                return true;
+            }
+            return false;
+        }
+        const bool enter=ImGui::IsKeyPressed(ImGuiKey_Enter,false)||ImGui::IsKeyPressed(ImGuiKey_KeypadEnter,false);
+        const bool escape=ImGui::IsKeyPressed(ImGuiKey_Escape,false);
+        const auto pressed=[&](uint32_t mask) { return (keys&mask)&&!(prior&mask); };
+        const bool cancel=pressed(b)||escape;
+        if(cancel) {
+            if(d.dialog==OnlineDialog::RelayForm) close_online_dialog(OnlineDialog::Relays);
+            else close_online_dialog();
+            return true;
+        }
+        if(d.request_sent) {
+            if(snap.in_room) close_online_dialog();
+            else if(!snap.notice.empty()&&snap.notice!=d.prior_notice) d.error=snap.notice;
+        }
+        const bool confirm=pressed(a)||enter;
+        if(d.dialog==OnlineDialog::Relays) {
+            const int count=int(snap.relays.size());
+            if(pressed(up)) d.selection=kq9e::console_ui::wrap_dialog_selection(d.selection-1,count);
+            if(pressed(down)) d.selection=kq9e::console_ui::wrap_dialog_selection(d.selection+1,count);
+            if(confirm&&count) { online.select_relay(d.selection); close_online_dialog(); }
+            else if(pressed(x)) {
+                d.edit_index=-1; d.relay_name.fill(0); d.relay_host.fill(0);
+                std::snprintf(d.relay_port.data(),d.relay_port.size(),"27400");
+                d.focus=0; d.applied_focus=-1;
+                close_online_dialog(OnlineDialog::RelayForm);
+            } else if(pressed(y)&&count) {
+                d.edit_index=d.selection;
+                d.focus=0; d.applied_focus=-1;
+                const auto& r=snap.relays[size_t(d.selection)];
+                std::snprintf(d.relay_name.data(),d.relay_name.size(),"%s",r.name.c_str());
+                std::snprintf(d.relay_host.data(),d.relay_host.size(),"%s",r.host.c_str());
+                std::snprintf(d.relay_port.data(),d.relay_port.size(),"%u",unsigned(r.port));
+                close_online_dialog(OnlineDialog::RelayForm);
+            } else if(pressed(start)&&count) {
+                if(count==1) d.error="Keep at least one relay.";
+                else { online.remove_relay(d.selection); d.selection=std::min(d.selection,int(snap.relays.size())-2); }
+            }
+        } else if(d.dialog==OnlineDialog::RelayForm) {
+            if(pressed(up)||pressed(down))
+                d.focus=(d.focus+1)%3;
+            if(confirm) {
+                char* end=nullptr; const long port=std::strtol(d.relay_port.data(),&end,10);
+                const bool valid=end!=d.relay_port.data()&&*end=='\0'&&port>=1&&port<=65535&&
+                    kq9e::console_ui::valid_relay_form(d.relay_name.data(),d.relay_host.data(),int(port));
+                if(!valid) d.error="Enter a name, address and port from 1 to 65535.";
+                else {
+                    const bool saved=d.edit_index<0
+                        ? online.add_relay(d.relay_name.data(),d.relay_host.data(),int(port))
+                        : online.save_relay(d.edit_index,d.relay_name.data(),d.relay_host.data(),int(port));
+                    if(saved) close_online_dialog(OnlineDialog::Relays);
+                    else d.error="Could not save relay.";
+                }
+            }
+        } else if(d.dialog==OnlineDialog::CreateRoom||d.dialog==OnlineDialog::Password) {
+            const int fields=d.dialog==OnlineDialog::CreateRoom?2:1;
+            if(pressed(up)||pressed(down))
+                d.focus=(d.focus+1)%fields;
+            if(confirm&&!d.request_sent) {
+                d.prior_notice=snap.notice;
+                d.error.clear();
+                if(d.dialog==OnlineDialog::CreateRoom) {
+                    if(!d.room_name[0]) d.error="Enter a room name.";
+                    else { online.create_room(d.room_name.data(),d.password.data()); d.request_sent=true; }
+                } else { online.join_room_password(d.password.data()); d.request_sent=true; }
+            }
+        }
+        return true;
+    }
+
     void tick_console_ui() {
         if (!settings.console_ui) return;
         const uint32_t keys = (ImGui::GetIO().WantTextInput ? 0 : key_buttons()) | pad_buttons();
         const uint32_t a = kq9e::button_info(kq9e::BtnA).mask;
         const uint32_t b = kq9e::button_info(kq9e::BtnB).mask;
+        const uint32_t x_button = kq9e::button_info(kq9e::BtnX).mask;
+        const uint32_t y_button = kq9e::button_info(kq9e::BtnY).mask;
         const uint32_t left = kq9e::button_info(kq9e::BtnLeft).mask;
         const uint32_t right = kq9e::button_info(kq9e::BtnRight).mask;
         const uint32_t up = kq9e::button_info(kq9e::BtnUp).mask;
@@ -960,7 +1095,17 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
             if (console_online) {
                 const auto snap = online.snapshot();
-                if (snap.in_room) { console_online=false; online.open=true; }
+                if (snap.in_room) {
+                    if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None) close_online_dialog();
+                    console_online=false; online.open=true;
+                }
+                if (tick_online_dialog(snap,keys,console_last_keys,a,b,x_button,y_button,
+                                       kq9e::button_info(kq9e::BtnUp).mask,
+                                       kq9e::button_info(kq9e::BtnDown).mask,
+                                       kq9e::button_info(kq9e::BtnStart).mask)) {
+                    console_last_keys=keys;
+                    return;
+                }
                 if (!snap.relays.empty() && (keys & left) && !(console_last_keys & left))
                     online.select_relay((snap.relay_index + int(snap.relays.size()) - 1) % int(snap.relays.size()));
                 if (!snap.relays.empty() && (keys & right) && !(console_last_keys & right))
@@ -2058,13 +2203,17 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if (console_online && settings.console_ui && !online.snapshot().in_room) {
             online.tick_browser();
             auto snap=online.snapshot();
-            if (std::getenv("KQ9E_UI_SCENE") && std::string(std::getenv("KQ9E_UI_SCENE"))=="console-online-rooms")
+            const char* scene_env=std::getenv("KQ9E_UI_SCENE");
+            if (scene_env && std::string(scene_env).rfind("console-online-",0)==0)
                 snap.rooms={{"Chambers Run","Hero",2,4,false,false},{"Death Mountain 100%","Link",1,4,true,false},{"Realm of Memories","Zelda",3,4,false,true}};
             kq9e::console_ui::draw_online(snap,console_room_selection);
+            kq9e::console_ui::LayoutStats stats{};
+            if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None)
+                stats=kq9e::console_ui::draw_online_dialog(snap,console_online_dialog);
+            sync_console_text_input();
             if (std::getenv("KQ9E_UI_SHOT")) {
                 std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
-                const auto stats = kq9e::console_ui::last_layout_stats();
-                log << "scene=console-online-rooms\nOVERLAP_COUNT=" << stats.overlaps
+                log << "scene=" << (scene_env?scene_env:"console-online-rooms") << "\nOVERLAP_COUNT=" << stats.overlaps
                     << "\ntext_outside_content=" << stats.text_outside << "\n";
             }
         } else if (console_home && settings.console_ui) {

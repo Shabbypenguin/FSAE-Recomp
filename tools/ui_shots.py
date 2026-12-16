@@ -47,6 +47,9 @@ SCENES = [
     "console-home-quit",
     "console-home-quit-holding",
     "console-online-rooms",
+    "console-online-relays-dialog",
+    "console-online-create-room",
+    "console-online-password-dialog",
 ]
 
 ONLINE_REFERENCES = {
@@ -182,6 +185,11 @@ def main():
                                   check=False, timeout=120)
             produced.append(str(outpath))
             if scene.startswith("console-home-"):
+                if proc.returncode:
+                    failures.append(f"{scene}: app exited {proc.returncode}")
+                    print((proc.stderr or "")[-2000:], file=sys.stderr)
+                failures.extend(check_console_layout(outpath))
+            elif scene.startswith("console-online-"):
                 if proc.returncode:
                     failures.append(f"{scene}: app exited {proc.returncode}")
                     print((proc.stderr or "")[-2000:], file=sys.stderr)
