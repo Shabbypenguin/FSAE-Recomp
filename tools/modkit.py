@@ -29,6 +29,7 @@ import ntr_gfx_tool
 import sdat_tool
 import wave_tool
 import zeldat_tool
+import arm9_map_meta
 
 
 def extract_nitrofs(rom_path: Path, out_dir: Path) -> list[Path]:
@@ -242,6 +243,23 @@ def _write_rgb_png(path: Path, width: int, height: int, pixels: list[tuple[int, 
     path.write_bytes(png)
 
 
+
+
+def _old_terrain_preview(preview_path, side, rows):
+    """Fallback colour-index preview (pre-composed era)."""
+    img_side = side * 4
+    pixels = [(0, 0, 0)] * (img_side * img_side)
+    for cy in range(side):
+        for cx in range(side):
+            mid = rows[cy][cx]
+            hsh = hashlib.sha256(str(mid).encode("ascii")).digest()
+            color = (hsh[0], hsh[1], hsh[2])
+            for dy in range(4):
+                for dx in range(4):
+                    pixels[(cy * 4 + dy) * img_side + (cx * 4 + dx)] = color
+    _write_rgb_png(preview_path, img_side, img_side, pixels)
+
+
 def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
     rom_path = Path(rom_path)
     workspace_dir = Path(workspace_dir)
@@ -378,6 +396,17 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
         if src.name.lower() == "zelmap.bin":
             zelmap_src = src
             break
+    # ARM9-derived per-room map metadata (cfg -> tileset group + palette bank).
+    arm9_meta = None
+    arm9_configs = None
+    try:
+        arm9_meta = arm9_map_meta.build_map_metadata(rom_path.read_bytes())
+        arm9_configs = arm9_meta["configs"]
+        arm9_maps = arm9_meta["maps"]
+    except Exception as e:
+        print(f"warning: ARM9 metadata extraction failed: {e}", file=sys.stderr)
+        arm9_maps = {}
+    maps_list = []
     if zelmap_src is not None:
         unpacked_dir = baseline_dir / "unpacked" / zelmap_src.name
         if unpacked_dir.is_dir():
@@ -404,31 +433,77 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
                 edit_path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                 terrain_grids += 1
 
-                # Deterministic colour per metatile id -> 4 px per cell preview PNG.
+                meta = arm9_maps.get(entry_name.split(".")[0]) if arm9_maps else None
+                source = meta.get("source") if meta else None
+                cfg_val = meta.get("cfg") if meta else None
+                group_val = meta.get("group") if meta else None
+                palette_val = meta.get("palette") if meta else None
+
+                # Composed preview PNG from ARM9 metadata; fallback to old index-map if missing.
                 preview_rel = f"edit/terrain/{entry_name}.png"
                 preview_path = workspace_dir / preview_rel
-                img_side = side * 4
-                pixels: list[tuple[int, int, int]] = [(0, 0, 0)] * (img_side * img_side)
-                for cy in range(side):
-                    for cx in range(side):
-                        mid = rows[cy][cx]
-                        hsh = hashlib.sha256(str(mid).encode("ascii")).digest()
-                        color = (hsh[0], hsh[1], hsh[2])
-                        for dy in range(4):
-                            for dx in range(4):
-                                pixels[(cy * 4 + dy) * img_side + (cx * 4 + dx)] = color
-                _write_rgb_png(preview_path, img_side, img_side, pixels)
-                previews.append({"png": preview_rel, "from": edit_rel, "readonly": True})
+                if meta is not None and arm9_configs is not None:
+                    try:
+                        png_bytes = arm9_map_meta.render_room_preview(
+                            workspace_dir, entry_name, meta, arm9_configs
+                        )
+                        preview_path.parent.mkdir(parents=True, exist_ok=True)
+                        preview_path.write_bytes(png_bytes)
+                    except Exception as e:
+                        print(f"warning: composed render failed for {entry_name}: {e}", file=sys.stderr)
+                        # fallback to old preview
+                        _old_preview(preview_path, side, rows)
+                else:
+                    _old_preview(preview_path, side, rows)
 
-                items.append(
-                    {
-                        "edit": edit_rel,
-                        "kind": "terrain_grid_json",
-                        "slot": {"file": zelmap_src.name, "entry": entry_name},
-                        "native": f"baseline/unpacked/{zelmap_src.name}/{entry_name}",
-                        "baseline_sha256": _sha256_file(edit_path),
+                previews.append({
+                    "png": preview_rel,
+                    "from": edit_rel,
+                    "readonly": True,
+                    "cfg": cfg_val,
+                    "group": group_val,
+                    "palette": palette_val,
+                    "source": source,
+                })
+
+                item = {
+                    "edit": edit_rel,
+                    "kind": "terrain_grid_json",
+                    "slot": {"file": zelmap_src.name, "entry": entry_name},
+                    "native": f"baseline/unpacked/{zelmap_src.name}/{entry_name}",
+                    "baseline_sha256": _sha256_file(edit_path),
+                }
+                if meta is not None:
+                    item["room"] = {
+                        "cfg": cfg_val,
+                        "group": group_val,
+                        "palette": palette_val,
+                        "source": source,
+                        "m_idx": meta.get("m_idx"),
                     }
-                )
+                items.append(item)
+
+                # maps.json entry
+                if meta is not None:
+                    maps_list.append({
+                        "entry": entry_name,
+                        "width": side,
+                        "height": side,
+                        "m_idx": meta.get("m_idx"),
+                        "cfg": cfg_val,
+                        "group": group_val,
+                        "palette": "zeldat.bin/%04d.bin" % palette_val if palette_val is not None else None,
+                        "source": source,
+                        "area": meta.get("area"),
+                        "kind": meta.get("kind"),
+                    })
+
+    # Write edit/terrain/maps.json (sorted by entry).
+    if maps_list:
+        maps_list.sort(key=lambda x: x["entry"])
+        maps_path = edit_dir / "terrain" / "maps.json"
+        maps_path.parent.mkdir(parents=True, exist_ok=True)
+        maps_path.write_text(json.dumps(maps_list, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     # Graphics (NCGR/RGCN) for every unpacked archive.
     gfx_count = 0

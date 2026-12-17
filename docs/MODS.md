@@ -81,15 +81,22 @@ What gets converted for editing:
 | `zeldat.bin` tile chunks (entries `0146..0658` except `0638`/`0639`) and `zeldat_us_*.bin` (all entries) | `edit/tilesheets/<file>/<entry>.png` (4bpp, 16 tiles/row, indexed PNG whose palette index == colour index) |
 | Top-level NitroFS files with no converter (`knife_sound.bin`, `pat.bin`, ...) | `edit/raw/<file>` |
 
-The terrain preview PNG is a 4 px/cell index map with one deterministic colour per
-metatile ID. It is a visual aid for editing the grid values, not composed tileset art
-yet. `zeldat` palette chunks and 4bpp tile chunks are now editable (see table above);
-NSCR screens, `zelmap` tileset/screen chunks and other unconverted files stay in
-`baseline/` as untouched native templates. Tilesheets use a fixed 16-colour index ramp
-where the palette index equals the 4bpp colour index - the ramp is a display aid, not
-the game's palette, so edit in indexed mode to preserve indices. Rendering composed
-terrain/sprite frames still needs the ARM9 map/tileset binding (investigation ongoing);
-`zelmap` tileset/screen chunks remain baseline-only for now.
+The terrain preview PNG is now the composed room art: a 16 px/metatile render built
+from the ARM9-derived map metadata (cfg -> tileset group + 2x2 metatile tables +
+`zeldat.bin` palette bank). 711 of the 715 room grids bind directly to an ARM9 config;
+the remaining 4 (`0307`, `0308`, `0759`, `0760`) use a documented nearest/area fallback
+and are marked `"source": "fallback"` in `edit/terrain/maps.json`. Per-room metadata
+(cfg, group, palette entry, source, m_idx, area) lives in `edit/terrain/maps.json`
+(sorted by entry) and is also carried compactly on each `terrain_grid_json` manifest
+item (`room`). Previews are static: they are rendered once at dump time and do **not**
+auto-update when you edit grids, tilesheets or palettes. `zeldat` palette chunks and 4bpp
+tile chunks are editable (see table above); `zelmap` terrain tile chunks are not
+converted yet (tilesheets cover `zeldat` for now) and stay in `baseline/` as untouched
+native templates. Tilesheets use a fixed 16-colour index ramp where the palette index
+equals the 4bpp colour index - the ramp is a display aid, not the game's palette, so edit
+in indexed mode to preserve indices. The ARM9 metadata is derived from your ROM at dump
+time; nothing game-specific beyond the table structure/addresses is hard-coded in the
+repo.
 
 `manifest.json` maps every editable file to its exact game slot (`slot.file`, plus
 `slot.entry` for archive-contained slots), records format/template metadata (palette,
