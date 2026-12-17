@@ -13,6 +13,7 @@ import math
 import shutil
 import struct
 import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -421,6 +422,268 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
     return manifest
 
 
+def _kmsg_patch_bytes(workspace_dir: Path, item: dict) -> bytes | None:
+    """Return a Stage C KMSG patch for a changed kmsg JSON, or None if no semantic diff."""
+    slot = item["slot"]
+    file_name = slot["file"]
+    orig_path = workspace_dir / "rom" / file_name
+    if not orig_path.is_file():
+        raise ValueError(f"original ROM file missing: rom/{file_name}")
+    orig_doc = kmsg_tool.unpack_kmsg(orig_path.read_bytes())
+    edited_path = workspace_dir / item["edit"]
+    edited_doc = json.loads(edited_path.read_text(encoding="utf-8"))
+
+    if not isinstance(edited_doc, dict):
+        raise ValueError("edited KMSG JSON must be an object")
+    allowed_keys = {"format", "version", "unk", "entries"}
+    if set(edited_doc) - allowed_keys:
+        raise ValueError(f"unexpected top-level keys: {sorted(set(edited_doc) - allowed_keys)}")
+
+    if edited_doc.get("format") != orig_doc.get("format"):
+        raise ValueError("KMSG 'format' changed (not representable as a patch)")
+    if edited_doc.get("version") != orig_doc.get("version"):
+        raise ValueError("KMSG 'version' changed (not representable as a patch)")
+    if edited_doc.get("unk") != orig_doc.get("unk"):
+        raise ValueError("KMSG 'unk' changed (not representable as a patch)")
+
+    orig_entries = orig_doc.get("entries", [])
+    edited_entries = edited_doc.get("entries", [])
+    if not isinstance(orig_entries, list) or not isinstance(edited_entries, list):
+        raise ValueError("KMSG 'entries' must be an array")
+
+    orig_by_id: dict[int, dict] = {}
+    for entry in orig_entries:
+        if not isinstance(entry, dict) or "id" not in entry:
+            raise ValueError("invalid original KMSG entry")
+        orig_by_id[int(entry["id"])] = entry
+    edited_by_id: dict[int, dict] = {}
+    for entry in edited_entries:
+        if not isinstance(entry, dict) or "id" not in entry:
+            raise ValueError("invalid edited KMSG entry")
+        eid = int(entry["id"])
+        if eid in edited_by_id:
+            raise ValueError(f"duplicate KMSG entry id {eid}")
+        edited_by_id[eid] = entry
+
+    if set(orig_by_id) != set(edited_by_id):
+        raise ValueError(
+            "KMSG entry ids changed (add/remove is not representable as a patch)"
+        )
+
+    patch_entries: list[dict] = []
+    for eid, orig_entry in orig_by_id.items():
+        edited_entry = edited_by_id[eid]
+        orig_strings = orig_entry.get("strings", {})
+        edited_strings = edited_entry.get("strings", {})
+        if not isinstance(orig_strings, dict) or not isinstance(edited_strings, dict):
+            raise ValueError(f"KMSG entry {eid} strings must be an object")
+        changed_strings: dict[str, str] = {}
+        for lang in set(orig_strings) | set(edited_strings):
+            old_val = orig_strings.get(lang, "")
+            new_val = edited_strings.get(lang, "")
+            if old_val is None:
+                old_val = ""
+            if new_val is None:
+                new_val = ""
+            if not isinstance(old_val, str) or not isinstance(new_val, str):
+                raise ValueError(
+                    f"KMSG entry {eid} language {lang!r} value must be a string"
+                )
+            if new_val != old_val:
+                changed_strings[lang] = new_val
+        if changed_strings:
+            patch_entries.append({"id": eid, "strings": changed_strings})
+
+    if not patch_entries:
+        return None
+    return (json.dumps({"entries": patch_entries}, ensure_ascii=False, indent=2) + "\n").encode(
+        "utf-8"
+    )
+
+
+def build_mod(workspace_dir: Path, mod_dir: Path, name: str | None, author: str | None) -> int:
+    workspace_dir = Path(workspace_dir)
+    mod_dir = Path(mod_dir)
+    manifest_path = workspace_dir / "manifest.json"
+    if not manifest_path.is_file():
+        raise ValueError(f"manifest not found: {manifest_path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    items = manifest.get("items", [])
+
+    outputs: list[tuple[str, bytes]] = []
+    changed_kinds: Counter = Counter()
+
+    # Convert everything in memory first; any failure aborts before writing mod_dir.
+    for item in items:
+        edit_rel = item["edit"]
+        edit_path = workspace_dir / edit_rel
+        if not edit_path.exists():
+            print(f"warning: deleted editable file, skipping: {edit_rel}", file=sys.stderr)
+            continue
+        if edit_path.is_file():
+            current_hash = _sha256_file(edit_path)
+        elif edit_path.is_dir():
+            metrics_path = edit_path / "_metrics.json"
+            current_hash = _sha256_file(metrics_path) if metrics_path.is_file() else None
+        else:
+            current_hash = None
+        if current_hash is not None and current_hash == item.get("baseline_sha256"):
+            continue
+        if current_hash is None:
+            # Unknown directory layout: treat as changed.
+            pass
+
+        kind = item["kind"]
+        slot = item["slot"]
+        file_name = slot["file"]
+        try:
+            if kind == "ncgr_png":
+                native_rel = item.get("native")
+                if not native_rel:
+                    raise ValueError("missing native template path")
+                template = (workspace_dir / native_rel).read_bytes()
+                info = ntr_gfx_tool.parse_ncgr(template)
+                native_w = info["tiles_w"] * 8
+                native_h = info["tiles_h"] * 8
+                if native_w != item.get("width") or native_h != item.get("height"):
+                    raise ValueError(
+                        f"manifest dimensions {item.get('width')}x{item.get('height')} "
+                        f"do not match native {native_w}x{native_h}"
+                    )
+                pal_rel = item.get("palette")
+                if pal_rel:
+                    pal555 = ntr_gfx_tool.parse_nclr((workspace_dir / pal_rel).read_bytes())
+                else:
+                    pal555 = [((i * 31 // 255) * 0x0421) for i in range(256)]
+                out_bytes = ntr_gfx_tool.import_ncgr_from_png(
+                    edit_path, template, pal555, item["width"], item["height"]
+                )
+                out_rel = f"entries/{file_name}/{slot['entry']}"
+
+            elif kind == "terrain_grid_json":
+                doc = json.loads(edit_path.read_text(encoding="utf-8"))
+                if not isinstance(doc, dict):
+                    raise ValueError("terrain JSON must be an object")
+                if doc.get("entry") != slot["entry"]:
+                    raise ValueError(
+                        f"terrain entry {doc.get('entry')!r} does not match slot {slot['entry']!r}"
+                    )
+                width = doc.get("width")
+                height = doc.get("height")
+                values = doc.get("values")
+                if not isinstance(width, int) or not isinstance(height, int) or width <= 0 or height <= 0:
+                    raise ValueError("invalid terrain width/height")
+                if not isinstance(values, list) or len(values) != height:
+                    raise ValueError(f"terrain values must have {height} rows")
+                flat: list[int] = []
+                for row in values:
+                    if not isinstance(row, list) or len(row) != width:
+                        raise ValueError(f"terrain row must have {width} values")
+                    for value in row:
+                        if isinstance(value, bool) or not isinstance(value, int):
+                            raise ValueError("terrain values must be integers")
+                        if value < 0 or value > 65535:
+                            raise ValueError("terrain value out of uint16 range")
+                        flat.append(value)
+                out_bytes = struct.pack(f"<{width * height}H", *flat)
+                native_rel = item.get("native")
+                if native_rel:
+                    native_bytes = (workspace_dir / native_rel).read_bytes()
+                    if len(native_bytes) != len(out_bytes):
+                        raise ValueError(
+                            f"terrain output {len(out_bytes)} bytes != native {len(native_bytes)} bytes"
+                        )
+                out_rel = f"entries/{file_name}/{slot['entry']}"
+
+            elif kind == "kmsg_json":
+                patch_bytes = _kmsg_patch_bytes(workspace_dir, item)
+                if patch_bytes is None:
+                    continue
+                out_bytes = patch_bytes
+                out_rel = f"entries/{file_name}/patch.json"
+
+            elif kind == "wave_wav":
+                params = item.get("params") or {}
+                fmt = params.get("format")
+                rate = params.get("rate")
+                if fmt is None or rate is None:
+                    inferred_fmt, inferred_rate = wave_tool.infer_spec(Path(file_name), None, None)
+                    fmt = inferred_fmt if fmt is None else fmt
+                    rate = inferred_rate if rate is None else rate
+                samples, src_rate = wave_tool.read_wav_mono(edit_path)
+                samples = wave_tool.resample_linear(samples, src_rate, int(rate))
+                if fmt == "adpcm":
+                    out_bytes = wave_tool.encode_ds_adpcm(samples)
+                else:
+                    out_bytes = wave_tool.encode_pcm8(samples)
+                match_size = params.get("match_size")
+                if match_size:
+                    if len(out_bytes) < int(match_size):
+                        out_bytes = out_bytes + b"\x00" * (int(match_size) - len(out_bytes))
+                    elif len(out_bytes) > int(match_size):
+                        out_bytes = out_bytes[: int(match_size)]
+                out_rel = f"rom/{file_name}"
+
+            elif kind == "nftr_dir":
+                out_bytes = nftr_tool.repack_nftr(edit_path)
+                out_rel = f"rom/{file_name}"
+
+            elif kind == "raw_file":
+                out_bytes = edit_path.read_bytes()
+                out_rel = f"rom/{file_name}"
+
+            else:
+                raise ValueError(f"unknown item kind: {kind}")
+
+        except Exception as exc:
+            print(f"error: {edit_rel}: {exc}", file=sys.stderr)
+            return 1
+
+        outputs.append((out_rel, out_bytes))
+        changed_kinds[kind] += 1
+
+    if not outputs:
+        print("no changes")
+        return 0
+
+    mod_dir.mkdir(parents=True, exist_ok=True)
+    mod_ini = mod_dir / "mod.ini"
+    if not mod_ini.exists():
+        mod_name = name or mod_dir.name
+        mod_author = author or "Modder"
+        mod_ini.write_text(
+            f"name={mod_name}\nversion=0.1.0\nauthor={mod_author}\npriority=0\nenabled=true\n",
+            encoding="utf-8",
+        )
+
+    for out_rel, out_bytes in outputs:
+        dst = mod_dir / out_rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(out_bytes)
+
+    # Accept the edited files as the new baseline so a subsequent build with no
+    # further edits reports "no changes".
+    for item in items:
+        edit_path = workspace_dir / item["edit"]
+        if not edit_path.exists():
+            continue
+        if edit_path.is_file():
+            item["baseline_sha256"] = _sha256_file(edit_path)
+        elif edit_path.is_dir():
+            metrics_path = edit_path / "_metrics.json"
+            if metrics_path.is_file():
+                item["baseline_sha256"] = _sha256_file(metrics_path)
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    kind_summary = ", ".join(f"{k}={v}" for k, v in sorted(changed_kinds.items()))
+    print(f"Built mod -> {mod_dir} ({len(outputs)} changed item(s): {kind_summary})")
+    for out_rel, _ in outputs:
+        print(f"  {out_rel}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Four Swords Recomp modding toolkit CLI.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -438,6 +701,12 @@ def main(argv: list[str] | None = None) -> int:
     p_dump = sub.add_parser("dump", help="Dump a ROM into an editable modkit workspace with manifest.")
     p_dump.add_argument("rom", type=Path)
     p_dump.add_argument("workspace_dir", type=Path)
+
+    p_build = sub.add_parser("build", help="Build a per-entry mod from an edited workspace.")
+    p_build.add_argument("workspace_dir", type=Path)
+    p_build.add_argument("mod_dir", type=Path)
+    p_build.add_argument("--name", default=None)
+    p_build.add_argument("--author", default="Modder")
 
     args = ap.parse_args(argv)
     if args.cmd == "extract-rom":
@@ -457,6 +726,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "dump":
         dump_workspace(args.rom, args.workspace_dir)
         return 0
+
+    if args.cmd == "build":
+        return build_mod(args.workspace_dir, args.mod_dir, args.name, args.author)
 
     return 2
 

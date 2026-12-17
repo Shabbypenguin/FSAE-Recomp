@@ -345,6 +345,37 @@ def export_archive_pngs(in_dir: Path, out_dir: Path, on_export=None) -> list[dic
     return exported_meta
 
 
+def import_ncgr_from_png(in_png: Path, template_gfx: bytes, pal555: list[int],
+                        expected_width: int | None = None,
+                        expected_height: int | None = None) -> bytes:
+    """Import an indexed/RGB PNG into an existing NCGR template's pixel data.
+
+    Reuses the same snapping/dimension rules as ``from-png``/``batch-import``:
+    indexed PNGs keep their palette indices, RGB/RGBA colours snap to the
+    nearest original-palette colour, and alpha < 128 becomes index 0.
+    """
+    info = parse_ncgr(template_gfx)
+    width = info["tiles_w"] * 8
+    height = info["tiles_h"] * 8
+    if expected_width is not None and width != expected_width:
+        raise ValueError(
+            f"NCGR width {width} does not match expected {expected_width}"
+        )
+    if expected_height is not None and height != expected_height:
+        raise ValueError(
+            f"NCGR height {height} does not match expected {expected_height}"
+        )
+    indices = png_to_indices(Path(in_png), width, height, pal555, info["bpp"])
+    tile_bytes = _indices_to_tiles(indices, width, height, info["bpp"], info["linear"])
+    if len(tile_bytes) != info["px_size"]:
+        raise ValueError(
+            f"encoded tile size {len(tile_bytes)} != RGCN RAHC size {info['px_size']}"
+        )
+    out = bytearray(template_gfx)
+    out[info["px_offset"] : info["px_offset"] + info["px_size"]] = tile_bytes
+    return bytes(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Convert DS 2D graphics (NCGR/NCLR or raw tiles) <-> PNG.")
     sub = ap.add_subparsers(dest="cmd", required=True)
