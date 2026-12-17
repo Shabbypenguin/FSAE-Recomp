@@ -74,7 +74,9 @@ void tcc_error(void* opaque, const char* message) {
 
 std::string build_module_memory(const fs::path& gen, const fs::path& include, const fs::path& out_module,
                                const Callbacks& cb, float from, float to) {
+    const auto log = [&](const std::string& line) { if (cb.log) cb.log(line); };
     std::string error;
+    log("tcc new");
     TCCState* st = tcc_new();
     if (!st) return "TinyCC could not create a compiler state.";
     tcc_set_error_func(st, &error, tcc_error);
@@ -88,6 +90,7 @@ std::string build_module_memory(const fs::path& gen, const fs::path& include, co
         tcc_add_symbol(st, "memcpy", reinterpret_cast<const void*>(std::memcpy)) < 0 ||
         tcc_add_symbol(st, "memset", reinterpret_cast<const void*>(std::memset)) < 0 ||
         tcc_set_output_type(st, TCC_OUTPUT_MEMORY) < 0) return fail("TinyCC setup failed");
+    log("tcc options ok");
     std::vector<fs::path> sources{gen / "func_table.c"};
     for (int i = 0; i < 64; ++i) {
         char name[32];
@@ -96,14 +99,18 @@ std::string build_module_memory(const fs::path& gen, const fs::path& include, co
     }
     for (size_t i = 0; i < sources.size(); ++i) {
         if (cb.cancel && *cb.cancel) return fail("cancelled");
+        log("tcc compiling " + sources[i].filename().string());
         if (tcc_add_file(st, path_to_utf8(sources[i]).c_str()) < 0)
             return fail("TinyCC failed compiling " + sources[i].filename().string());
         if (cb.progress) cb.progress(from + (to - from) * float(i + 1) / float(sources.size()),
                                      "Building the game (" + std::to_string(i + 1) + " of 65)");
     }
+    log("tcc compiled 65/65");
+    log("tcc relocate");
     if (tcc_relocate(st) < 0) return fail("TinyCC relocation failed");
     if (!tcc_get_symbol(st, NTR_GAME_LOAD_SYMBOL)) return fail("TinyCC did not produce ntr_game_load");
     tcc_delete(st);
+    log("tcc done");
     const char marker[] = "tcc-gen\n";
     if (!write_all(out_module, marker, sizeof(marker) - 1)) return "Cannot write the TinyCC module marker.";
     return {};

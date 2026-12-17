@@ -312,6 +312,27 @@ void handle(int fd, const std::string& root) {
         const std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(body.size()) + "\r\nContent-Disposition: attachment; filename=\"log.txt\"\r\nConnection: close\r\n\r\n";
         send_all(fd,h.data(),h.size()); send_all(fd,body.data(),body.size()); request_log(root, method, path, 200, body.size()); return;
     }
+    if (method == "GET" && (path == "/crash" || path == "/crash-prev")) {
+        const bool previous = path == "/crash-prev";
+        const auto crash_path = std::filesystem::path(root) / "logs" / (previous ? "crash.prev" : "crash.txt");
+        struct stat crash_info{};
+        if (stat(crash_path.c_str(), &crash_info) != 0 || !S_ISREG(crash_info.st_mode)) {
+            response(fd, 404, "Not Found", "text/plain", "no crash report\n");
+            request_log(root, method, path, 404, 16);
+            return;
+        }
+        std::ifstream in(crash_path, std::ios::binary);
+        std::string body((std::istreambuf_iterator<char>(in)), {});
+        const std::string header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " +
+            std::to_string(body.size()) +
+            "\r\nContent-Disposition: attachment; filename=\"" +
+            std::string(previous ? "crash.prev" : "crash.txt") +
+            "\"\r\nConnection: close\r\n\r\n";
+        send_all(fd, header.data(), header.size());
+        send_all(fd, body.data(), body.size());
+        request_log(root, method, path, 200, body.size());
+        return;
+    }
     if (method == "GET" && path == "/debug") {
         bool is_running;
         { std::lock_guard lock(state_mutex); is_running = running; }

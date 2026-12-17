@@ -298,9 +298,9 @@ void* setup_worker_trampoline(void* opaque) {
     return nullptr;
 }
 
-int crash_diagnostic_fd = -1;
 uintptr_t crash_reference = 0;
 char crash_diagnostic_path[1024]{};
+char previous_crash_path[1024]{};
 
 char* append_text(char* out, const char* text) {
     while (*text) *out++ = *text++;
@@ -358,16 +358,17 @@ void crash_signal_handler(int signal_number, siginfo_t* info, void* context) {
         out = append_hex(out, stack[i]);
     }
     *out++ = '\n';
-    if (crash_diagnostic_fd >= 0) {
-        lseek(crash_diagnostic_fd, 0, SEEK_SET);
-        ftruncate(crash_diagnostic_fd, 0);
+    rename(crash_diagnostic_path, previous_crash_path);
+    const int fd = open(crash_diagnostic_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) {
         const size_t size = static_cast<size_t>(out - buffer);
         size_t written = 0;
         while (written < size) {
-            const ssize_t n = write(crash_diagnostic_fd, buffer + written, size - written);
+            const ssize_t n = write(fd, buffer + written, size - written);
             if (n <= 0) break;
             written += static_cast<size_t>(n);
         }
+        close(fd);
     }
 }
 void install_crash_diagnostics(const fs::path& base) {
@@ -375,7 +376,8 @@ void install_crash_diagnostics(const fs::path& base) {
     fs::create_directories(base / "logs", ec);
     const std::string path = kq9e::path_to_utf8(base / "logs" / "crash.txt");
     std::snprintf(crash_diagnostic_path, sizeof(crash_diagnostic_path), "%s", path.c_str());
-    crash_diagnostic_fd = open(crash_diagnostic_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    const std::string previous_path = kq9e::path_to_utf8(base / "logs" / "crash.prev");
+    std::snprintf(previous_crash_path, sizeof(previous_crash_path), "%s", previous_path.c_str());
     crash_reference = reinterpret_cast<uintptr_t>(&setup_worker_trampoline);
     struct sigaction action{};
     action.sa_sigaction = crash_signal_handler;
