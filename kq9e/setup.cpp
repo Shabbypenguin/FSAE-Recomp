@@ -89,6 +89,10 @@ std::string build_module_memory(const fs::path& gen, const fs::path& include, co
     int rc = tcc_set_options(st, "-nostdlib -nostdinc -w");
     log("tcc set_options rc=" + std::to_string(rc));
     if (rc < 0) return fail("TinyCC setup failed");
+    log("tcc options ok");
+    rc = tcc_set_output_type(st, TCC_OUTPUT_MEMORY);
+    log("tcc set_output_type rc=" + std::to_string(rc));
+    if (rc < 0) return fail("TinyCC setup failed");
     rc = tcc_add_include_path(st, path_to_utf8(gen).c_str());
     log("tcc include gen rc=" + std::to_string(rc));
     if (rc < 0) return fail("TinyCC setup failed");
@@ -101,10 +105,6 @@ std::string build_module_memory(const fs::path& gen, const fs::path& include, co
     rc = tcc_add_symbol(st, "memset", reinterpret_cast<const void*>(std::memset));
     log("tcc sym memset rc=" + std::to_string(rc));
     if (rc < 0) return fail("TinyCC setup failed");
-    rc = tcc_set_output_type(st, TCC_OUTPUT_MEMORY);
-    log("tcc set_output_type rc=" + std::to_string(rc));
-    if (rc < 0) return fail("TinyCC setup failed");
-    log("tcc options ok");
     std::vector<fs::path> sources{gen / "func_table.c"};
     for (int i = 0; i < 64; ++i) {
         char name[32];

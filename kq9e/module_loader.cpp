@@ -74,12 +74,12 @@ bool load_module(const std::filesystem::path& path, const std::filesystem::path&
         tcc_delete(st);
         return false;
     };
-    if (tcc_set_options(st, "-nostdlib -nostdinc -w") < 0 ||
-        tcc_add_include_path(st, path_to_utf8(gen).c_str()) < 0 ||
-        tcc_add_include_path(st, path_to_utf8(include).c_str()) < 0 ||
-        tcc_add_symbol(st, "memcpy", reinterpret_cast<const void*>(std::memcpy)) < 0 ||
-        tcc_add_symbol(st, "memset", reinterpret_cast<const void*>(std::memset)) < 0 ||
-        tcc_set_output_type(st, TCC_OUTPUT_MEMORY) < 0) return fail("TinyCC setup failed");
+    if (tcc_set_options(st, "-nostdlib -nostdinc -w") < 0) return fail("TinyCC setup failed");
+    if (tcc_set_output_type(st, TCC_OUTPUT_MEMORY) < 0) return fail("TinyCC setup failed");
+    if (tcc_add_include_path(st, path_to_utf8(gen).c_str()) < 0) return fail("TinyCC setup failed");
+    if (tcc_add_include_path(st, path_to_utf8(include).c_str()) < 0) return fail("TinyCC setup failed");
+    if (tcc_add_symbol(st, "memcpy", reinterpret_cast<const void*>(std::memcpy)) < 0) return fail("TinyCC setup failed");
+    if (tcc_add_symbol(st, "memset", reinterpret_cast<const void*>(std::memset)) < 0) return fail("TinyCC setup failed");
     std::vector<std::filesystem::path> sources{gen / "func_table.c"};
     for (int i = 0; i < 64; ++i) {
         char name[32];
