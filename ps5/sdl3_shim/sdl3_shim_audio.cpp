@@ -31,6 +31,7 @@ int sceUserServiceGetInitialUser(int *);
 namespace {
 constexpr size_t kRingBytes = 512 * 1024;
 constexpr size_t kBlockBytes = 4096; // 1024 frames * 4 bytes (S16 stereo)
+} // namespace
 
 struct SDL_AudioStream {
     std::mutex mtx;
@@ -48,7 +49,8 @@ struct SDL_AudioStream {
     bool output_failed = false;
 };
 
-void close_audio_out(SDL_AudioStream *s) {
+namespace {
+static void close_audio_out(SDL_AudioStream *s) {
 #ifdef __PROSPERO__
     if (s->opened && s->handle >= 0) {
         sceAudioOutClose(s->handle);
@@ -58,7 +60,7 @@ void close_audio_out(SDL_AudioStream *s) {
     s->opened = false;
 }
 
-bool open_audio_out(SDL_AudioStream *s) {
+static bool open_audio_out(SDL_AudioStream *s) {
 #ifdef __PROSPERO__
     sceAudioOutInit();
     int user = -1;
