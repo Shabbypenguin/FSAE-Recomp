@@ -45,6 +45,8 @@ std::thread worker;
 std::string root_dir;
 std::string cached_url;
 std::string last_upload_error;
+std::string uploads_mkdir_result = "not attempted";
+std::mutex manifest_mutex;
 
 bool send_all(int fd, const char* data, size_t size) {
     while (size) {
@@ -85,11 +87,10 @@ void server_log(const std::string& root, const std::string& message) noexcept {
     if (!always && (!enabled || std::strcmp(enabled, "1") != 0)) return;
     try {
         const auto dir = std::filesystem::path(root) / "logs";
-        std::error_code ec;
-        std::filesystem::create_directories(dir, ec);
-        if (ec) return;
+        if (mkdir(dir.c_str(), 0755) != 0 && errno != EEXIST) return;
         std::lock_guard lock(log_mutex);
         const auto path = dir / "rom-server.log";
+        std::error_code ec;
         ec.clear();
         const auto size = std::filesystem::file_size(path, ec);
         const auto mode = !ec && size > 64u * 1024u ? std::ios::trunc : std::ios::app;
@@ -127,21 +128,26 @@ std::string local_ip() {
     }
     close(fd); return ip;
 }
+std::vector<std::filesystem::path> log_candidates(const std::string& root) {
+    const auto pid = std::to_string(getpid());
+    return {std::filesystem::path(root) / "logs" / ("log-" + pid + ".txt"),
+            std::filesystem::path(root) / "logs" / "rom-server.log",
+            std::filesystem::path(root) / "logs" / "ntr-fatal.log",
+            std::filesystem::path(root) / ("log-" + pid + ".txt")};
+}
+bool stat_candidate(const std::filesystem::path& path, struct stat& info) {
+    return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;
+}
 std::filesystem::path newest_log(const std::string& root) {
-    namespace fs = std::filesystem;
-    std::vector<fs::path> candidates;
-    for (const auto& dir : {fs::path(root) / "logs", fs::path(root)}) {
+    std::filesystem::path best;
+    std::filesystem::file_time_type best_time{};
+    for (const auto& path : log_candidates(root)) {
+        struct stat info{};
+        if (!stat_candidate(path, info)) continue;
         std::error_code ec;
-        if (!fs::exists(dir, ec)) continue;
-        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-            const auto n = it->path().filename().string();
-            if (it->is_regular_file(ec) &&
-                ((n.rfind("log-", 0) == 0 && it->path().extension() == ".txt") ||
-                 n == "ntr-fatal.log" || n == "rom-server.log")) candidates.push_back(it->path());
-        }
+        const auto mtime = std::filesystem::last_write_time(path, ec);
+        if (!ec && (best.empty() || mtime > best_time)) { best = path; best_time = mtime; }
     }
-    fs::path best; std::filesystem::file_time_type time{};
-    for (const auto& p : candidates) { std::error_code ec; auto t = fs::last_write_time(p, ec); if (!ec && (best.empty() || t > time)) { best = p; time = t; } }
     return best;
 }
 std::string directory_listing(const std::filesystem::path& dir) {
@@ -167,31 +173,20 @@ std::string no_log_diagnostics(const std::string& root) {
     const bool logs_exists = fs::is_directory(fs::path(root) / "logs", ec);
     ec.clear();
     const bool uploads_exists = fs::is_directory(fs::path(root) / "uploads", ec);
-    std::string files;
-    std::string root_files;
-    ec.clear();
-    const fs::path logs = fs::path(root) / "logs";
-    if (fs::is_directory(logs, ec)) {
-        for (fs::directory_iterator it(logs, ec), end; !ec && it != end; it.increment(ec)) {
-            if (!files.empty()) files += ",";
-            files += it->path().filename().string();
-        }
-    }
-    ec.clear();
-    if (fs::is_directory(root, ec)) {
-        for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
-            if (!root_files.empty()) root_files += ",";
-            root_files += it->path().filename().string();
-        }
-    }
     std::string upload_error;
-    { std::lock_guard lock(state_mutex); upload_error = last_upload_error; }
+    std::string mkdir_result;
+    { std::lock_guard lock(state_mutex); upload_error = last_upload_error; mkdir_result = uploads_mkdir_result; }
     std::string body = "no log yet\nroot=" + root + "\nlogs_exists=" + (logs_exists ? "yes" : "no") +
-           "\nlogs_files=" + (files.empty() ? "(none)" : files) +
-           "\nroot_files=" + (root_files.empty() ? "(none)" : root_files) +
            "\nuploads_exists=" + (uploads_exists ? "yes" : "no") +
            "\nupload_error=" + (upload_error.empty() ? "(none)" : upload_error) +
+           "\nuploads_mkdir=" + mkdir_result +
            "\nfilesystem_error=" + (ec ? ec.message() : "(none)") + "\n";
+    for (const auto& candidate : log_candidates(root)) {
+        struct stat info{};
+        const bool exists = stat(candidate.c_str(), &info) == 0 && S_ISREG(info.st_mode);
+        body += "cand=" + candidate.string() + " exists=" + (exists ? "y" : "n") +
+                " size=" + std::to_string(exists ? info.st_size : 0) + "\n";
+    }
 #ifdef __PROSPERO__
     const char *report = ps5_shim_basepath_report();
     body += "base_probe:\n";
@@ -212,6 +207,39 @@ void request_log(const std::string& root, const std::string& method, const std::
                  int status, size_t bytes) {
     server_log(root, method + " " + path + " -> " + std::to_string(status) +
                      " bytes=" + std::to_string(bytes));
+}
+void write_upload_manifest(const std::string& root, const std::filesystem::path& file, size_t size) noexcept {
+    try {
+        std::lock_guard lock(manifest_mutex);
+        std::error_code ec;
+        const auto absolute = std::filesystem::absolute(file, ec);
+        const std::string file_path = (ec ? file : absolute).string();
+        const auto manifest = std::filesystem::path(root) / "latest.txt";
+        const auto part = std::filesystem::path(root) / "latest.txt.part";
+        {
+            errno = 0;
+            std::ofstream out(part, std::ios::binary | std::ios::trunc);
+            if (!out) {
+                server_log(root, "manifest write failed: " + std::string(std::strerror(errno ? errno : EIO)));
+                return;
+            }
+            out << file_path << '\n' << size << '\n';
+            out.flush();
+            if (!out) {
+                out.close();
+                unlink(part.c_str());
+                server_log(root, "manifest write failed: stream error");
+                return;
+            }
+        }
+        if (rename(part.c_str(), manifest.c_str()) != 0) {
+            const std::string error = std::strerror(errno);
+            unlink(part.c_str());
+            server_log(root, "manifest rename failed: " + error);
+        }
+    } catch (...) {
+        server_log(root, "manifest write failed: exception");
+    }
 }
 void handle(int fd, const std::string& root) {
     timeval timeout{10, 0};
@@ -251,7 +279,6 @@ void handle(int fd, const std::string& root) {
     }
     if (expect_continue && method == "PUT") send_all(fd, "HTTP/1.1 100 Continue\r\n\r\n", 25);
     if (method != "GET" && method != "PUT") { response(fd,405,"Method Not Allowed","text/plain","method not allowed\n"); request_log(root, method, path, 405, 18); return; }
-    if (method == "GET" && path == "/") { const auto body = page(); response(fd,200,"OK","text/html; charset=utf-8",body); request_log(root, method, path, 200, body.size()); return; }
     if (method == "GET" && path == "/log") {
         auto p = newest_log(root); if (p.empty()) { const auto body = no_log_diagnostics(root); response(fd,404,"Not Found","text/plain",body); request_log(root, method, path, 404, body.size()); return; }
         std::ifstream in(p, std::ios::binary); std::string body((std::istreambuf_iterator<char>(in)), {});
@@ -277,6 +304,28 @@ void handle(int fd, const std::string& root) {
                 " logs_is_directory=" + (logs_dir_exists ? "yes" : "no") + "\n";
         body += "uploads_exists=" + std::string(uploads_exists ? "yes" : "no") +
                 " uploads_is_directory=" + (uploads_dir_exists ? "yes" : "no") + "\n";
+        std::string manifest_content;
+        std::string manifest_path;
+        const auto manifest = std::filesystem::path(root) / "latest.txt";
+        std::ifstream manifest_file(manifest, std::ios::binary);
+        if (manifest_file && std::getline(manifest_file, manifest_content)) {
+            if (!manifest_content.empty() && manifest_content.back() == '\r') manifest_content.pop_back();
+            manifest_path = manifest.string();
+        }
+        struct stat manifest_stat{};
+        const bool manifest_exists = stat(manifest.c_str(), &manifest_stat) == 0 && S_ISREG(manifest_stat.st_mode);
+        body += "manifest=" + (manifest_path.empty() ? std::string("(none)") : manifest_path) +
+                " exists=" + (manifest_exists ? "yes" : "no") +
+                " content=" + (manifest_content.empty() ? "(none)" : manifest_content) + "\n";
+        std::string mkdir_result;
+        { std::lock_guard lock(state_mutex); mkdir_result = uploads_mkdir_result; }
+        body += "uploads_mkdir=" + mkdir_result + "\n";
+        for (const auto& candidate : log_candidates(root)) {
+            struct stat info{};
+            const bool exists = stat(candidate.c_str(), &info) == 0 && S_ISREG(info.st_mode);
+            body += "cand=" + candidate.string() + " exists=" + (exists ? "y" : "n") +
+                    " size=" + std::to_string(exists ? info.st_size : 0) + "\n";
+        }
         body += directory_listing(root);
         body += directory_listing(std::filesystem::path(root) / "logs");
         body += directory_listing(std::filesystem::path(root) / "uploads");
@@ -290,22 +339,30 @@ void handle(int fd, const std::string& root) {
         request_log(root, method, path, 200, body.size());
         return;
     }
+    if (method == "GET" && (path.empty() || path == "/" || path == "/index.html" ||
+                            path.back() == '/' || path.find('.') == std::string::npos)) {
+        const auto body = page();
+        response(fd,200,"OK","text/html; charset=utf-8",body);
+        request_log(root, method, path, 200, body.size());
+        return;
+    }
     if (method != "PUT" || path.rfind("/upload/",0) != 0) { response(fd,404,"Not Found","text/plain","not found\n"); request_log(root, method, path, 404, 10); return; }
     std::string name = path.substr(8); auto q = name.find('?'); if (q != std::string::npos) name.resize(q);
     const auto slash = name.find_last_of("/\\"); if (slash != std::string::npos) name.erase(0, slash + 1);
     if (!valid_name(name)) { response(fd,400,"Bad Request","text/plain","bad filename\n"); request_log(root, method, path, 400, 13); return; }
     constexpr size_t max_size = 256u * 1024u * 1024u;
     if (!has_length || length > max_size) { const int status = length > max_size ? 413 : 400; response(fd,status,length > max_size ? "Payload Too Large" : "Bad Request","text/plain","invalid content length\n"); request_log(root, method, path, status, 24); return; }
-    namespace fs = std::filesystem; std::error_code ec; fs::create_directories(fs::path(root)/"uploads",ec);
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(fs::path(root) / "uploads", ec);
+    const bool use_uploads_dir = !ec;
     if (ec) {
         const std::string error = ec.message();
         { std::lock_guard lock(state_mutex); last_upload_error = error; }
-        server_log(root, "PUT " + name + " create_directories failed: " + error);
-        response(fd, 500, "Internal Server Error", "text/plain", "write failed: " + error + "\n");
-        request_log(root, method, path, 500, 0);
-        return;
+        server_log(root, "uploads directory unavailable; storing at root: " + error);
     }
-    const fs::path final = fs::path(root)/"uploads"/name, part = final.string()+".part";
+    const fs::path final = (use_uploads_dir ? fs::path(root) / "uploads" : fs::path(root)) / name;
+    const fs::path part = final.string() + ".part";
     int out = open(part.c_str(), O_CREAT|O_TRUNC|O_WRONLY, 0644);
     if (out < 0) {
         const std::string error = std::strerror(errno);
@@ -315,7 +372,7 @@ void handle(int fd, const std::string& root) {
         request_log(root, method, path, 500, 0);
         return;
     }
-    { std::lock_guard lock(state_mutex); last_upload_error.clear(); }
+    if (use_uploads_dir) { std::lock_guard lock(state_mutex); last_upload_error.clear(); }
     server_log(root, "upload start " + name + " bytes=" + std::to_string(length));
     timeval body_timeout{60, 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &body_timeout, sizeof(body_timeout));
@@ -349,6 +406,7 @@ void handle(int fd, const std::string& root) {
         return;
     }
     response(fd,200,"OK","text/plain","ok\n");
+    write_upload_manifest(root, final, length);
     server_log(root, "upload finish " + name + " bytes=" + std::to_string(length));
     request_log(root, method, path, 200, length);
 }
@@ -414,6 +472,16 @@ bool rom_server_start(const std::string& base_dir, int port) {
     std::lock_guard lock(state_mutex); if (running) return true;
     std::signal(SIGPIPE, SIG_IGN);
     root_dir=base_dir;
+    const auto uploads_dir = (std::filesystem::path(root_dir) / "uploads").string();
+    if (mkdir(uploads_dir.c_str(), 0755) == 0) {
+        uploads_mkdir_result = "ok";
+    } else {
+        const int error = errno;
+        struct stat info{};
+        uploads_mkdir_result = error == EEXIST && stat(uploads_dir.c_str(), &info) == 0 && S_ISDIR(info.st_mode)
+                                   ? "ok"
+                                   : std::string("error: ") + std::strerror(error);
+    }
     for(int candidate=port;candidate<=port+3;++candidate){
         int fd=socket(AF_INET,SOCK_STREAM,0); if(fd<0) continue;
         int yes=1; setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof(yes)); sockaddr_in addr{}; addr.sin_family=AF_INET;addr.sin_addr.s_addr=htonl(INADDR_ANY);addr.sin_port=htons(static_cast<uint16_t>(candidate));

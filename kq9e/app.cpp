@@ -3039,26 +3039,70 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
     Uint64 next_upload_scan = 0;
     auto scan_uploads = [&] {
         if (dev || running) return;
+        auto consider_upload = [&](const fs::path& path, uintmax_t expected_size) {
+            std::string ext = path.extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (ext != ".nds" && ext != ".srl" && ext != ".dsi" && ext != ".cia") return false;
+            std::error_code ec;
+            if (!fs::is_regular_file(path, ec) || ec) return false;
+            const auto size = fs::file_size(path, ec);
+            if (ec || size != expected_size) return false;
+            const auto mtime = fs::last_write_time(path, ec);
+            if (ec) return false;
+            if (path == last_upload_path && size == last_upload_size && mtime == last_upload_mtime) return true;
+            last_upload_path = path;
+            last_upload_size = size;
+            last_upload_mtime = mtime;
+            inspect(path);
+            return true;
+        };
+        const fs::path manifest = base / "latest.txt";
+        if (FILE* file = std::fopen(manifest.string().c_str(), "rb")) {
+            char buffer[1024];
+            const size_t count = std::fread(buffer, 1, sizeof(buffer), file);
+            const bool read_ok = std::ferror(file) == 0;
+            std::fclose(file);
+            if (read_ok) {
+                const std::string contents(buffer, count);
+                const auto first_newline = contents.find('\n');
+                const auto second_newline = first_newline == std::string::npos
+                                                ? std::string::npos
+                                                : contents.find('\n', first_newline + 1);
+                if (first_newline != std::string::npos) {
+                    std::string file_name = contents.substr(0, first_newline);
+                    std::string size_line = contents.substr(first_newline + 1,
+                        (second_newline == std::string::npos ? contents.size() : second_newline) - first_newline - 1);
+                    if (!file_name.empty() && file_name.back() == '\r') file_name.pop_back();
+                    if (!size_line.empty() && size_line.back() == '\r') size_line.pop_back();
+                    bool parsed_manifest = false;
+                    try {
+                        const auto expected_size = std::stoull(size_line);
+                        parsed_manifest = true;
+                        const fs::path upload_path(file_name);
+                        std::string base_prefix = base.lexically_normal().string();
+                        if (base_prefix.empty() || (base_prefix.back() != '/' && base_prefix.back() != '\\'))
+                            base_prefix.push_back(fs::path::preferred_separator);
+                        const std::string normalized_path = upload_path.lexically_normal().string();
+                        if (upload_path.is_absolute() && normalized_path.rfind(base_prefix, 0) == 0 &&
+                            consider_upload(upload_path, expected_size))
+                            return;
+                    } catch (...) {
+                    }
+                    // A readable manifest is authoritative; don't inspect unrelated stale files.
+                    if (parsed_manifest) return;
+                }
+            }
+        }
         const fs::path uploads = base / "uploads";
         std::error_code ec;
         if (!fs::is_directory(uploads, ec)) return;
         for (fs::directory_iterator it(uploads, ec), end; !ec && it != end; it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
             const fs::path path = it->path();
-            std::string ext = path.extension().string();
-            std::transform(ext.begin(), ext.end(), ext.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (ext != ".nds" && ext != ".srl" && ext != ".dsi" && ext != ".cia") continue;
             const auto size = it->file_size(ec);
             if (ec) { ec.clear(); continue; }
-            const auto mtime = it->last_write_time(ec);
-            if (ec) { ec.clear(); continue; }
-            if (path == last_upload_path && size == last_upload_size && mtime == last_upload_mtime) continue;
-            last_upload_path = path;
-            last_upload_size = size;
-            last_upload_mtime = mtime;
-            inspect(path);
-            break;
+            if (consider_upload(path, size)) break;
         }
     };
     auto pick = [&] {
