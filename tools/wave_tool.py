@@ -47,8 +47,23 @@ def decode_pcm8(raw: bytes) -> list[int]:
     return [struct.unpack_from("b", raw, i)[0] * 256 for i in range(len(raw))]
 
 
+def decode_pcm16(raw: bytes) -> list[int]:
+    n = len(raw) // 2
+    return list(struct.unpack(f"<{n}h", raw[: n * 2]))
+
+
 def encode_pcm8(samples: list[int]) -> bytes:
     out = bytearray(max(-128, min(127, (s + 128) >> 8)) & 0xFF for s in samples)
+    while len(out) % 4 != 0:
+        out.append(0)
+    return bytes(out)
+
+
+def encode_pcm16(samples: list[int]) -> bytes:
+    out = bytearray()
+    for s in samples:
+        v = max(-32768, min(32767, int(s)))
+        out += struct.pack("<h", v)
     while len(out) % 4 != 0:
         out.append(0)
     return bytes(out)
