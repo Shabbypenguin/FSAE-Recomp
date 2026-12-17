@@ -436,7 +436,7 @@ void redirect_stderr_to_file(const fs::path& base) {
 class App final : public ntr::Host {
 public:
     // Paths
-    fs::path base, settings_path, save_path, backup_dir;
+    fs::path base, data_dir, settings_path, save_path, backup_dir;
     // SDL
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
@@ -957,7 +957,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         static const SDL_DialogFileFilter filters[] = {{"Save files", "sav"}};
         void* request = begin_dialog(dialog, DlgExport);
         if (!request) return;
-        const std::string def = kq9e::path_to_utf8(base / ("FourSwords-" + timestamp() + ".sav"));
+        const std::string def = kq9e::path_to_utf8(data_dir / ("FourSwords-" + timestamp() + ".sav"));
         SDL_ShowSaveFileDialog(dialog_done, request, window, filters, 1, def.c_str());
     }
 
@@ -1934,7 +1934,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
             if (ImGui::MenuItem("Open mods folder")) {
                 std::error_code ec;
-                const fs::path dir = mods_dir.empty() ? (base / "mods") : mods_dir;
+                const fs::path dir = mods_dir.empty() ? (data_dir / "mods") : mods_dir;
                 fs::create_directories(dir, ec);
                 SDL_OpenURL(("file:///" + dir.generic_string()).c_str());
             }
@@ -3174,7 +3174,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                     sh.region_code = code;
                 };
                 cb.cancel = &cancel;
-                const std::string err = kq9e::setup::run(base, rom, cb);
+                const std::string err = kq9e::setup::run(app.base, app.data_dir, rom, cb);
                 std::lock_guard<std::mutex> l(sh.m);
                 sh.error = err;
                 sh.ok = err.empty();
@@ -3266,7 +3266,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             inspect(path);
             return true;
         };
-        const fs::path manifest = base / "latest.txt";
+        const fs::path manifest = app.data_dir / "latest.txt";
         if (FILE* file = std::fopen(manifest.string().c_str(), "rb")) {
             char buffer[1024];
             const size_t count = std::fread(buffer, 1, sizeof(buffer), file);
@@ -3303,7 +3303,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                 }
             }
         }
-        const fs::path uploads = base / "uploads";
+        const fs::path uploads = app.data_dir / "uploads";
         std::error_code ec;
         if (!fs::is_directory(uploads, ec)) return;
         for (fs::directory_iterator it(uploads, ec), end; !ec && it != end; it.increment(ec)) {
@@ -3871,36 +3871,13 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
 int main(int argc, char** argv) {
     const char* base_c = SDL_GetBasePath();
     const fs::path base = base_c ? kq9e::path_from_utf8(base_c) : fs::current_path();
-#ifdef __PROSPERO__
-    install_crash_diagnostics(base);
-    install_exit_marker(base);
-    redirect_stderr_to_file(base);
-    std::set_terminate([] {
-        std::string msg;
-        try {
-            std::rethrow_exception(std::current_exception());
-        } catch (const std::exception& e) {
-            msg = std::string("std::terminate: ") + e.what() + "\n";
-        } catch (...) {
-            msg = "std::terminate: unknown exception\n";
-        }
-        if (msg.empty()) msg = "std::terminate\n";
-        (void)!::write(STDERR_FILENO, msg.c_str(), msg.size());
-        ::abort();
-    });
-    [[maybe_unused]] MainExitMarker main_exit_marker;
-#endif
-    struct RomServerShutdown {
-        ~RomServerShutdown() { kq9e::rom_server_stop(); }
-    } rom_server_shutdown;
-    kq9e::rom_server_start(kq9e::path_to_utf8(base));
-    const kq9e::AppPaths app_paths_ = kq9e::app_paths(base);
-    const fs::path module_path = app_paths_.module, rom_path = app_paths_.rom;
     bool setup_only = false, setup_and_run = false;
     kq9e::setup::ModuleTarget setup_target = kq9e::setup::ModuleTarget::Native;
     std::optional<uint8_t> requested_setup_language;
     fs::path setup_rom_arg, cli_rom_arg, cli_mods_dir;
     bool has_cli_mods_dir = false;
+    fs::path cli_data;
+    bool has_cli_data = false;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--setup-only") || !std::strcmp(argv[i], "--setup-and-run")) {
             setup_only = !std::strcmp(argv[i], "--setup-only");
@@ -3924,10 +3901,46 @@ int main(int argc, char** argv) {
                 cli_mods_dir = kq9e::path_from_utf8(argv[++i]);
                 has_cli_mods_dir = true;
             }
+        } else if (!std::strcmp(argv[i], "--data") || !std::strncmp(argv[i], "--data=", 7)) {
+            if (argv[i][6] == '=') {
+                const fs::path v = kq9e::path_from_utf8(argv[i] + 7);
+                if (!v.empty()) { cli_data = v; has_cli_data = true; }
+            } else if (i + 1 < argc) {
+                const fs::path v = kq9e::path_from_utf8(argv[++i]);
+                if (!v.empty()) { cli_data = v; has_cli_data = true; }
+            }
         } else if (cli_rom_arg.empty() && argv[i][0] != '-') {
             cli_rom_arg = kq9e::path_from_utf8(argv[i]);
         }
     }
+    const char* rl_data = std::getenv("RECOMPLAUNCHER_DATA");
+    const fs::path data_dir = kq9e::resolve_data_dir(base, has_cli_data ? &cli_data : nullptr, rl_data ? rl_data : "");
+    { std::error_code data_ec; fs::create_directories(data_dir, data_ec); }
+#ifdef __PROSPERO__
+    install_crash_diagnostics(data_dir);
+    install_exit_marker(data_dir);
+    redirect_stderr_to_file(data_dir);
+    std::set_terminate([] {
+        std::string msg;
+        try {
+            std::rethrow_exception(std::current_exception());
+        } catch (const std::exception& e) {
+            msg = std::string("std::terminate: ") + e.what() + "\n";
+        } catch (...) {
+            msg = "std::terminate: unknown exception\n";
+        }
+        if (msg.empty()) msg = "std::terminate\n";
+        (void)!::write(STDERR_FILENO, msg.c_str(), msg.size());
+        ::abort();
+    });
+    [[maybe_unused]] MainExitMarker main_exit_marker;
+#endif
+    struct RomServerShutdown {
+        ~RomServerShutdown() { kq9e::rom_server_stop(); }
+    } rom_server_shutdown;
+    kq9e::rom_server_start(kq9e::path_to_utf8(data_dir));
+    const kq9e::AppPaths app_paths_ = kq9e::app_paths(data_dir);
+    const fs::path module_path = app_paths_.module, rom_path = app_paths_.rom;
 #ifdef _WIN32
     if (setup_only || setup_and_run) {
         if (!AttachConsole(ATTACH_PARENT_PROCESS) && GetLastError() != ERROR_ACCESS_DENIED)
@@ -3945,13 +3958,14 @@ int main(int argc, char** argv) {
 
     App app;
     app.base = base;
+    app.data_dir = data_dir;
     app.settings_path = app_paths_.settings;
 #ifdef _WIN32
     const unsigned long log_pid = GetCurrentProcessId();
 #else
     const long log_pid = (long)getpid();
 #endif
-    const fs::path log_dir = base / "logs";
+    const fs::path log_dir = data_dir / "logs";
     std::error_code log_ec;
     fs::create_directories(log_dir, log_ec);
     const std::string current_log_name = "log-" + std::to_string(log_pid) + ".txt";
@@ -3975,7 +3989,7 @@ int main(int argc, char** argv) {
         }
     });
     app.save_path = app_paths_.save;
-    app.backup_dir = base / "saves" / "backups";
+    app.backup_dir = data_dir / "saves" / "backups";
     app.settings = kq9e::load_settings(app.settings_path, preferred_ui_language());
     if (const auto console_env = kq9e::parse_console_ui_env(std::getenv("KQ9E_CONSOLE_UI"))) {
         app.settings.console_ui = *console_env;
@@ -4008,13 +4022,13 @@ int main(int argc, char** argv) {
         kq9e::setup::Callbacks cb;
         cb.progress = [](float, const std::string& step) { setup_output(false, step); };
         cb.log = [](const std::string& line) { setup_output(false, line); };
-        const std::string error = kq9e::setup::run(base, setup_rom_arg, cb, setup_target);
+        const std::string error = kq9e::setup::run(base, data_dir, setup_rom_arg, cb, setup_target);
         if (!error.empty()) {
             setup_output(true, error);
             return 1;
         }
         if (setup_target == kq9e::setup::ModuleTarget::ElfPs5)
-            setup_output(false, "PS5 module written to " + kq9e::path_to_utf8(base / "ps5" / "game") + " (kq9e_game.elf)");
+            setup_output(false, "PS5 module written to " + kq9e::path_to_utf8(data_dir / "ps5" / "game") + " (kq9e_game.elf)");
         if (setup_only) return 0;
     }
     if (!app.init()) return 1;
@@ -4026,7 +4040,7 @@ int main(int argc, char** argv) {
     // The unattended option intentionally performs setup without the interactive confirmation state.
     if (setup_and_run) cli_rom_arg.clear();
     // A ROM path on the command line (or dropped on the program) sets the game up without asking.
-    setup_status = kq9e::setup::check(base);
+    setup_status = kq9e::setup::check(data_dir);
     if (!setup_status.ready) {
         const auto& st = setup_status;
         const fs::path initial_rom = cli_rom_arg;
@@ -4034,7 +4048,7 @@ int main(int argc, char** argv) {
             app.shutdown();
             return 0;
         }
-        setup_status = kq9e::setup::check(base);
+        setup_status = kq9e::setup::check(data_dir);
     }
     app.enumerate_gamepads();
     }
@@ -4057,7 +4071,7 @@ int main(int argc, char** argv) {
         app.boot_language = 1;
     }
     // [MODS] Scan base/mods (or --mods-dir / KQ9E_MODS_DIR), apply NitroFS overrides, and share mod hash with netplay.
-    app.mods_dir = kq9e::mods::resolve_mods_dir(has_cli_mods_dir ? &cli_mods_dir : nullptr, base / "mods");
+    app.mods_dir = kq9e::mods::resolve_mods_dir(has_cli_mods_dir ? &cli_mods_dir : nullptr, data_dir / "mods");
     kq9e::mods::ModSet mod_set = kq9e::mods::scan_mods(app.mods_dir);
     app.mod_ui_set = kq9e::mods::scan_mods(app.mods_dir, true);
     {
@@ -4072,7 +4086,7 @@ int main(int argc, char** argv) {
         kq9e::net::set_mod_info(mod_set.hash, mod_set.summary);
     }
     ntr::GameCode code;
-    if (!kq9e::load_module(module_path, base, code, rom.size() >= 0x10 ? reinterpret_cast<const char*>(rom.data() + 0x0C) : "")) {
+    if (!kq9e::load_module(module_path, data_dir, code, rom.size() >= 0x10 ? reinterpret_cast<const char*>(rom.data() + 0x0C) : "")) {
         app.fail("the recompiled game could not be loaded (delete the game folder to run setup again)");
         return 1;
     }

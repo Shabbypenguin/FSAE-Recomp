@@ -21,16 +21,18 @@ struct Status {
     bool ready = false;
     std::string reason;                  // why not ready
     std::string rom_plain_sha1;
+    std::string region;
     std::filesystem::path rom, module;   // when ready
     bool rom_kept = false;               // a checked copy of the ROM is already there: run("") rebuilds from it
 };
+// base is the data folder.
 Status check(const std::filesystem::path& base);
 
 struct Toolchain {
     std::filesystem::path clang, linker, elf_linker;
     std::string error;
 };
-// <program folder>/toolchain/bin, else an installed LLVM (PATH, C:/Program Files/LLVM/bin).
+// <program folder>/toolchain/bin, else an installed LLVM (PATH, C:/Program Files/LLVM/bin). base is the program/install folder.
 Toolchain find_toolchain(const std::filesystem::path& base);
 
 struct RomInfo {
@@ -38,6 +40,7 @@ struct RomInfo {
     std::string error;
     const RomRegion* region = nullptr;  // points into kRomRegions on success
     bool was_plain = false;              // the dump already had modcrypt removed
+    std::string plain_sha1;
 };
 // Fast validation only (read, CIA extract, size/game-code/identity check). No toolchain, no build.
 RomInfo inspect_rom(const std::filesystem::path& rom_source);
@@ -49,7 +52,9 @@ struct Callbacks {
     const std::atomic<bool>* cancel = nullptr;
 };
 // Sets the game up from `rom_source` (empty: rebuild from the kept copy). Returns an error text, or empty on success.
-std::string run(const std::filesystem::path& base, const std::filesystem::path& rom_source, const Callbacks& cb,
+// install_dir is the program/install folder (toolchain lives there); data_dir is the writable root.
+std::string run(const std::filesystem::path& install_dir, const std::filesystem::path& data_dir,
+                const std::filesystem::path& rom_source, const Callbacks& cb,
                 ModuleTarget target = ModuleTarget::Native);
 
 }  // namespace kq9e::setup

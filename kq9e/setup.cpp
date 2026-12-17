@@ -385,6 +385,7 @@ RomInfo inspect_rom(const std::filesystem::path& rom_source) {
     }
     info.ok = true;
     info.region = region;
+    info.plain_sha1 = ntr::to_hex(ntr::sha1({rom.data(), rom.size()}));
     return info;
 }
 
@@ -418,6 +419,7 @@ Status check(const fs::path& base) {
         return s;
     }
     s.rom_plain_sha1 = plain_sha1;
+    s.region = region->name;
     s.rom = dir / "rom.nds";
     s.module = dir / kModuleName;
     if (!fs::is_regular_file(s.rom, ec) || !fs::is_regular_file(s.module, ec)) {
@@ -428,8 +430,8 @@ Status check(const fs::path& base) {
     return s;
 }
 
-std::string run(const fs::path& base, const fs::path& rom_source, const Callbacks& cb, ModuleTarget target) {
-    const fs::path dir = target == ModuleTarget::ElfPs5 ? base / "ps5" / "game" : base / "game";
+std::string run(const fs::path& install_dir, const fs::path& data_dir, const fs::path& rom_source, const Callbacks& cb, ModuleTarget target) {
+    const fs::path dir = target == ModuleTarget::ElfPs5 ? data_dir / "ps5" / "game" : data_dir / "game";
     const char* module_name = target == ModuleTarget::ElfPs5 ? "kq9e_game.elf" : kModuleName;
     const fs::path work = dir / "work";
     std::error_code ec;
@@ -442,7 +444,7 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
     try {
         fs::create_directories(dir);
 #ifndef __PROSPERO__
-        const Toolchain tc = find_toolchain(base);
+        const Toolchain tc = find_toolchain(install_dir);
         if (!tc.error.empty()) return tc.error;
         if (target == ModuleTarget::ElfPs5 && !fs::is_regular_file(tc.elf_linker))
             return "The bundled ELF linker is missing. Reinstall with a package containing ld.lld, then try again.";

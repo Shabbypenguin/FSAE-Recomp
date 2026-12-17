@@ -79,6 +79,26 @@ int main() {
     CHECK(p.save == (base / "saves" / "kq9e.sav"));
     CHECK(p.settings == (base / "settings.ini"));
 
+    // resolve_data_dir: CLI wins over env; env used when no CLI; install_base when neither; absolute when given absolute.
+    {
+        const fs::path install_base = fs::path("some") / "base" / "dir";
+        const fs::path cli = fs::temp_directory_path() / "cli-data-root";
+        const fs::path via_cli = kq9e::resolve_data_dir(install_base, &cli, "C:/env-data");
+        CHECK(via_cli == fs::absolute(cli));
+        CHECK(via_cli.is_absolute());
+
+        const fs::path via_env = kq9e::resolve_data_dir(install_base, nullptr, "C:/env-data");
+        CHECK(via_env == fs::absolute(fs::path("C:/env-data")));
+        CHECK(via_env.is_absolute());
+
+        const fs::path via_none = kq9e::resolve_data_dir(install_base, nullptr, "");
+        CHECK(via_none == install_base);
+
+        const fs::path empty_cli = fs::path();
+        const fs::path via_empty_cli = kq9e::resolve_data_dir(install_base, &empty_cli, "");
+        CHECK(via_empty_cli == install_base);
+    }
+
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

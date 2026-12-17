@@ -29,4 +29,9 @@ struct AppPaths {
 // filesystem access, no globals. Mirrors the layout documented at the top of app.cpp.
 AppPaths app_paths(const std::filesystem::path& base);
 
+// The writable root: --data option, else RECOMPLAUNCHER_DATA, else the program folder. Returned absolute.
+std::filesystem::path resolve_data_dir(const std::filesystem::path& install_base,
+                                       const std::filesystem::path* cli_data,
+                                       const std::string& env_value);
+
 }  // namespace kq9e

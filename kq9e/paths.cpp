@@ -18,4 +18,17 @@ AppPaths app_paths(const std::filesystem::path& base) {
     return p;
 }
 
+std::filesystem::path resolve_data_dir(const std::filesystem::path& install_base,
+                                       const std::filesystem::path* cli_data,
+                                       const std::string& env_value) {
+    std::filesystem::path base;
+    if (cli_data && !cli_data->empty()) base = *cli_data;
+    else if (!env_value.empty()) base = path_from_utf8(env_value);
+    else return install_base;
+    std::error_code ec;
+    auto abs = std::filesystem::absolute(base, ec);
+    if (ec) return base;
+    return abs;
+}
+
 }  // namespace kq9e
