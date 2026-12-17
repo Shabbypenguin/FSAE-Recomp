@@ -42,6 +42,62 @@ mods/
   only the changed entries live there, and the rest of the archive keeps its original bytes.
   Several mods can edit the same archive this way.
 
+## Quick path: the modkit workspace (dump, edit, build)
+
+The fastest way to make a mod is to let `modkit` unpack your own dump into an editable
+workspace, edit only the files you want, and build a per-entry mod folder from the diff.
+The standalone `FourSwordsModkit.exe` (built with `tools/build_modkit_exe.ps1`) needs no
+Python install; `python tools/modkit.py` is the same tool when you already have Python.
+
+```
+FourSwordsModkit.exe dump <rom.nds> <workspace>
+# edit files under <workspace>/edit/
+FourSwordsModkit.exe build <workspace> mods/<name> [--name N] [--author A]
+```
+
+Workspace tree:
+
+```
+<workspace>/
+  rom/        # the 25 raw NitroFS files (baseline; do not edit)
+  baseline/   # native unpacked templates (NARC/BLZ/CMP, zeldat, zelmap, NFTR, ...)
+  edit/       # the only place you edit
+  manifest.json
+```
+
+What gets converted for editing:
+
+| Source | Editable file(s) |
+|---|---|
+| `.kmsg` | `edit/text/<file>.json` |
+| NCGR/RGCN entries in unpacked archives (`m2dres_narc.blz`, `subtask*.cmp`, `manpages_narc_us.blz`, and anything else that unpacks to NCGRs) | `edit/gfx/<archive>/<entry>.png` (indexed PNG; original palette paired or a synthetic ramp) |
+| `font_ltn.nftr` | `edit/fonts/font_ltn.nftr/` (glyph sheet PNG + `_metrics.json`) |
+| `*.wave` | `edit/audio/<file>.wav` |
+| `zelmap.bin` square uint16 grids | `edit/terrain/<entry>.json` plus a read-only `edit/terrain/<entry>.png` preview |
+| Top-level NitroFS files with no converter (`knife_sound.sdat`, `knife_sound.bin`, `pat.bin`, ...) | `edit/raw/<file>` |
+
+The terrain preview PNG is a 4 px/cell index map with one deterministic colour per
+metatile ID. It is a visual aid for editing the grid values, not composed tileset art
+yet. Palettes, NSCR screens, `zeldat` tileset chunks and other unconverted files stay
+in `baseline/` as untouched native templates.
+
+`manifest.json` maps every editable file to its exact game slot (`slot.file`, plus
+`slot.entry` for archive-contained slots), records format/template metadata (palette,
+dimensions, bpp, WAV format/rate), and stores a baseline hash. Preview PNGs are listed
+separately in `previews[]` and are never imported. `build` hashes `edit/`, converts
+only changed files, and writes `mod.ini` plus:
+- `entries/<archive>/<entry>` for NCGR and terrain-grid overrides,
+- `entries/<kmsg>/patch.json` for changed KMSG strings (per-entry, per-string),
+- `rom/<file>` for WAV, NFTR and raw whole-file overrides.
+
+If nothing changed, `build` prints `no changes` and writes nothing. A bad edit (for
+example a PNG with the wrong dimensions) aborts before any file is written.
+
+Why it composes: every mod ships only the slots it changed. Two mods that edit different
+entries of the same archive merge automatically (a sprite pack and a UI pack, for
+example); only the same slot conflicts, with the later `(priority, folder name)` winning.
+Never ship a whole repacked archive for an entry-level edit.
+
 ## Stage A: `mods/` Folder & Runtime NitroFS Overrides
 
 - Scaffold a mod folder with:
@@ -68,10 +124,11 @@ mods/
   using the 64-byte TWL HMAC key derived from the player's own ROM at runtime (no key bytes
   embedded in code).
 
-## Editing images and getting them to load
+## Editing images and getting them to load (manual single-asset route)
 
-Most images live inside a handful of NitroFS archives. Start by extracting your own dump
-and unpacking everything:
+The workspace quick path above is the easier route for most changes. This section keeps the
+manual single-file workflow as a reference for one-off edits. Most images live inside a
+handful of NitroFS archives. Start by extracting your own dump and unpacking everything:
 
 ```
 python tools/modkit.py extract-rom path\to\rom.nds work --unpack-all

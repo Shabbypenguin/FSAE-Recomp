@@ -456,6 +456,8 @@ USA (`KQ9E`) and Europe (`KQ9V`) dumps also use separate rooms.
 
 See [docs/MODS.md](docs/MODS.md) for the complete guide: the `mods/` directory layout, the asset tools in `tools/`, and a step-by-step walkthrough for editing in-game images and loading them.
 
+The easiest route is the modkit workspace tool: `FourSwordsModkit.exe dump <rom.nds> <workspace>` to turn a dump into editable files, edit under `<workspace>/edit/`, then `FourSwordsModkit.exe build <workspace> mods/<name>` to produce a per-entry mod. The standalone exe is built with `tools/build_modkit_exe.ps1` (PyInstaller); `python tools/modkit.py` is the same tool when Python is already installed.
+
 ## Where things are
 
 | Path | What |
