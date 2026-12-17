@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <csignal>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -28,6 +30,10 @@ namespace kq9e {
 namespace {
 // Adapted from PokeMMO-Prospero loader upload_server.c and platform_ps5.c (GPL-3.0-or-later).
 std::mutex state_mutex;
+std::mutex lifecycle_mutex;
+std::mutex log_mutex;
+std::condition_variable handlers_done;
+size_t active_handlers = 0;
 int listen_fd = -1;
 int bound_port = 0;
 bool running = false;
@@ -64,21 +70,26 @@ bool read_headers(int fd, std::string& buffer) {
     }
     return buffer.find("\r\n\r\n") != std::string::npos;
 }
-void server_log(const std::string& message) noexcept {
+void server_log(const std::string& root, const std::string& message) noexcept {
 #if defined(__PROSPERO__)
     constexpr bool always = true;
 #else
     constexpr bool always = false;
 #endif
-    const char* enabled = std::getenv("KQ9E_ROM_SERVER_LOG");
+    const char* enabled = std::getenv("KQ9E_ROM_SERVER");
     if (!always && (!enabled || std::strcmp(enabled, "1") != 0)) return;
     try {
-        const auto dir = std::filesystem::path(root_dir) / "logs";
+        const auto dir = std::filesystem::path(root) / "logs";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         if (ec) return;
-        std::ofstream out(dir / "rom-server.log", std::ios::app);
-        if (out) out << message << '\n';
+        std::lock_guard lock(log_mutex);
+        const auto path = dir / "rom-server.log";
+        ec.clear();
+        const auto size = std::filesystem::file_size(path, ec);
+        const auto mode = !ec && size > 64u * 1024u ? std::ios::trunc : std::ios::app;
+        std::ofstream out(path, mode);
+        if (out) { out << message << '\n'; out.flush(); }
     } catch (...) {
     }
 }
@@ -111,87 +122,191 @@ std::string local_ip() {
     }
     close(fd); return ip;
 }
-std::filesystem::path newest_log() {
+std::filesystem::path newest_log(const std::string& root) {
     namespace fs = std::filesystem;
     std::vector<fs::path> candidates;
-    for (const auto& dir : {fs::path(root_dir) / "logs", fs::path(root_dir)}) {
+    for (const auto& dir : {fs::path(root) / "logs", fs::path(root)}) {
         std::error_code ec;
         if (!fs::exists(dir, ec)) continue;
         for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             const auto n = it->path().filename().string();
-            if (it->is_regular_file(ec) && ((n.rfind("log-", 0) == 0 && it->path().extension() == ".txt") || n == "ntr-fatal.log")) candidates.push_back(it->path());
+            if (it->is_regular_file(ec) &&
+                ((n.rfind("log-", 0) == 0 && it->path().extension() == ".txt") ||
+                 n == "ntr-fatal.log" || n == "rom-server.log")) candidates.push_back(it->path());
         }
     }
     fs::path best; std::filesystem::file_time_type time{};
     for (const auto& p : candidates) { std::error_code ec; auto t = fs::last_write_time(p, ec); if (!ec && (best.empty() || t > time)) { best = p; time = t; } }
     return best;
 }
-void handle(int fd) {
-    timeval timeout{30, 0};
+std::string directory_listing(const std::filesystem::path& dir) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (!fs::exists(dir, ec)) return dir.string() + ": (missing)\n";
+    if (ec) return dir.string() + ": (error: " + ec.message() + ")\n";
+    std::string result = dir.string() + ":\n";
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code item_ec;
+        const auto status = it->symlink_status(item_ec);
+        const char* type = item_ec ? "unknown" : fs::is_directory(status) ? "dir" : fs::is_regular_file(status) ? "file" : "other";
+        const auto size = !item_ec && fs::is_regular_file(status) ? it->file_size(item_ec) : 0;
+        result += it->path().filename().string() + " " + type + " " +
+                  (item_ec ? std::string("?") : std::to_string(size)) + "\n";
+    }
+    if (ec) result += "(listing error: " + ec.message() + ")\n";
+    return result;
+}
+std::string no_log_diagnostics(const std::string& root) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const bool logs_exists = fs::is_directory(fs::path(root) / "logs", ec);
+    ec.clear();
+    const bool uploads_exists = fs::is_directory(fs::path(root) / "uploads", ec);
+    std::string files;
+    std::string root_files;
+    ec.clear();
+    const fs::path logs = fs::path(root) / "logs";
+    if (fs::is_directory(logs, ec)) {
+        for (fs::directory_iterator it(logs, ec), end; !ec && it != end; it.increment(ec)) {
+            if (!files.empty()) files += ",";
+            files += it->path().filename().string();
+        }
+    }
+    ec.clear();
+    if (fs::is_directory(root, ec)) {
+        for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+            if (!root_files.empty()) root_files += ",";
+            root_files += it->path().filename().string();
+        }
+    }
+    return "no log yet\nroot=" + root + "\nlogs_exists=" + (logs_exists ? "yes" : "no") +
+           "\nlogs_files=" + (files.empty() ? "(none)" : files) +
+           "\nroot_files=" + (root_files.empty() ? "(none)" : root_files) +
+           "\nuploads_exists=" + (uploads_exists ? "yes" : "no") +
+           "\nupload_error=" + ec.message() + "\n";
+}
+void request_log(const std::string& root, const std::string& method, const std::string& path,
+                 int status, size_t bytes) {
+    server_log(root, method + " " + path + " -> " + std::to_string(status) +
+                     " bytes=" + std::to_string(bytes));
+}
+void handle(int fd, const std::string& root) {
+    timeval timeout{10, 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
     std::string raw;
-    if (!read_headers(fd, raw)) { response(fd, 400, "Bad Request", "text/plain", "bad request\n"); return; }
+    if (!read_headers(fd, raw)) { response(fd, 400, "Bad Request", "text/plain", "bad request\n"); request_log(root, "-", "-", 400, 0); return; }
     auto end = raw.find("\r\n\r\n");
     if (end == std::string::npos || raw.size() < end + 4) {
         response(fd, 400, "Bad Request", "text/plain", "bad request\n");
+        request_log(root, "-", "-", 400, 0);
         return;
     }
     std::istringstream lines(raw.substr(0, end));
     std::string method, path, version; lines >> method >> path >> version;
-    if (method.empty() || path.empty()) { response(fd, 400, "Bad Request", "text/plain", "bad request\n"); return; }
-    size_t length = 0; bool has_length = false;
+    if (method.empty() || path.empty()) { response(fd, 400, "Bad Request", "text/plain", "bad request\n"); request_log(root, method, path, 400, 0); return; }
+    size_t length = 0; bool has_length = false, expect_continue = false;
     std::string line; std::getline(lines, line);
     while (std::getline(lines, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         auto colon = line.find(':'); if (colon == std::string::npos) continue;
-        if (lower(line.substr(0, colon)) == "content-length") {
+        const auto key = lower(line.substr(0, colon));
+        if (key == "expect" && lower(line.substr(colon + 1)).find("100-continue") != std::string::npos)
+            expect_continue = true;
+        if (key == "content-length") {
             try {
                 const auto parsed = std::stoull(line.substr(colon + 1));
                 if (parsed > 256u * 1024u * 1024u) {
                     response(fd, 413, "Payload Too Large", "text/plain", "upload too large\n");
+                    request_log(root, method, path, 413, 17);
                     return;
                 }
                 length = static_cast<size_t>(parsed);
                 has_length = true;
-            } catch (...) { response(fd,400,"Bad Request","text/plain","bad length\n"); return; }
+            } catch (...) { response(fd,400,"Bad Request","text/plain","bad length\n"); request_log(root, method, path, 400, 11); return; }
         }
     }
-    if (method != "GET" && method != "PUT") { response(fd,405,"Method Not Allowed","text/plain","method not allowed\n"); return; }
-    if (method == "GET" && path == "/") { const auto body = page(); response(fd,200,"OK","text/html; charset=utf-8",body); server_log("GET / -> 200"); return; }
+    if (expect_continue && method == "PUT") send_all(fd, "HTTP/1.1 100 Continue\r\n\r\n", 25);
+    if (method != "GET" && method != "PUT") { response(fd,405,"Method Not Allowed","text/plain","method not allowed\n"); request_log(root, method, path, 405, 18); return; }
+    if (method == "GET" && path == "/") { const auto body = page(); response(fd,200,"OK","text/html; charset=utf-8",body); request_log(root, method, path, 200, body.size()); return; }
     if (method == "GET" && path == "/log") {
-        auto p = newest_log(); if (p.empty()) { response(fd,404,"Not Found","text/plain","no log yet\n"); server_log("GET /log -> 404"); return; }
+        auto p = newest_log(root); if (p.empty()) { const auto body = no_log_diagnostics(root); response(fd,404,"Not Found","text/plain",body); request_log(root, method, path, 404, body.size()); return; }
         std::ifstream in(p, std::ios::binary); std::string body((std::istreambuf_iterator<char>(in)), {});
-        if (!in && body.empty()) { response(fd, 404, "Not Found", "text/plain", "no log yet\n"); return; }
+        if (!in && body.empty()) { const auto diagnostic = no_log_diagnostics(root); response(fd, 404, "Not Found", "text/plain", diagnostic); return; }
         // Return the selected log as an attachment.
         const std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(body.size()) + "\r\nContent-Disposition: attachment; filename=\"log.txt\"\r\nConnection: close\r\n\r\n";
-        send_all(fd,h.data(),h.size()); send_all(fd,body.data(),body.size()); server_log("GET /log -> 200"); return;
+        send_all(fd,h.data(),h.size()); send_all(fd,body.data(),body.size()); request_log(root, method, path, 200, body.size()); return;
     }
-    if (method != "PUT" || path.rfind("/upload/",0) != 0) { response(fd,404,"Not Found","text/plain","not found\n"); return; }
+    if (method == "GET" && path == "/debug") {
+        bool is_running;
+        { std::lock_guard lock(state_mutex); is_running = running; }
+        std::string body = "root=" + root + "\npid=" + std::to_string(getpid()) +
+                           "\nrunning=" + (is_running ? "yes" : "no") + "\nrom_server 2\n";
+        body += directory_listing(root);
+        body += directory_listing(std::filesystem::path(root) / "logs");
+        body += directory_listing(std::filesystem::path(root) / "uploads");
+        response(fd, 200, "OK", "text/plain", body);
+        request_log(root, method, path, 200, body.size());
+        return;
+    }
+    if (method != "PUT" || path.rfind("/upload/",0) != 0) { response(fd,404,"Not Found","text/plain","not found\n"); request_log(root, method, path, 404, 10); return; }
     std::string name = path.substr(8); auto q = name.find('?'); if (q != std::string::npos) name.resize(q);
     const auto slash = name.find_last_of("/\\"); if (slash != std::string::npos) name.erase(0, slash + 1);
-    if (!valid_name(name)) { response(fd,400,"Bad Request","text/plain","bad filename\n"); return; }
+    if (!valid_name(name)) { response(fd,400,"Bad Request","text/plain","bad filename\n"); request_log(root, method, path, 400, 13); return; }
     constexpr size_t max_size = 256u * 1024u * 1024u;
-    if (!has_length || length > max_size) { response(fd,length > max_size ? 413 : 400,length > max_size ? "Payload Too Large" : "Bad Request","text/plain","invalid content length\n"); return; }
-    namespace fs = std::filesystem; std::error_code ec; fs::create_directories(fs::path(root_dir)/"uploads",ec);
-    const fs::path final = fs::path(root_dir)/"uploads"/name, part = final.string()+".part";
+    if (!has_length || length > max_size) { const int status = length > max_size ? 413 : 400; response(fd,status,length > max_size ? "Payload Too Large" : "Bad Request","text/plain","invalid content length\n"); request_log(root, method, path, status, 24); return; }
+    namespace fs = std::filesystem; std::error_code ec; fs::create_directories(fs::path(root)/"uploads",ec);
+    if (ec) {
+        const std::string error = ec.message();
+        server_log(root, "PUT " + name + " create_directories failed: " + error);
+        response(fd, 500, "Internal Server Error", "text/plain", "write failed: " + error + "\n");
+        request_log(root, method, path, 500, 0);
+        return;
+    }
+    const fs::path final = fs::path(root)/"uploads"/name, part = final.string()+".part";
     int out = open(part.c_str(), O_CREAT|O_TRUNC|O_WRONLY, 0644);
-    if (out < 0) { response(fd,500,"Internal Server Error","text/plain","write failed\n"); return; }
+    if (out < 0) {
+        const std::string error = std::strerror(errno);
+        server_log(root, "PUT " + name + " open failed: " + error);
+        response(fd,500,"Internal Server Error","text/plain","write failed: " + error + "\n");
+        request_log(root, method, path, 500, 0);
+        return;
+    }
+    server_log(root, "upload start " + name + " bytes=" + std::to_string(length));
+    timeval body_timeout{60, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &body_timeout, sizeof(body_timeout));
     size_t have = raw.size() - (end + 4); const char* body = raw.data() + end + 4;
     bool ok = true;
-    auto write_chunk = [&](const char* p,size_t n) { while(n) { ssize_t w=write(out,p,n); if(w<=0){ok=false;return;} p+=w;n-=static_cast<size_t>(w); } };
+    int write_errno = 0;
+    auto write_chunk = [&](const char* p,size_t n) { while(n) { ssize_t w=write(out,p,n); if(w<0 && errno==EINTR) continue; if(w<=0){write_errno=errno;ok=false;return;} p+=w;n-=static_cast<size_t>(w); } };
     if (have > length) have = length;
     write_chunk(body,have);
     std::vector<char> buf(65536);
     size_t remaining=length-have;
     while(ok && remaining) { ssize_t n=recv(fd,buf.data(),std::min(remaining,buf.size()),0); if(n<=0){ok=false;break;} write_chunk(buf.data(),static_cast<size_t>(n)); remaining-=static_cast<size_t>(n); }
-    if (ok && fsync(out) != 0) ok=false;
-    if (close(out) != 0) ok=false;
-    if (!ok || rename(part.c_str(),final.c_str()) != 0) { unlink(part.c_str()); response(fd,500,"Internal Server Error","text/plain","write failed\n"); return; }
+    if (ok && fsync(out) != 0) { write_errno=errno; ok=false; }
+    if (close(out) != 0) { if (ok) write_errno=errno; ok=false; }
+    if (!ok) {
+        const std::string error = std::strerror(write_errno ? write_errno : EIO);
+        unlink(part.c_str());
+        server_log(root, "PUT " + name + " write failed: " + error);
+        response(fd,500,"Internal Server Error","text/plain","write failed: " + error + "\n");
+        request_log(root, method, path, 500, length - remaining);
+        return;
+    }
+    if (rename(part.c_str(),final.c_str()) != 0) {
+        const std::string error = std::strerror(errno);
+        unlink(part.c_str());
+        server_log(root, "PUT " + name + " rename failed: " + error);
+        response(fd,500,"Internal Server Error","text/plain","write failed: " + error + "\n");
+        request_log(root, method, path, 500, length);
+        return;
+    }
     response(fd,200,"OK","text/plain","ok\n");
-    server_log("PUT " + name + " bytes=" + std::to_string(length));
+    server_log(root, "upload finish " + name + " bytes=" + std::to_string(length));
+    request_log(root, method, path, 200, length);
 }
-void loop() {
+void loop(std::string root) {
     try {
         while (true) {
             int fd;
@@ -213,15 +328,33 @@ void loop() {
                 if (!running || errno == EBADF || errno == EINVAL) break;
                 continue;
             }
-            try {
-                handle(client);
-            } catch (...) {
-                try {
-                    response(client, 500, "Internal Server Error", "text/plain", "internal server error\n");
-                } catch (...) {
-                }
+            {
+                std::lock_guard lock(state_mutex);
+                if (!running) { close(client); break; }
+                ++active_handlers;
             }
-            close(client);
+            try {
+                std::thread connection([client, root] {
+                    try {
+                        handle(client, root);
+                    } catch (...) {
+                        try { response(client, 500, "Internal Server Error", "text/plain", "internal server error\n"); } catch (...) {}
+                    }
+                    close(client);
+                    { std::lock_guard lock(state_mutex); --active_handlers; }
+                    handlers_done.notify_all();
+                });
+                try {
+                    connection.detach();
+                } catch (...) {
+                    shutdown(client, SHUT_RDWR);
+                    if (connection.joinable()) connection.join();
+                }
+            } catch (...) {
+                close(client);
+                { std::lock_guard lock(state_mutex); --active_handlers; }
+                handlers_done.notify_all();
+            }
         }
     } catch (...) {
     }
@@ -231,30 +364,38 @@ bool rom_server_start(const std::string& base_dir, int port) {
 #ifndef __PROSPERO__
     const char* enabled = std::getenv("KQ9E_ROM_SERVER"); if (!enabled || std::strcmp(enabled,"1") != 0) return false;
 #endif
+    std::lock_guard<std::mutex> lifecycle(lifecycle_mutex);
     std::lock_guard lock(state_mutex); if (running) return true;
     std::signal(SIGPIPE, SIG_IGN);
     root_dir=base_dir;
     for(int candidate=port;candidate<=port+3;++candidate){
         int fd=socket(AF_INET,SOCK_STREAM,0); if(fd<0) continue;
         int yes=1; setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof(yes)); sockaddr_in addr{}; addr.sin_family=AF_INET;addr.sin_addr.s_addr=htonl(INADDR_ANY);addr.sin_port=htons(static_cast<uint16_t>(candidate));
-        if(bind(fd,reinterpret_cast<sockaddr*>(&addr),sizeof(addr))==0&&listen(fd,4)==0){listen_fd=fd;bound_port=candidate;break;} close(fd);
+        if(bind(fd,reinterpret_cast<sockaddr*>(&addr),sizeof(addr))==0&&listen(fd,16)==0){listen_fd=fd;bound_port=candidate;break;} close(fd);
     }
     if(listen_fd<0)return false;
     cached_url = "http://" + local_ip() + ":" + std::to_string(bound_port);
     running=true;
     try {
-        worker=std::thread(loop);
+        worker=std::thread(loop, root_dir);
     } catch (...) {
         close(listen_fd); listen_fd=-1; bound_port=0; cached_url.clear(); running=false;
         return false;
     }
-    server_log("listen port " + std::to_string(bound_port));
+    server_log(root_dir, "listen root=" + root_dir + " port=" + std::to_string(bound_port) + " ip=" + local_ip());
     return true;
 }
 void rom_server_stop() {
-    { std::lock_guard lock(state_mutex); if(!running)return; running=false; }
+    std::lock_guard<std::mutex> lifecycle(lifecycle_mutex);
+    int fd = -1;
+    { std::lock_guard lock(state_mutex); if(!running && !worker.joinable()) return; running=false; fd=listen_fd; listen_fd=-1; }
+    if (fd >= 0) { shutdown(fd, SHUT_RDWR); close(fd); }
     if(worker.joinable())worker.join();
-    std::lock_guard lock(state_mutex); if(listen_fd>=0)close(listen_fd);listen_fd=-1;bound_port=0;cached_url.clear();
+    {
+        std::unique_lock lock(state_mutex);
+        handlers_done.wait_for(lock, std::chrono::seconds(1), [] { return active_handlers == 0; });
+        bound_port=0;cached_url.clear();
+    }
 }
 std::string rom_server_url() { std::lock_guard lock(state_mutex); return running ? cached_url : std::string{}; }
 }
