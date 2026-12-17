@@ -150,8 +150,8 @@ grep -Fq 'elif [[ $source == src/melon/* ]]; then standard=-std=c++17;' "$link_s
 # TCC_VERSION/CONFIG_TCCDIR are NOT passed (-D): config.h already defines TCC_VERSION and tcc.h defaults CONFIG_TCCDIR.
 args_reset_line='    args=("$standard" -O2 -Wall -Wextra -ffunction-sections -fdata-sections)'
 [[ $(grep -Fc -- "$args_reset_line" "$link_script") == 1 ]] || { echo "boilerplate args reset line changed: $link_script" >&2; exit 2; }
-sed -i 's|    args=("$standard" -O2 -Wall -Wextra -ffunction-sections -fdata-sections)|    args=("$standard" -O2 -Wall -Wextra -ffunction-sections -fdata-sections)\n    [[ $source == src/tcc/*.c ]] \&\& args+=(-DONE_SOURCE=0 -DTCC_TARGET_X86_64 -w -Iinc_tcc -Iinc_tcc/include -Iinc_tcc/shim -Isrc/tcc)|' "$link_script"
-grep -Fq '[[ $source == src/tcc/*.c ]] && args+=(-DONE_SOURCE=0 -DTCC_TARGET_X86_64 -w -Iinc_tcc -Iinc_tcc/include -Iinc_tcc/shim -Isrc/tcc)' "$link_script" || { echo "failed to patch tcc args injection" >&2; exit 2; }
+sed -i 's|    args=("$standard" -O2 -Wall -Wextra -ffunction-sections -fdata-sections)|    args=("$standard" -O2 -Wall -Wextra -ffunction-sections -fdata-sections)\n    [[ $source == src/tcc/*.c ]] \&\& args+=(-DONE_SOURCE=0 -DTCC_TARGET_X86_64 -w -Iinc_tcc -Iinc_tcc/include -Iinc_tcc/shim -Isrc/tcc -O0)|' "$link_script"
+grep -Fq '[[ $source == src/tcc/*.c ]] && args+=(-DONE_SOURCE=0 -DTCC_TARGET_X86_64 -w -Iinc_tcc -Iinc_tcc/include -Iinc_tcc/shim -Isrc/tcc -O0)' "$link_script" || { echo "failed to patch tcc args injection" >&2; exit 2; }
 
 # ---- source layout ---------------------------------------------------------
 mkdir -p "$app/src" "$app/include" "$app/vendor" "$app/inc_rt" "$app/inc_imgui" "$app/inc_melon" \
