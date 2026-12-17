@@ -295,6 +295,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
 #ifdef __PROSPERO__
 alignas(16) static char crash_alt_stack[65536];
 char exit_marker_path[1024]{};
+char stderr_log_path[1024]{};
 void append_exit_marker(const char* text) {
     const int fd = open(exit_marker_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd < 0) return;
@@ -415,6 +416,19 @@ void install_exit_marker(const fs::path& base) {
     const std::string path = kq9e::path_to_utf8(base / "logs" / "exit.txt");
     std::snprintf(exit_marker_path, sizeof(exit_marker_path), "%s", path.c_str());
     std::atexit(atexit_marker);
+}
+void redirect_stderr_to_file(const fs::path& base) {
+    std::error_code ec;
+    fs::create_directories(base / "logs", ec);
+    const std::string path = kq9e::path_to_utf8(base / "logs" / "stderr.txt");
+    std::snprintf(stderr_log_path, sizeof(stderr_log_path), "%s", path.c_str());
+    const int fd = ::open(stderr_log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return;
+    dup2(fd, STDOUT_FILENO);
+    dup2(fd, STDERR_FILENO);
+    close(fd);
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    setvbuf(stderr, nullptr, _IONBF, 0);
 }
 #endif
 
@@ -3821,6 +3835,7 @@ int main(int argc, char** argv) {
 #ifdef __PROSPERO__
     install_crash_diagnostics(base);
     install_exit_marker(base);
+    redirect_stderr_to_file(base);
     [[maybe_unused]] MainExitMarker main_exit_marker;
 #endif
     struct RomServerShutdown {
