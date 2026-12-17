@@ -51,3 +51,22 @@ Instead of replacing whole archives, place per-entry files under `mods/<mod>/ent
 - `.kmsg`: `*.json` patches matching `{ "entries": [ { "id": N, "strings": { "en_us": "..." } } ] }` or `{ "<id>": { "en_us": "..." } }`.
 - `.blz` / `.narc`: files matched by `BTNF` path (e.g. `data/obj/change_color_00.NCLR`) or leading numeric index (`0000.bin`).
 - `.cmp` (LZ11 offset-table) & `zeldat*.bin` / `zelmap.bin`: entries matched by leading numeric index (`0003.ncgr`, `0001.bin`). Untouched slots keep their original compressed bytes intact.
+
+## Stage E: Custom campaigns (research finding)
+
+The roadmap's open question — whether levels and events live in `zelmap.bin` or in code — was
+answered by unpacking the archives of a USA dump with `zelmap.bin` / `zeldat_tool.py`:
+
+- `zelmap.bin` unpacks to 779 chunks: 434 grids of 28×28 and 281 grids of 63×63 16-bit
+  **metatile IDs** (the room and area tile maps), plus per-theme tileset/attribute grids
+  (27×16 KiB, 9×32 KiB, 18×4 KiB, 6×2 KiB) and a few sorted lookup tables. There are no strings,
+  no script or bytecode blobs and no per-actor record tables in it — every chunk is a uniform
+  grid or a lookup table.
+- The companion `zeldat.bin` (659 graphics-sized chunks) holds the tileset/meta graphics the maps
+  reference; dialogue and story text live in the `.kmsg` files and `subtask*.cmp` holds UI
+  graphics.
+- **Conclusion:** level layout and terrain are data-driven and editable today with
+  `zeldat_tool.py` and Stage C per-entry patches. Events (triggers, object/NPC placement, story
+  progression, transitions) are not in `zelmap.bin` and are defined in the ARM9 game code, so a
+  custom campaign needs code-level hooks for its events; an art/geometry-only custom level does
+  not.

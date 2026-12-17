@@ -237,9 +237,11 @@ Stages A–C are complete; Stages D–E are not started.
   font, music to WAV
 - [x] Archive patching, so two mods can change the same archive without clashing
 - [ ] Stage D — HD texture packs: not started; depends on the per-layer GPU compositor in M9
-- [ ] Stage E — custom campaigns: not started. The open question is whether levels and events are defined
-  in `zelmap.bin` or in code; now that `zeldat_tool.py` can unpack zelmap, answering that is much cheaper
-  than it was
+- [ ] Stage E — custom campaigns: researched (see [MODS.md](MODS.md)). Level layout and terrain are
+  data in `zelmap.bin` (434 × 28×28 and 281 × 63×63 metatile grids plus tileset/attribute tables and
+  lookup tables; no scripts or strings); events (triggers, object placement, story progression) are
+  not in `zelmap.bin` and live in the ARM9 game code. Geometry/art edits work with the existing
+  tools; custom events need code-level hooks, so this stays open
 
 ## Post-release (not planned for the 0.6.0 beta)
 
