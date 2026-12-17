@@ -27,10 +27,12 @@ Release assets (named from `VERSION`, `<ver>`):
 `-DKQ9E_ROM=`, builds, and runs `ctest`
 there.
 It then copies `FourSwordsRecomp.exe` (its PDB is opt-in via `--with-pdb` and is not
-copied by default), `clang.exe`, `lld-link.exe`, `ld.lld.exe` and clang's own headers
-from an LLVM install, plus `LICENSE`, `NOTICE.md` and the licence texts, writes a `README.txt`, scans the
-stage for ROMs, saves and generated game code, and produces
-`dist/FourSwordsRecomp-<version>-windows-x64.zip`.
+copied by default), the standalone `FourSwordsModkit.exe` (built with PyInstaller, pinned
+version `PYINSTALLER_VERSION` in `tools/package.py`, into `build/pkg-modkit-exe`; built
+automatically, including with `--no-build`, if missing or outdated), `clang.exe`,
+`lld-link.exe`, `ld.lld.exe` and clang's own headers from an LLVM install, plus `LICENSE`,
+`NOTICE.md` and the licence texts, writes a `README.txt`, scans the stage for ROMs, saves
+and generated game code, and produces `dist/FourSwordsRecomp-<version>-windows-x64.zip`.
 
 The packager pins LLVM 22.1.8 and will download and SHA-256-check that release into a cache if `--llvm-dir`
 is not given. `--allow-llvm-version` is a development-only escape: it permits a locally installed LLVM of
@@ -192,7 +194,7 @@ Harkinian, sm64coopdx) is recorded in [RESEARCH.md](research/RESEARCH.md). No cu
 
 | Platform | Package | Notes |
 |---|---|---|
-| Windows x64 | zip with `FourSwordsRecomp.exe`, `toolchain/`, `LICENSE`, `NOTICE.md`, licence texts (in `licenses/` beside the program) and `README.txt` | Built on Windows. Extract to a writable folder, not Program Files: the program writes the ROM copy, generated module, saves and settings beside itself. Unsigned binaries trigger SmartScreen/antivirus warnings. |
+| Windows x64 | zip with `FourSwordsRecomp.exe`, `FourSwordsModkit.exe`, `toolchain/`, `LICENSE`, `NOTICE.md`, licence texts (in `licenses/` beside the program) and `README.txt` | Built on Windows. `FourSwordsModkit.exe` is the standalone modding tool (PyInstaller, pinned version in `tools/package.py`); no Python install needed. Extract to a writable folder, not Program Files: the program writes the ROM copy, generated module, saves and settings beside itself. Unsigned binaries trigger SmartScreen/antivirus warnings. |
 | Linux x64 (desktop) | portable zip (`tools/package.py linux --variant desktop`) | `FourSwordsRecomp-<ver>-linux-x64.zip`. Implemented in Docker; experimental and not boot-tested on the development machine. Windowed desktop UI by default. Extract to a writable folder so setup can write `game/` beside the binary. Licence texts are in `licenses/` beside the program. |
 | Linux x64 (handheld) | portable zip (`tools/package.py linux --variant handheld`) | `FourSwordsRecomp-<ver>-linux-handheld-x64.zip`. Same layout as the desktop Linux zip, but compiled with `KQ9E_CONSOLE_UI_DEFAULT=ON` so it starts in the controller-first console UI (SteamOS/Steam Deck and similar handheld PCs). |
 | PS5 (beta) | FPKG (`ps5/build-title.sh` + `fpkg-cli`) | `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (bare FPKG). Title `PPSA98002`. Builds/installs/runs on PS5; on-console setup/build flow is in bring-up/testing (not a finished game-running release). User supplies own ROM via the app's LAN upload page. |

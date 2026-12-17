@@ -46,8 +46,10 @@ mods/
 
 The fastest way to make a mod is to let `modkit` unpack your own dump into an editable
 workspace, edit only the files you want, and build a per-entry mod folder from the diff.
-The standalone `FourSwordsModkit.exe` (built with `tools/build_modkit_exe.ps1`) needs no
-Python install; `python tools/modkit.py` is the same tool when you already have Python.
+The Windows release package ships `FourSwordsModkit.exe` next to `FourSwordsRecomp.exe` (built
+with PyInstaller, pinned version in `tools/package.py`); it needs no Python install.
+From a source tree, use `python tools/modkit.py` (or build the exe with
+`tools/build_modkit_exe.ps1`).
 
 ```
 FourSwordsModkit.exe dump <rom.nds> <workspace>

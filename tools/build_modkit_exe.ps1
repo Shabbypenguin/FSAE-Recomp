@@ -22,11 +22,16 @@ $Python = Join-Path $VenvPath "Scripts\python.exe"
 $PyInstaller = Join-Path $VenvPath "Scripts\pyinstaller.exe"
 
 & $Python -m pip install --upgrade pip
-& $Python -m pip install pyinstaller
+& $Python -m pip install pyinstaller==6.22.3
+
+$WorkPath = Join-Path $RepoRoot "build\modkit-ps1-work"
+New-Item -ItemType Directory -Force -Path $WorkPath | Out-Null
 
 & $PyInstaller --onefile --noconfirm --clean `
     --name FourSwordsModkit `
     --distpath (Join-Path $RepoRoot "dist") `
+    --workpath $WorkPath `
+    --specpath $WorkPath `
     (Join-Path $RepoRoot "tools\modkit.py")
 
 Write-Host "Built $(Join-Path $RepoRoot 'dist\FourSwordsModkit.exe')"

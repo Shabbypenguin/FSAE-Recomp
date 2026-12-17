@@ -36,6 +36,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_no_game_data as guard  # noqa: E402
 
 LLVM_VERSION = "22.1.8"
+
+# Pinned PyInstaller used to build the standalone FourSwordsModkit.exe.
+PYINSTALLER_VERSION = "6.22.3"
 LLVM_MAJOR = LLVM_VERSION.split(".")[0]
 LLVM_RELEASE = f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}/"
 LLVM_ARCHIVES = {  # platform -> (file, sha256, name of the folder inside)
@@ -92,6 +95,8 @@ README_TXT = """FourSwordsRecomp ({version})
 This package contains no game data. It is a beta; see the version number in Help > About when reporting a problem.
 {extra}
 Your saves and settings are created beside the program: the `game` folder, the `saves` folder and `settings.ini`.
+
+FourSwordsModkit.exe (modding tool): `FourSwordsModkit.exe dump <rom.nds> <workspace>` dumps your ROM into an editable workspace; edit files under `edit\\`, then `FourSwordsModkit.exe build <workspace> <mod_dir>` writes a per-entry mod folder into the game's `mods/` folder.
 
 The licences of what the package contains are in the licenses folder and NOTICE.md.
 """
@@ -331,6 +336,40 @@ def zip_dir(stage: Path, out: Path):
                 z.write(p, Path(stage.name) / p.relative_to(stage))
 
 
+MODKIT_BUILD_DIR = ROOT / "build" / "pkg-modkit-exe"
+MODKIT_WORK_DIR = ROOT / "build" / "pkg-modkit-work"
+
+
+def modkit_sources_latest_mtime() -> float:
+    candidates = [ROOT / "tools" / "modkit.py"]
+    candidates += sorted((ROOT / "tools").glob("*.py"))
+    mtimes = [p.stat().st_mtime for p in candidates if p.exists()]
+    return max(mtimes) if mtimes else 0.0
+
+
+def build_modkit_exe() -> Path:
+    """Builds (or reuses) the one-file FourSwordsModkit.exe under build/."""
+    MODKIT_BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    MODKIT_WORK_DIR.mkdir(parents=True, exist_ok=True)
+    exe = MODKIT_BUILD_DIR / "FourSwordsModkit.exe"
+    if exe.exists() and exe.stat().st_mtime >= modkit_sources_latest_mtime():
+        print(f"modkit exe up to date: {exe}", flush=True)
+        return exe
+    try:
+        import PyInstaller  # noqa: F401
+    except ImportError:
+        run([sys.executable, "-m", "pip", "install", f"pyinstaller=={PYINSTALLER_VERSION}"])
+    run([sys.executable, "-m", "PyInstaller", "--onefile", "--name", "FourSwordsModkit",
+         "--noconfirm", "--clean",
+         "--distpath", MODKIT_BUILD_DIR,
+         "--workpath", MODKIT_WORK_DIR,
+         "--specpath", MODKIT_WORK_DIR,
+         str(ROOT / "tools" / "modkit.py")])
+    if not exe.exists():
+        sys.exit(f"modkit build did not produce {exe}")
+    return exe
+
+
 def package_windows(args):
     version = resolve_version(args.version)
     build_dir = ROOT / "build" / "pkg-windows"
@@ -351,10 +390,13 @@ def package_windows(args):
     if not exe.exists():
         sys.exit(f"{exe} was not built")
 
+    modkit_exe = build_modkit_exe()
+
     stage = ROOT / "dist" / f"FourSwordsRecomp-{version}-windows-x64"
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
     shutil.copy2(exe, stage / "FourSwordsRecomp.exe")
+    shutil.copy2(modkit_exe, stage / "FourSwordsModkit.exe")
     pdb = build_dir / "kq9e" / "FourSwordsRecomp.pdb"
     if pdb.exists() and args.with_pdb:
         shutil.copy2(pdb, stage / "FourSwordsRecomp.pdb")  # (alpha only: crash reports show source lines with it; excluded by default since beta)
