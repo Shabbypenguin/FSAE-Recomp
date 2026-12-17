@@ -353,7 +353,8 @@ LayoutStats last_layout_stats() { return g_layout_stats; }
 
 PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
                            const std::vector<PrefRow>& rows,
-                           std::string_view update_notice, std::string_view update_url) {
+                           std::string_view update_notice, std::string_view update_url,
+                           float bottom_inset) {
     PrefEvents events;
     events.back=in.back;
     state.tab=step_prefs_tab(state.tab,in.tab_delta);
@@ -408,7 +409,7 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
         if(ImGui::IsMouseHoveringRect(lo,hi)&&ImGui::IsMouseClicked(ImGuiMouseButton_Left)) state.tab=i;
         tx+=tab_ws[i]+gap;
     }
-    const float px=o.x+48*s, py=o.y+170*s, pw=z.x-96*s, ph=z.y-286*s;
+    const float px=o.x+48*s, py=o.y+170*s, pw=z.x-96*s, ph=z.y-286*s-bottom_inset;
     const ImVec2 plo(px,py),phi(px+pw,py+ph);
     dl->AddRectFilled(plo,phi,parchment,8*s);
     dl->AddRect(plo,phi,IM_COL32(173,145,88,210),8*s,0,1.5f*s);
@@ -550,7 +551,7 @@ bool quit_card_mouse_down(int selection) {
     return m.x>=x&&m.x<=x+cw&&m.y>=y&&m.y<=y+ch;
 }
 
-LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& state, std::string_view) {
+LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& state, std::string_view, float bottom_inset) {
     LayoutStats stats{};
     std::vector<std::pair<ImVec2,ImVec2>> panels;
     const ImGuiViewport* viewport=ImGui::GetMainViewport();
@@ -563,7 +564,7 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     dl->AddText(font_title(),22*s,{origin.x+125*s,origin.y+58*s},IM_COL32(240,215,131,255),"ONLINE PLAY");
     dl->AddText(font_body(),14*s,{origin.x+vp.x-90*s,origin.y+55*s},IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
     ImGui::SetNextWindowPos({origin.x+36*s,origin.y+112*s},ImGuiCond_Always);
-    ImGui::SetNextWindowSize({vp.x-72*s,vp.y-205*s},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({vp.x-72*s,vp.y-bottom_inset-origin.y-112*s-16*s},ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg,IM_COL32(0,0,0,0));
     ImGui::PushStyleColor(ImGuiCol_ChildBg,IM_COL32(226,208,166,255));
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
@@ -577,14 +578,18 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(239,225,185,255));
     ImGui::Text("%s    %s%s",snapshot.room_name.c_str(),snapshot.is_host?"Host  ·  ":"",snapshot.group_started?"In game":"Waiting for players");
     ImGui::Separator(); const float half=(ImGui::GetContentRegionAvail().x-10*s)/2;
+    const float panel_h=std::max(150*s,ImGui::GetContentRegionAvail().y-76*s);
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
-    ImGui::BeginChild("##seats",portrait?ImVec2(0,120*s):ImVec2(half,215*s),true);
+    ImGui::BeginChild("##seats",portrait?ImVec2(0,panel_h):ImVec2(half,panel_h),true);
     { const ImVec2 p=ImGui::GetWindowPos(), z=ImGui::GetWindowSize(); panels.push_back({p,{p.x+z.x,p.y+z.y}}); }
     ImGui::PushStyleColor(ImGuiCol_ChildBg,IM_COL32(214,195,148,255));
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
-    { const ImVec2 p=ImGui::GetCursorScreenPos(); const float h=ImGui::GetTextLineHeightWithSpacing();
-      ImGui::GetWindowDrawList()->AddRectFilled({p.x,p.y},{p.x+ImGui::GetContentRegionAvail().x,p.y+h},IM_COL32(201,176,113,150)); }
-    ImGui::TextColored(ImVec4(.55f,.4f,.12f,1),"SEATS");
+    { const ImVec2 p=ImGui::GetCursorScreenPos(); const float lh=ImGui::GetTextLineHeight();
+      const float barh=lh+8*s;
+      ImGui::GetWindowDrawList()->AddRectFilled({p.x,p.y},{p.x+ImGui::GetContentRegionAvail().x,p.y+barh},IM_COL32(201,176,113,150));
+      ImGui::GetWindowDrawList()->AddText(font_body(),ImGui::GetFontSize(),
+          ImVec2(p.x+8*s,p.y+(barh-lh)*.5f),IM_COL32(140,102,30,255),"SEATS");
+      ImGui::Dummy(ImVec2(0,barh)); }
     ImGui::Separator();
     int seat_row=0;
     for(const auto& seat:snapshot.seats) {
@@ -603,15 +608,17 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
         ImGui::Text("%s%s%s  ·  %s  ·  %s",seat.name.c_str(),seat.is_you?" (You)":"",seat.host?" [Host]":"",ping.c_str(),seat.link==2?"direct":"relay");
     }
     ImGui::PopStyleColor(2); ImGui::EndChild(); ImGui::PopStyleColor(); if(portrait) ImGui::Spacing(); else ImGui::SameLine();
-    const float chat_panel_h=std::max(150*s,ImGui::GetContentRegionAvail().y-112*s);
-    ImGui::BeginChild("##chat",portrait?ImVec2(0,chat_panel_h):ImVec2(half,chat_panel_h),true);
+    ImGui::BeginChild("##chat",portrait?ImVec2(0,panel_h):ImVec2(half,panel_h),true);
     { const ImVec2 p=ImGui::GetWindowPos(), z=ImGui::GetWindowSize(); panels.push_back({p,{p.x+z.x,p.y+z.y}}); }
     ImGui::GetWindowDrawList()->AddRect(ImGui::GetWindowPos(),
         {ImGui::GetWindowPos().x+ImGui::GetWindowSize().x,ImGui::GetWindowPos().y+ImGui::GetWindowSize().y},
         IM_COL32(173,145,88,170),4*s,0,1*s);
-    { const ImVec2 p=ImGui::GetCursorScreenPos(); const float h=ImGui::GetTextLineHeightWithSpacing();
-      ImGui::GetWindowDrawList()->AddRectFilled({p.x,p.y},{p.x+ImGui::GetContentRegionAvail().x,p.y+h},IM_COL32(201,176,113,150)); }
-    ImGui::TextColored(ImVec4(.55f,.4f,.12f,1),"CHAT");
+    { const ImVec2 p=ImGui::GetCursorScreenPos(); const float lh=ImGui::GetTextLineHeight();
+      const float barh=lh+8*s;
+      ImGui::GetWindowDrawList()->AddRectFilled({p.x,p.y},{p.x+ImGui::GetContentRegionAvail().x,p.y+barh},IM_COL32(201,176,113,150));
+      ImGui::GetWindowDrawList()->AddText(font_body(),ImGui::GetFontSize(),
+          ImVec2(p.x+8*s,p.y+(barh-lh)*.5f),IM_COL32(140,102,30,255),"CHAT");
+      ImGui::Dummy(ImVec2(0,barh)); }
     ImGui::Separator();
     ImGui::BeginChild("##chat-lines",ImVec2(0,-ImGui::GetFrameHeightWithSpacing()-4*s),false);
     std::array<std::string,4> seat_names{};
@@ -659,7 +666,7 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     ImGui::PopStyleColor();
     struct RoomHint { const char* key; const char* label; };
     const RoomHint hints[]={{"A","Launch game"},{"X","Chat"},{"Y","Leave room"},{"B","Home"},{"Prefs","Prefs"}};
-    const float hint_h=28*s,key_size=12*s,label_size=14*s,gap=5*s,group_gap=22*s;
+    const float hint_h=30*s,key_size=15*s,label_size=17*s,gap=6*s,group_gap=22*s;
     float total_w=0.f;
     std::array<float,5> pill_widths{},label_widths{};
     std::array<std::string,5> labels{};
@@ -700,7 +707,7 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     return stats;
 }
 
-LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState& state) {
+LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState& state, float bottom_inset) {
     LayoutStats stats{};
     state.field_active=false;
     const ImVec2 viewport = ImGui::GetIO().DisplaySize;
@@ -730,7 +737,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
     else
         content_h += line_h + separator_h + footer_h;
     const float height = std::min(content_h + 150.f * scale, viewport.y - 40.f * scale);
-    ImGui::SetNextWindowPos(ImVec2(viewport.x*.5f, viewport.y*.5f), ImGuiCond_Always, ImVec2(.5f,.5f));
+    ImGui::SetNextWindowPos(ImVec2(viewport.x*.5f, (viewport.y-bottom_inset)*.5f), ImGuiCond_Always, ImVec2(.5f,.5f));
     ImGui::SetNextWindowSize(ImVec2(width,height), ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(205,187,137,255));
     ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(216,188,99,255));

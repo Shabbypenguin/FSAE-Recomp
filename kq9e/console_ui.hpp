@@ -63,10 +63,12 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice 
 LayoutStats last_layout_stats();
 PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
                            const std::vector<PrefRow>& rows,
-                           std::string_view update_notice, std::string_view update_url);
+                           std::string_view update_notice, std::string_view update_url,
+                           float bottom_inset = 0.f);
 void draw_online(const OnlineSnapshot& snapshot, int& selection);
 LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& state,
-                             std::string_view chat_text);
-LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState& state);
+                             std::string_view chat_text, float bottom_inset = 0.f);
+LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState& state,
+                               float bottom_inset = 0.f);
 
 }  // namespace kq9e::console_ui

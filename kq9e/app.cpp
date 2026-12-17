@@ -2846,6 +2846,43 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
 #ifdef __PROSPERO__
+    ImVec2 console_osk_size() {
+        ImGuiIO& io = ImGui::GetIO();
+        const float scale = std::max(0.25f, std::min(io.DisplaySize.x / 1280.f, io.DisplaySize.y / 800.f));
+        float keyW = 70.f * scale;
+        float keyH = 44.f * scale;
+        float gap = 6.f * scale;
+        ImGuiViewport* vp = ImGui::GetMainViewport();
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float padX = st.WindowPadding.x;
+        const float padY = st.WindowPadding.y;
+        auto content_size = [&]() {
+            float tw = 10.f * keyW + 9.f * gap;
+            float th = 4.f * keyH + 4.f * gap + keyH + gap + ImGui::GetTextLineHeight() + 16.f * scale;
+            return ImVec2(tw, th);
+        };
+        ImVec2 cs = content_size();
+        float totalW = cs.x;
+        float totalH = cs.y;
+        const float maxW = vp->Size.x - 32.f * scale;
+        const float maxH = vp->Size.y - 32.f * scale;
+        if (totalW + 2.f * padX > maxW && totalW > 0.f) {
+            const float f = maxW / (totalW + 2.f * padX);
+            keyW *= f; keyH *= f; gap *= f;
+            cs = content_size();
+            totalW = cs.x;
+            totalH = cs.y;
+        }
+        if (totalH + 2.f * padY > maxH && totalH > 0.f) {
+            const float f = maxH / (totalH + 2.f * padY);
+            keyW *= f; keyH *= f; gap *= f;
+            cs = content_size();
+            totalW = cs.x;
+            totalH = cs.y;
+        }
+        return ImVec2(totalW + 2.f * padX, totalH + 2.f * padY);
+    }
+
     void draw_console_osk() {
         ImGuiIO& io = ImGui::GetIO();
         const float scale = std::max(0.25f, std::min(io.DisplaySize.x / 1280.f, io.DisplaySize.y / 800.f));
@@ -2961,11 +2998,20 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 {"Zelda","I found a chest on the north path; want to explore together?",false},
                 {"","Zelda joined the room.",true},{"Hero","Sounds good. Let’s begin after one more check!",false}};
         }
+        float osk_inset = 0.f;
+#ifdef __PROSPERO__
+        if (console_osk_open) {
+            ImVec2 _osz = console_osk_size();
+            ImGuiIO& _io = ImGui::GetIO();
+            const float _sc = std::max(0.25f, std::min(_io.DisplaySize.x / 1280.f, _io.DisplaySize.y / 800.f));
+            osk_inset = _osz.y + 16.f * _sc;
+        }
+#endif
         kq9e::console_ui::LayoutStats stats{};
-        if(snap.in_room) stats=kq9e::console_ui::draw_online_room(snap,console_online_dialog,snap.notice);
+        if(snap.in_room) stats=kq9e::console_ui::draw_online_room(snap,console_online_dialog,snap.notice,osk_inset);
         else kq9e::console_ui::draw_online(snap,console_room_selection);
         if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None)
-            stats=kq9e::console_ui::draw_online_dialog(snap,console_online_dialog);
+            stats=kq9e::console_ui::draw_online_dialog(snap,console_online_dialog,osk_inset);
 #ifdef __PROSPERO__
         if (console_osk_open) draw_console_osk();
 #endif
@@ -3067,8 +3113,17 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 }
                 const std::string notice = update_result.state == kq9e::UpdateState::Available
                     ? "Update available: " + update_result.latest_tag : "";
+                float prefs_osk_inset = 0.f;
+#ifdef __PROSPERO__
+                if (console_osk_open && console_prefs_name_editing) {
+                    ImVec2 _osz = console_osk_size();
+                    ImGuiIO& _io = ImGui::GetIO();
+                    const float _sc = std::max(0.25f, std::min(_io.DisplaySize.x / 1280.f, _io.DisplaySize.y / 800.f));
+                    prefs_osk_inset = _osz.y + 16.f * _sc;
+                }
+#endif
                 const auto events = draw_preferences(console_prefs, console_prefs_input, rows,
-                                                       notice, update_result.html_url);
+                                                       notice, update_result.html_url, prefs_osk_inset);
                 console_prefs_input = {};
                 const auto change = [&] { settings_changed(); };
                 const auto toggle = [&](int row) {
