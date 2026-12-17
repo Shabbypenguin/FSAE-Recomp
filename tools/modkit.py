@@ -10,9 +10,11 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import shutil
 import struct
 import sys
+import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -24,6 +26,7 @@ import archive_tool
 import kmsg_tool
 import nftr_tool
 import ntr_gfx_tool
+import sdat_tool
 import wave_tool
 import zeldat_tool
 
@@ -132,6 +135,25 @@ def _sha256_file(path: Path) -> str:
     return _sha256_bytes(Path(path).read_bytes())
 
 
+def _sdat_files_list(edit_path: Path) -> list[dict]:
+    """List the WAV sample files present under an sdat edit dir with their sha256."""
+    out = []
+    if not edit_path.is_dir():
+        return out
+    for wav in sorted(edit_path.glob("*.wav"), key=lambda p: p.name):
+        if not wav.is_file():
+            continue
+        out.append({"rel": wav.name, "sha256": _sha256_file(wav)})
+    return out
+
+
+def _sdat_dir_hash(files_list: list[dict]) -> str:
+    """Digest over a sorted rel+sha256 list for an sdat edit dir."""
+    canonical = sorted(files_list, key=lambda x: x["rel"])
+    payload = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return _sha256_bytes(payload)
+
+
 def _classify_nitrofs(name: str) -> str:
     low = name.lower()
     if low.endswith(".kmsg"):
@@ -140,6 +162,8 @@ def _classify_nitrofs(name: str) -> str:
         return "font"
     if low.endswith(".wave"):
         return "audio"
+    if low.endswith(".sdat"):
+        return "sfx"
     if low == "zelmap.bin":
         return "terrain"
     if low.endswith(".blz") or low.endswith(".cmp") or low.startswith("zeldat"):
@@ -278,6 +302,28 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
             }
         )
 
+    # SFX (.sdat)
+    sfx_count = 0
+    sfx_samples = 0
+    for src in top_files:
+        if not src.name.lower().endswith(".sdat"):
+            continue
+        sfx_count += 1
+        out_dir = edit_dir / "sfx" / src.name
+        sdat_tool.unpack(src, out_dir)
+        edit_rel = f"edit/sfx/{src.name}"
+        files_list = _sdat_files_list(out_dir)
+        sfx_samples += len(files_list)
+        items.append(
+            {
+                "edit": edit_rel,
+                "kind": "sdat_dir",
+                "slot": {"file": src.name},
+                "files": files_list,
+                "baseline_sha256": _sdat_dir_hash(files_list),
+            }
+        )
+
     # Terrain (zelmap.bin)
     terrain_grids = 0
     terrain_skipped = 0
@@ -293,7 +339,8 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
                 if not entry_path.is_file() or entry_path.name == "_manifest.json":
                     continue
                 data = entry_path.read_bytes()
-                if len(data) < 2 or len(data) % 2 != 0:
+                # Only real room maps: 28x28 (1568 B) or 63x63 (7938 B) uint16 grids.
+                if len(data) not in (1568, 7938):
                     terrain_skipped += 1
                     continue
                 n = len(data) // 2
@@ -403,6 +450,8 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
             "gfx_png": gfx_count,
             "fonts": font_count,
             "audio": audio_count,
+            "sfx": sfx_count,
+            "sfx_samples": sfx_samples,
             "terrain_grids": terrain_grids,
             "terrain_skipped_chunks": terrain_skipped,
             "raw_files": raw_count,
@@ -416,6 +465,7 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
         "Dumped workspace -> "
         f"{workspace_dir} (nitrofs_files={len(files_meta)}, text={text_count}, "
         f"gfx_png={gfx_count}, fonts={font_count}, audio={audio_count}, "
+        f"sfx={sfx_count}, sfx_samples={sfx_samples}, "
         f"terrain_grids={terrain_grids}, terrain_skipped_chunks={terrain_skipped}, "
         f"raw_files={raw_count})"
     )
@@ -520,11 +570,16 @@ def build_mod(workspace_dir: Path, mod_dir: Path, name: str | None, author: str 
         if not edit_path.exists():
             print(f"warning: deleted editable file, skipping: {edit_rel}", file=sys.stderr)
             continue
+        kind_peek = item.get("kind")
         if edit_path.is_file():
             current_hash = _sha256_file(edit_path)
         elif edit_path.is_dir():
-            metrics_path = edit_path / "_metrics.json"
-            current_hash = _sha256_file(metrics_path) if metrics_path.is_file() else None
+            if kind_peek == "sdat_dir":
+                current_files_peek = _sdat_files_list(edit_path)
+                current_hash = _sdat_dir_hash(current_files_peek)
+            else:
+                metrics_path = edit_path / "_metrics.json"
+                current_hash = _sha256_file(metrics_path) if metrics_path.is_file() else None
         else:
             current_hash = None
         if current_hash is not None and current_hash == item.get("baseline_sha256"):
@@ -632,8 +687,37 @@ def build_mod(workspace_dir: Path, mod_dir: Path, name: str | None, author: str 
                 out_bytes = edit_path.read_bytes()
                 out_rel = f"rom/{file_name}"
 
+            elif kind == "sdat_dir":
+                recorded = item.get("files") or []
+                recorded_map = {f["rel"]: f["sha256"] for f in recorded if isinstance(f, dict)}
+                current_files = _sdat_files_list(edit_path)
+                current_map = {f["rel"]: f["sha256"] for f in current_files}
+                if set(current_map) != set(recorded_map):
+                    added = sorted(set(current_map) - set(recorded_map))
+                    removed = sorted(set(recorded_map) - set(current_map))
+                    raise ValueError(
+                        f"SFX sample set changed (added={added}, removed={removed}); "
+                        "only modifying existing samples is allowed"
+                    )
+                fd, tmp_name = tempfile.mkstemp(prefix="sdat_repack_", suffix=".sdat")
+                os.close(fd)
+                tmp_path = Path(tmp_name)
+                try:
+                    if tmp_path.exists():
+                        tmp_path.unlink()
+                    sdat_tool.repack(edit_path, tmp_path)
+                    out_bytes = tmp_path.read_bytes()
+                finally:
+                    try:
+                        tmp_path.unlink()
+                    except FileNotFoundError:
+                        pass
+                out_rel = f"rom/{file_name}"
+
             else:
-                raise ValueError(f"unknown item kind: {kind}")
+                # Backwards-tolerant: skip unknown kinds instead of aborting.
+                print(f"warning: unknown item kind {kind!r}, skipping: {edit_rel}", file=sys.stderr)
+                continue
 
         except Exception as exc:
             print(f"error: {edit_rel}: {exc}", file=sys.stderr)
@@ -670,9 +754,14 @@ def build_mod(workspace_dir: Path, mod_dir: Path, name: str | None, author: str 
         if edit_path.is_file():
             item["baseline_sha256"] = _sha256_file(edit_path)
         elif edit_path.is_dir():
-            metrics_path = edit_path / "_metrics.json"
-            if metrics_path.is_file():
-                item["baseline_sha256"] = _sha256_file(metrics_path)
+            if item.get("kind") == "sdat_dir":
+                files_list = _sdat_files_list(edit_path)
+                item["files"] = files_list
+                item["baseline_sha256"] = _sdat_dir_hash(files_list)
+            else:
+                metrics_path = edit_path / "_metrics.json"
+                if metrics_path.is_file():
+                    item["baseline_sha256"] = _sha256_file(metrics_path)
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

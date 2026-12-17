@@ -75,8 +75,9 @@ What gets converted for editing:
 | NCGR/RGCN entries in unpacked archives (`m2dres_narc.blz`, `subtask*.cmp`, `manpages_narc_us.blz`, and anything else that unpacks to NCGRs) | `edit/gfx/<archive>/<entry>.png` (indexed PNG; original palette paired or a synthetic ramp) |
 | `font_ltn.nftr` | `edit/fonts/font_ltn.nftr/` (glyph sheet PNG + `_metrics.json`) |
 | `*.wave` | `edit/audio/<file>.wav` |
-| `zelmap.bin` square uint16 grids | `edit/terrain/<entry>.json` plus a read-only `edit/terrain/<entry>.png` preview |
-| Top-level NitroFS files with no converter (`knife_sound.sdat`, `knife_sound.bin`, `pat.bin`, ...) | `edit/raw/<file>` |
+| `knife_sound.sdat` | `edit/sfx/knife_sound.sdat/*.wav` (IMA-ADPCM samples; repacked to `rom/knife_sound.sdat`, whole-file override) |
+| `zelmap.bin` room-map uint16 grids (715: 434 x 28x28 + 281 x 63x63) | `edit/terrain/<entry>.json` plus a read-only `edit/terrain/<entry>.png` preview |
+| Top-level NitroFS files with no converter (`knife_sound.bin`, `pat.bin`, ...) | `edit/raw/<file>` |
 
 The terrain preview PNG is a 4 px/cell index map with one deterministic colour per
 metatile ID. It is a visual aid for editing the grid values, not composed tileset art
@@ -272,6 +273,12 @@ compression).
   and `tri_*.wave` 23802 Hz DS 4-bit IMA-ADPCM) <-> `.wav` (stereo mix + resampling).
   - `python tools/wave_tool.py to-wav <input> <output> [--format pcm8|adpcm] [--rate N]`
   - `python tools/wave_tool.py from-wav <input> <output> [--format pcm8|adpcm] [--rate N] [--match-size N]`
+- `tools/sdat_tool.py`: `knife_sound.sdat` SDAT sound archives (118 IMA-ADPCM samples) <-> a
+  directory of WAVs + `_manifest.json`.
+  - `python tools/sdat_tool.py unpack <input.sdat> <out_dir>`
+  - `python tools/sdat_tool.py repack <in_dir> <output.sdat>`
+  - `python tools/sdat_tool.py verify <input.sdat>`
+  - `python tools/sdat_tool.py info <input.sdat>`
 
 ## Stage C: Per-Entry Archive Merging (`kq9e/archive_patch.cpp`)
 
@@ -325,7 +332,9 @@ answered by unpacking the archives of a USA dump with `zelmap.bin` / `zeldat_too
 
 - `zelmap.bin` unpacks to 779 chunks: 434 grids of 28×28 and 281 grids of 63×63 16-bit
   **metatile IDs** (the room and area tile maps), plus per-theme tileset/attribute grids
-  (27×16 KiB, 9×32 KiB, 18×4 KiB, 6×2 KiB) and a few sorted lookup tables. There are no strings,
+  (27×16 KiB, 9×32 KiB, 18×4 KiB, 6×2 KiB) and a few sorted lookup tables. Only the 715
+  room-map grids are exported to `edit/terrain/`; the tileset/screen/metatile chunks stay in
+  `baseline/` for now. There are no strings,
   no script or bytecode blobs and no per-actor record tables in it — every chunk is a uniform
   grid or a lookup table.
 - The companion `zeldat.bin` (659 graphics-sized chunks) holds the tileset/meta graphics the maps
@@ -354,5 +363,8 @@ answered by unpacking the archives of a USA dump with `zelmap.bin` / `zeldat_too
 - **Never edit `game/rom.nds` in place.** Mods are applied to the in-memory copy only; keep
   your dump untouched and edit extracted copies.
 - **Back up saves** before testing a mod set.
-- **Netplay requires the same mod set** — different 64-bit mod hashes cannot join the same
+- **SDAT SFX is a whole-file override.** `knife_sound.sdat` is repacked in full from its
+  118 IMA-ADPCM samples, so two mods that both touch it conflict (last-wins); there is no
+  per-sample merge.
+- **Netplay requires the same mod set** - different 64-bit mod hashes cannot join the same
   wireless group.
