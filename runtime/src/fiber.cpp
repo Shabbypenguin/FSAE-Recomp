@@ -263,7 +263,11 @@ void fiber_destroy(Fiber* f) {
 
 static uintptr_t saved_sp(const ucontext_t& c) {
 #if defined(__x86_64__)
+#if defined(__FreeBSD__) || defined(__PROSPERO__)
+    return uintptr_t(c.uc_mcontext.mc_rsp);
+#else
     return uintptr_t(c.uc_mcontext.gregs[REG_RSP]);
+#endif
 #elif defined(__aarch64__)
     return uintptr_t(c.uc_mcontext.sp);
 #else
