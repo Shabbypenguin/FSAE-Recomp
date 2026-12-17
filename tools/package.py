@@ -366,6 +366,9 @@ def package_windows(args):
         version=version,
         start="Extract this folder somewhere you can write to (not Program Files) and run FourSwordsRecomp.exe.",
         extra="\nThe program is not signed: Windows SmartScreen or your antivirus may warn about it the first time\n(choose More info, then Run anyway).\n"), encoding="utf-8")
+    if not (ROOT / "recomplauncher.json").is_file():
+        sys.exit("recomplauncher.json is missing from the repo root")
+    shutil.copy2(ROOT / "recomplauncher.json", stage / "recomplauncher.json")
     scan(stage)
     out = ROOT / "dist" / f"FourSwordsRecomp-{version}-windows-x64.zip"
     zip_dir(stage, out)
@@ -479,6 +482,9 @@ def package_linux(args):
         version=version,
         start=start,
         extra=variant_note), encoding="utf-8")
+    if not (ROOT / "recomplauncher.json").is_file():
+        sys.exit("recomplauncher.json is missing from the repo root")
+    shutil.copy2(ROOT / "recomplauncher.json", stage / "recomplauncher.json")
     scan(stage)
     out = ROOT / "dist" / f"FourSwordsRecomp-{version}-{artifact_suffix}.zip"
     zip_dir(stage, out)
