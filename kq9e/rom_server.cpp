@@ -181,6 +181,16 @@ bool valid_log_filename(const std::string& name) {
            name == "exit.txt" || name == "stderr.txt" ||
            name == "rom-server.log" || name == "ntr-fatal.log";
 }
+bool valid_generated_filename(const std::string& name) {
+    if (name == "func_table.c" || name == "funcs.h") return true;
+    if (name.size() != 11 || name.compare(0, 6, "funcs_") != 0 ||
+        name.compare(9, 2, ".c") != 0)
+        return false;
+    for (size_t i = 6; i < 9; ++i)
+        if (name[i] < '0' || name[i] > '9') return false;
+    const int index = (name[6] - '0') * 100 + (name[7] - '0') * 10 + (name[8] - '0');
+    return index <= 63;
+}
 std::string directory_listing(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -317,6 +327,56 @@ void handle(int fd, const std::string& root) {
         // Return the selected log as an attachment.
         const std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(body.size()) + "\r\nContent-Disposition: attachment; filename=\"log.txt\"\r\nConnection: close\r\n\r\n";
         send_all(fd,h.data(),h.size()); send_all(fd,body.data(),body.size()); request_log(root, method, path, 200, body.size()); return;
+    }
+    const auto query_at = path.find('?');
+    const std::string route_path = path.substr(0, query_at);
+    if (method == "GET" && route_path.rfind("/gen/", 0) == 0) {
+        const std::string name = route_path.substr(5);
+        if (!valid_generated_filename(name)) {
+            response(fd, 404, "Not Found", "text/plain", "generated file not found\n");
+            request_log(root, method, path, 404, 25);
+            return;
+        }
+        const auto file = std::filesystem::path(root) / "game" / "work" / "gen" / name;
+        struct stat info{};
+        if (stat(file.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) {
+            response(fd, 404, "Not Found", "text/plain", "generated file not found\n");
+            request_log(root, method, path, 404, 25);
+            return;
+        }
+        std::ifstream in(file, std::ios::binary);
+        std::string body((std::istreambuf_iterator<char>(in)), {});
+        const std::string header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " +
+            std::to_string(body.size()) + "\r\nContent-Disposition: attachment; filename=\"" + name +
+            "\"\r\nConnection: close\r\n\r\n";
+        send_all(fd, header.data(), header.size());
+        send_all(fd, body.data(), body.size());
+        request_log(root, method, path, 200, body.size());
+        return;
+    }
+    if (method == "GET" && route_path == "/gensizes") {
+        const auto gen = std::filesystem::path(root) / "game" / "work" / "gen";
+        std::string body;
+        const auto append_size = [&](const std::string& name) {
+            struct stat info{};
+            const auto file = gen / name;
+            body += name + " ";
+            if (stat(file.c_str(), &info) == 0 && S_ISREG(info.st_mode))
+                body += std::to_string(static_cast<unsigned long long>(info.st_size));
+            else
+                body += "MISSING";
+            body += "\n";
+        };
+        append_size("func_table.c");
+        append_size("funcs.h");
+        for (int i = 0; i < 64; ++i) {
+            char name[32];
+            std::snprintf(name, sizeof name, "funcs_%03d.c", i);
+            append_size(name);
+        }
+        response(fd, 200, "OK", "text/plain", body);
+        request_log(root, method, path, 200, body.size());
+        return;
     }
     if (method == "GET" && (path.rfind("/logfile/", 0) == 0 || path.rfind("/logfile?", 0) == 0)) {
         std::string name;

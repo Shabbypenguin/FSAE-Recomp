@@ -160,6 +160,22 @@ mkdir -p "$app/src" "$app/include" "$app/vendor" "$app/inc_rt" "$app/inc_imgui" 
 # ps5-opengl native app glue (same as PokeMMO).
 cp "$glsrc/native-app/runtime_shims.c" "$app/src/runtime_shims.c"
 cp "$glsrc/native-app/app_heap.c" "$app/src/app_heap.c"
+# The real allocator is app_heap.c's mspace (weak default 128 MiB). The module-writer heap_size field
+# alone does NOT grow it; without this patch the wrapped malloc/calloc/realloc OOM-abort at 128 MiB.
+app_heap_default='__attribute__((weak)) const size_t ps5_opengl_heap_size = 128u * 1024u * 1024u;'
+[[ $(grep -Fc -- "$app_heap_default" "$app/src/app_heap.c") == 1 ]] || { echo "app_heap.c heap default changed: $app/src/app_heap.c" >&2; exit 2; }
+heap_bytes=$((heap_mib << 20))
+python3 - "$app/src/app_heap.c" "$heap_bytes" <<'PY'
+import sys
+path, n = sys.argv[1], sys.argv[2]
+old = '__attribute__((weak)) const size_t ps5_opengl_heap_size = 128u * 1024u * 1024u;'
+new = f'__attribute__((weak)) const size_t ps5_opengl_heap_size = {n}ULL;'
+s = open(path).read()
+if s.count(old) != 1:
+    raise SystemExit('app_heap.c heap default not found exactly once')
+open(path, 'w').write(s.replace(old, new))
+PY
+grep -Fq "__attribute__((weak)) const size_t ps5_opengl_heap_size = ${heap_bytes}ULL;" "$app/src/app_heap.c" || { echo "failed to patch app_heap.c heap size" >&2; exit 2; }
 # kq9e: copy ONLY the FourSwordsRecomp target sources (kq9e/CMakeLists.txt) + required headers/res.
 # Do NOT copy headless.cpp or netplay/relay_main.cpp (they define their own main()).
 mkdir -p "$app/src/kq9e/netplay" "$app/src/kq9e/res"
