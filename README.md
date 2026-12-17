@@ -454,8 +454,7 @@ archives, so several mods can apply at once. A 64-bit hash of the active mod set
 announced in online rooms, and players whose mods differ cannot join the same group.
 USA (`KQ9E`) and Europe (`KQ9V`) dumps also use separate rooms.
 
-See [docs/MODS.md](docs/MODS.md) for the `mods/` directory layout and the asset tools
-in `tools/`.
+See [docs/MODS.md](docs/MODS.md) for the complete guide: the `mods/` directory layout, the asset tools in `tools/`, and a step-by-step walkthrough for editing in-game images and loading them.
 
 ## Where things are
 

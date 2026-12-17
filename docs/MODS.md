@@ -1,15 +1,24 @@
 # Mods and Asset Tools (`[MODS]`)
 
-All modding, archive-tooling, and netplay compatibility changes are tagged with `[MODS]` comments so they are easy to review alongside `[ARM7-WIN]`.
+Mods change the game's NitroFS files — whole files, or individual entries inside the large
+archives — while the game itself is unchanged. A mod is just a folder of replacement files; the
+recompilation applies it in memory at startup. No game data ships with this project: you supply
+your own dump, extract its files with the tools below, edit copies of them, and the game loads
+your copies instead of the originals.
 
-## Stage A: `mods/` Folder & Runtime NitroFS Overrides
+All modding, archive-tooling, and netplay compatibility changes are tagged with `[MODS]`
+comments so they are easy to review alongside `[ARM7-WIN]`.
 
-Place mod folders under `mods/` next to `FourSwordsRecomp.exe` (or override the path via `--mods-dir <path>` or `KQ9E_MODS_DIR=<path>`):
+## Mod folder layout
+
+Place mod folders under `mods/` next to `FourSwordsRecomp.exe` (or override the path via
+`--mods-dir <path>` or `KQ9E_MODS_DIR=<path>` — see Stage A below):
 
 ```
 mods/
   01_my_mod/
     mod.ini              # optional: name=..., version=..., author=..., priority=0, enabled=true
+    README.txt           # written by modkit.py new-mod
     rom/
       us.kmsg            # whole-file NitroFS replacement
       m2dres_narc.blz
@@ -24,33 +33,231 @@ mods/
         0001.bin
 ```
 
-- Folders starting with `.` or `_`, or ending with `.disabled`, or with `enabled=false` in `mod.ini`, are skipped.
-- Enabled mods load in ascending `(priority, folder_name)` order; later mods win on conflicts.
-- Use the in-app **Mods** menu (`Manage mods...` / `Open mods folder`) in `FourSwordsRecomp.exe` to view active hashes, toggle `enabled` in `mod.ini`, or open the `mods/` directory.
-- `ntr::patch_nitrofs()` (`common/src/rom_patch.cpp`) patches the in-memory DSiWare ROM copy before virtual NAND startup (never altering `game/rom.nds` on disk). Files larger than their original FAT slots are relocated below the NTR area, TWL digest tables (`sec_table`, `blk_table`, header `0x328` master HMAC) and `arm9i`/`arm7i`/modcrypt offsets are updated, using the 64-byte TWL HMAC key derived from the player's own ROM at runtime (no key bytes embedded in code).
+- `mod.ini` fields: `name=` (display name), `version=`, `author=`, `priority=0` (load
+  order) and `enabled=true`. Scaffold a folder with `modkit.py new-mod` instead of writing
+  this by hand (see below).
+- `rom/` holds whole-file replacements: a file here replaces the NitroFS file of the same
+  name (e.g. `rom/m2dres_narc.blz` replaces the game's `m2dres_narc.blz`).
+- `entries/<archive file name>/` holds per-entry patches inside an archive (Stage C below):
+  only the changed entries live there, and the rest of the archive keeps its original bytes.
+  Several mods can edit the same archive this way.
 
-## Multiplayer Mod-Hash Verification
+## Stage A: `mods/` Folder & Runtime NitroFS Overrides
 
-- After applying active mods, `kq9e::mods::apply_mods()` hashes the effective sorted NitroFS overrides (`hash = 0` when vanilla).
-- `kq9e_netplay` (`protocol.hpp`, `wm_net.cpp`, `online_ui.cpp`) broadcasts this 64-bit hash in `kPaths`, `kParentState`, and `kChildState` (as a backward-compatible trailing field: a reader that does not know it ignores the extra bytes; the current protocol is 5).
-- Mismatched players can still chat in the relay room (flagged `[mod mismatch]` in the Online panel with a warning banner), while `scan_tick()` and `on_child_state()` prevent mismatched players from joining the same in-game wireless group and silently desyncing.
+- Scaffold a mod folder with:
 
-## Stage B: Asset Unpack/Repack Tools (`tools/`)
+  ```
+  python tools/modkit.py new-mod mods/01_my_mod --name "My Mod" --author "Me"
+  ```
 
-- `tools/modkit.py`: One-stop CLI (`extract-rom <rom.nds> <out_dir> [--unpack-all]` extracts all 25 NitroFS files and optionally unpacks every supported archive into JSON/PNG/WAV; `new-mod <mod_dir>` scaffolds a mod template). Native `rominfo.exe <rom.nds> --extract <dir>` also extracts NitroFS directly.
-- `tools/kmsg_tool.py`: `all.kmsg` / `us.kmsg` <-> UTF-8 JSON (`unpack`, `repack`, `verify`). Handles UTF-16LE slot 0 (with `{ruby:...}`/`{/ruby}`) and UTF-8 slots 1..8 (including `0x7F` even/odd alignment).
-- `tools/archive_tool.py`: `m2dres_narc.blz`, `manpages_narc_us.blz`, `subtask*.cmp` (`unpack`, `repack`, `verify`, `blz-compress/decompress`, `lz11-compress/decompress`). Preserves NARC `BTNF` paths and alignment automatically via `_manifest.json`.
-- `tools/zeldat_tool.py`: `zeldat.bin`, `zeldat_us_*.bin`, `zelmap.bin` (`unpack`, `repack`, `verify`). Decompresses `0x80000000`-flagged LZ11 entries on unpack and recompresses on repack.
-- `tools/ntr_gfx_tool.py`: Zero-dependency Nintendo DS `NCGR`/`RGCN` + `NCLR`/`RLCN` (or raw 4bpp/8bpp tiles/palettes) <-> PNG (`to-png`, `from-png`, plus `batch-export` / `batch-import` for unpacked NARC/subtask directories).
-- `tools/nftr_tool.py`: `font_ltn.nftr` <-> editable PNG glyph sheet + `_metrics.json` (`unpack`, `repack`, `verify`).
-- `tools/wave_tool.py`: Streaming BGM `*.wave` (`zelda_*.wave` / `yum_*.wave` 16384 Hz PCM8 and `tri_*.wave` 23802 Hz DS 4-bit IMA-ADPCM) <-> `.wav` (`to-wav`, `from-wav` with stereo mix + resampling).
+  Without `--name`/`--author` the folder name and `Modder` are used. This writes `mod.ini`
+  (`name=`, `version=`, `author=`, `priority=0`, `enabled=true`), a `README.txt`, and empty
+  `rom/` / `entries/` starter folders.
+- Folders starting with `.` or `_`, or ending with `.disabled`, or with `enabled=false` in
+  `mod.ini`, are skipped.
+- Enabled mods load in ascending `(priority, folder_name)` order; later mods win on
+  conflicts.
+- Use the in-app **Mods** menu (`Manage mods...` / `Open mods folder`) in
+  `FourSwordsRecomp.exe` to view active hashes, toggle `enabled` in `mod.ini`, or open the
+  `mods/` directory. The mods folder itself can be moved with `--mods-dir <path>` or
+  `KQ9E_MODS_DIR=<path>`.
+- `ntr::patch_nitrofs()` (`common/src/rom_patch.cpp`) patches the in-memory DSiWare ROM copy
+  before virtual NAND startup (never altering `game/rom.nds` on disk). Files larger than
+  their original FAT slots are relocated below the NTR area, TWL digest tables (`sec_table`,
+  `blk_table`, header `0x328` master HMAC) and `arm9i`/`arm7i`/modcrypt offsets are updated,
+  using the 64-byte TWL HMAC key derived from the player's own ROM at runtime (no key bytes
+  embedded in code).
+
+## Editing images and getting them to load
+
+Most images live inside a handful of NitroFS archives. Start by extracting your own dump
+and unpacking everything:
+
+```
+python tools/modkit.py extract-rom path\to\rom.nds work --unpack-all
+```
+
+This extracts the 25 NitroFS files and, with `--unpack-all`, also unpacks the supported
+archives under `work/unpacked/`. Create the mod folder you will fill:
+
+```
+python tools/modkit.py new-mod mods/01_my_mod --name "My Mod" --author "Me"
+```
+
+### Which files hold images
+
+| File | What it holds |
+|---|---|
+| `m2dres_narc.blz` | BLZ-compressed NARC with the game's 2D graphics; entries are NCGR tile data, NCLR palettes and NSCR screens named by their BTNF path (e.g. `data/obj/change_color_00.NCLR`). |
+| `subtask*.cmp` | UI tilesets and screens (NCGR/NCLR/NSCR entries). |
+| `manpages_narc_us.blz` | Manual-page graphics. |
+| `zeldat.bin` / `zeldat_us_<lang>.bin` | Tileset/sprite graphics chunks (LZ11-compressed, numeric entry names). |
+| `font_ltn.nftr` | The font atlas — use `tools/nftr_tool.py`, not the PNG tool. |
+
+(`zelmap.bin` is level tile-map/metatile data, not images — see the Stage E section below.)
+
+### Export, edit, re-import (batch)
+
+`batch-export` turns every NCGR/RGCN under an unpacked archive directory into a PNG that
+mirrors the relative path, pairing a same-stem NCLR/RLCN palette (else a sibling/first
+palette). Edit the PNGs, then `batch-import` writes the modified NCGR files back out under a
+new directory with the same relative paths (PNGs with no matching RGCN are skipped):
+
+```
+python tools/ntr_gfx_tool.py batch-export work/unpacked/m2dres_narc.blz work/png
+:: edit work/png/data/obj/change_color_00.png in your image editor
+python tools/ntr_gfx_tool.py batch-import work/png work/unpacked/m2dres_narc.blz work/modified
+```
+
+### Export, edit, re-import (single file)
+
+For one image, `to-png` exports a single NCGR (or raw tile chunk) and `from-png` imports it
+back using the original NCGR (or raw tile file) for size/format. Without `--pal`, `to-png`
+uses a synthetic grayscale ramp palette; pass the matching NCLR for real colours:
+
+```
+python tools/ntr_gfx_tool.py to-png work/unpacked/m2dres_narc.blz/data/obj/change_color_00.NCGR work/change_color_00.png --pal work/unpacked/m2dres_narc.blz/data/obj/change_color_00.NCLR
+:: edit work/change_color_00.png
+python tools/ntr_gfx_tool.py from-png work/change_color_00.png work/unpacked/m2dres_narc.blz/data/obj/change_color_00.NCGR work/change_color_00.NCGR --pal work/unpacked/m2dres_narc.blz/data/obj/change_color_00.NCLR
+```
+
+For a raw tile chunk instead of an NCGR, add `--bpp 4|8` and `--width N` (plus `--linear` on
+`to-png` for linear instead of 8x8-tiled data):
+
+```
+python tools/ntr_gfx_tool.py to-png work/unpacked/zeldat_us_en.bin/0003.ncgr work/0003.png --pal <palette-file> --bpp 8 --width 256
+python tools/ntr_gfx_tool.py from-png work/0003.png work/unpacked/zeldat_us_en.bin/0003.ncgr work/0003.ncgr --pal <palette-file> --bpp 8 --width 256
+```
+
+### PNG import rules
+
+- The PNG must have **exactly** the original pixel dimensions, or the import errors.
+- Indexed-palette PNGs keep their palette indices directly, clamped to the bpp's
+  16-colour (4bpp) / 256-colour (8bpp) range.
+- RGB/RGBA PNGs have each colour mapped to the nearest colour of the **original** palette;
+  RGBA alpha < 128 becomes colour index 0 (transparent).
+- The tools rewrite **pixel data only**. Changing actual palette colours means editing the
+  NCLR/RLCN palette file too (16-bit BGR555 entries); see "Limitations / tips".
+
+### Get the edit to load
+
+There are two ways, both described in detail under Stage A and Stage C:
+
+**Whole-file override.** Copy the modified entries from `work/modified` back over the
+matching files in the unpacked archive directory, repack the archive, and put the result in
+the mod's `rom/` folder under the archive's file name:
+
+```
+python tools/archive_tool.py repack work/unpacked/m2dres_narc.blz work/m2dres_narc.blz
+:: place work/m2dres_narc.blz at mods/01_my_mod/rom/m2dres_narc.blz
+```
+
+**Per-entry patch (preferred; several mods can edit one archive).** Place only the changed
+entry files under `entries/<archive file name>/`, keeping the entry's path:
+
+- NARC archives: the entry's BTNF relative path —
+  `mods/01_my_mod/entries/m2dres_narc.blz/data/obj/change_color_00.NCGR`
+- `.cmp`, `zeldat*.bin` and `zelmap.bin`: the numeric entry name — `0003.ncgr`, `0001.bin`
+
+Untouched entries keep the original bytes and compression. Enabled mods apply in ascending
+`(priority, folder name)` order and later mods win on conflicts.
+
+Then enable the mod — edit its `mod.ini` (`enabled=true`) or use the desktop app's Mods menu
+(**Manage mods...**, toggle, **Open mods folder**) — and run the game. A mod set's 64-bit hash
+is announced online, and players with different sets cannot join the same wireless group.
+
+## Other asset types and tools
+
+All tools live in `tools/` and take the subcommands shown. `unpack`/`repack`/`verify` tools
+round-trip through a directory containing `_manifest.json` (repack preserves each entry's
+compression).
+
+- `tools/modkit.py`: One-stop CLI.
+  - `python tools/modkit.py extract-rom <rom.nds> <out_dir> [--unpack-all]` extracts all 25
+    NitroFS files and optionally unpacks every supported archive into JSON/PNG/WAV under
+    `<out_dir>/unpacked/`.
+  - `python tools/modkit.py new-mod <mod_dir> [--name N] [--author A]` scaffolds a mod
+    template. Native `rominfo.exe <rom.nds> --extract <dir>` also extracts NitroFS directly.
+- `tools/kmsg_tool.py`: `all.kmsg` / `us.kmsg` <-> UTF-8 JSON. Handles UTF-16LE slot 0
+  (with `{ruby:...}`/`{/ruby}`) and UTF-8 slots 1..8 (including `0x7F` even/odd alignment).
+  - `python tools/kmsg_tool.py unpack <input> <output>`
+  - `python tools/kmsg_tool.py repack <input> <output>`
+  - `python tools/kmsg_tool.py verify <input>`
+- `tools/archive_tool.py`: `m2dres_narc.blz`, `manpages_narc_us.blz`, `subtask*.cmp`.
+  Preserves NARC `BTNF` paths and alignment automatically via `_manifest.json`.
+  - `python tools/archive_tool.py unpack <input> <output>`
+  - `python tools/archive_tool.py repack <input> <output>` (repack takes an unpacked dir
+    with its `_manifest.json`; preserves each entry's compression)
+  - `python tools/archive_tool.py verify <input>`
+  - `python tools/archive_tool.py blz-compress <input> <output>` /
+    `blz-decompress <input> <output>`
+  - `python tools/archive_tool.py lz11-compress <input> <output>` /
+    `lz11-decompress <input> <output>`
+- `tools/zeldat_tool.py`: `zeldat.bin`, `zeldat_us_*.bin`, `zelmap.bin`. Decompresses
+  `0x80000000`-flagged LZ11 entries on unpack and recompresses on repack.
+  - `python tools/zeldat_tool.py unpack <input> <output>`
+  - `python tools/zeldat_tool.py repack <input> <output>` (repack takes the unpacked dir
+    with `_manifest.json`)
+  - `python tools/zeldat_tool.py verify <input>`
+- `tools/ntr_gfx_tool.py`: Zero-dependency Nintendo DS `NCGR`/`RGCN` + `NCLR`/`RLCN` (or raw
+  4bpp/8bpp tiles/palettes) <-> PNG.
+  - `python tools/ntr_gfx_tool.py to-png <gfx> <out.png> [--pal <nclr>] [--bpp 4|8] [--width N] [--linear]`
+  - `python tools/ntr_gfx_tool.py from-png <in.png> <template_gfx> <out_gfx> [--pal <nclr>] [--bpp 4|8] [--width N]`
+  - `python tools/ntr_gfx_tool.py batch-export <in_dir> <out_png_dir>`
+  - `python tools/ntr_gfx_tool.py batch-import <png_dir> <orig_dir> <out_dir>`
+- `tools/nftr_tool.py`: `font_ltn.nftr` <-> editable PNG glyph sheet + `_metrics.json`.
+  - `python tools/nftr_tool.py unpack <input> <output_dir>`
+  - `python tools/nftr_tool.py repack <input_dir> <output>`
+  - `python tools/nftr_tool.py verify <input>`
+- `tools/wave_tool.py`: Streaming BGM `*.wave` (`zelda_*.wave` / `yum_*.wave` 16384 Hz PCM8
+  and `tri_*.wave` 23802 Hz DS 4-bit IMA-ADPCM) <-> `.wav` (stereo mix + resampling).
+  - `python tools/wave_tool.py to-wav <input> <output> [--format pcm8|adpcm] [--rate N]`
+  - `python tools/wave_tool.py from-wav <input> <output> [--format pcm8|adpcm] [--rate N] [--match-size N]`
 
 ## Stage C: Per-Entry Archive Merging (`kq9e/archive_patch.cpp`)
 
-Instead of replacing whole archives, place per-entry files under `mods/<mod>/entries/<archive_name>/`:
-- `.kmsg`: `*.json` patches matching `{ "entries": [ { "id": N, "strings": { "en_us": "..." } } ] }` or `{ "<id>": { "en_us": "..." } }`.
-- `.blz` / `.narc`: files matched by `BTNF` path (e.g. `data/obj/change_color_00.NCLR`) or leading numeric index (`0000.bin`).
-- `.cmp` (LZ11 offset-table) & `zeldat*.bin` / `zelmap.bin`: entries matched by leading numeric index (`0003.ncgr`, `0001.bin`). Untouched slots keep their original compressed bytes intact.
+Instead of replacing whole archives, place per-entry files under
+`mods/<mod>/entries/<archive_name>/`:
+
+- `.kmsg`: `*.json` patches matching
+  `{ "entries": [ { "id": N, "strings": { "en_us": "..." } } ] }` or
+  `{ "<id>": { "en_us": "..." } }`.
+- `.blz` / `.narc`: files matched by `BTNF` path (e.g. `data/obj/change_color_00.NCLR`) or
+  leading numeric index (`0000.bin`).
+- `.cmp` (LZ11 offset-table) & `zeldat*.bin` / `zelmap.bin`: entries matched by leading
+  numeric index (`0003.ncgr`, `0001.bin`). Untouched slots keep their original compressed
+  bytes intact.
+
+Example — an edited NCGR from `m2dres_narc.blz` keeps its BTNF path:
+
+```
+mods/01_my_mod/entries/m2dres_narc.blz/data/obj/change_color_00.NCGR
+```
+
+Example — an edited subtask screen keeps only its numeric entry name:
+
+```
+mods/01_my_mod/entries/subtask_us_en.cmp/0003.ncgr
+```
+
+For `.cmp`, `zeldat*.bin` and `zelmap.bin` the name is the numeric entry name
+(`0003.ncgr`, `0001.bin`); for NARC archives it is the BTNF relative path. Untouched entries
+keep the original bytes and compression, enabled mods apply in ascending
+`(priority, folder name)` order, and later mods win on conflicts.
+
+## Multiplayer Mod-Hash Verification
+
+- After applying active mods, `kq9e::mods::apply_mods()` hashes the effective sorted NitroFS
+  overrides (`hash = 0` when vanilla).
+- `kq9e_netplay` (`protocol.hpp`, `wm_net.cpp`, `online_ui.cpp`) broadcasts this 64-bit hash
+  in `kPaths`, `kParentState`, and `kChildState` (as a backward-compatible trailing field: a
+  reader that does not know it ignores the extra bytes; the current protocol is 5).
+- Mismatched players can still chat in the relay room (flagged `[mod mismatch]` in the
+  Online panel with a warning banner), while `scan_tick()` and `on_child_state()` prevent
+  mismatched players from joining the same in-game wireless group and silently desyncing.
+
+Netplay requires the same mod set: a mod set's 64-bit hash is announced online and players
+with different sets cannot join the same wireless group.
 
 ## Stage E: Custom campaigns (research finding)
 
@@ -70,3 +277,23 @@ answered by unpacking the archives of a USA dump with `zelmap.bin` / `zeldat_too
   progression, transitions) are not in `zelmap.bin` and are defined in the ARM9 game code, so a
   custom campaign needs code-level hooks for its events; an art/geometry-only custom level does
   not.
+
+## Limitations / tips
+
+- **Dimensions must match.** The PNG import requires exactly the original pixel dimensions;
+  resize the canvas back before importing.
+- **Palette limits.** 4bpp images hold 16 colours, 8bpp images 256. Indexed PNGs are clamped
+  to that range; RGB/RGBA colours are mapped to the nearest colour of the original palette,
+  and RGBA alpha < 128 becomes index 0 (transparent).
+- **Palette edits need the palette file.** The PNG tools rewrite pixel data only — to change
+  actual colours, edit the NCLR/RLCN palette file (16-bit BGR555 entries) as well, and ship
+  it as an entry override alongside the NCGR.
+- **Screens reference tiles by index.** NSCR screen maps reference tile indices, so layout
+  changes may need matching NSCR edits; repainting existing tiles needs none.
+- **zeldat chunk palettes** live in their own chunks — when you edit a `zeldat*.bin` graphics
+  chunk, check whether its palette is shared or part of the chunk before recolouring.
+- **Never edit `game/rom.nds` in place.** Mods are applied to the in-memory copy only; keep
+  your dump untouched and edit extracted copies.
+- **Back up saves** before testing a mod set.
+- **Netplay requires the same mod set** — different 64-bit mod hashes cannot join the same
+  wireless group.

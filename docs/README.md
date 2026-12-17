@@ -12,7 +12,7 @@ Start with the [README](../README.md) to build and play. This folder holds the d
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the recompiler, the runtime and the hardware model fit together |
 | [NETPLAY.md](NETPLAY.md) | Online play: relay, rooms, lockstep, protocol |
 | [ROLLBACK.md](ROLLBACK.md) | Rollback netcode: design and its limits |
-| [MODS.md](MODS.md) | Mods and the asset tools |
+| [MODS.md](MODS.md) | Mods, asset tools, and editing images |
 | [PACKAGING.md](PACKAGING.md) | Packaging, setup and releases |
 | [ROADMAP.md](ROADMAP.md) | Milestones, and what remains |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Beta limitations, each with symptom, cause and workaround |
