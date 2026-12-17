@@ -15,6 +15,8 @@ the player supplies their own dump.
 | Copyright guard (`tools/check_no_game_data.py`) | clean over **1,245** files |
 | Docs links (`python tools/check_docs_links.py`) | **103 OK** |
 | melonDS patch reverse-check | clean against base `48afbe4`; the vendored melonDS gained only a notification hook for channel-enable writes (the patch is zero-context, so the checker uses `--unidiff-zero`) |
+| Linux packages (build image) | desktop and handheld build; **17/17** ctest pass under xvfb; not boot-tested on hardware |
+| Public relay | redeployed 2026-12-17 from the current source (protocol 5, bounded status page); two-player password-room join and lockstep PASS over it |
 | USA state-hash baseline | reproduces byte for byte (4,240 records, sha256 `9BE8CBCE99A25734A0919492F52DD47FBC5E845C6A38161C7CC36DB6A260430C`) |
 | Audio gains at 100% | bit-identical output; the per-group gains are host settings, never part of savestates or the desync hash |
 | Mixed-language netplay through the public relay | USA/Europe pairs and an EU four-player en/fr/de/it session verified with **0** differing desync regions |

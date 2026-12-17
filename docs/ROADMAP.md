@@ -59,7 +59,7 @@ This product uses a **native 2D renderer**.
   Subpixel), Handheld Color (GBA LUT), LCD Grid + Handheld Color, CRT Plus, Edge Smoothing, DS
   Colour (Vulkan/SDL GPU renderer required); Scanlines/CRT show at exactly 2x window scale
 - [x] Smooth scaling fallback on SDL's default renderer
-- [ ] Verify the Linux/Steam Deck rendering path (not verified here; handheld Linux builds default to console UI)
+- [ ] Verify the Linux/Steam Deck rendering path on hardware (the Linux desktop and handheld packages build and pass 17/17 tests under xvfb in the build image; not boot-tested on a device here; handheld Linux builds default to console UI)
 - [ ] No widescreen, GX rasteriser, frame interpolation, stable textures or texture smoothing in this product
 
 ## M6: Controls and UI shell
@@ -99,8 +99,6 @@ This product uses a **native 2D renderer**.
   to was removed because it desynced over a real relay; also fixed hash packets exceeding the relay's
   `kMaxPacket` and being silently dropped after every warp, so no desync comparison ran for the second
   half of each session
-- [ ] 4-player join race: a client can start its own one-player group instead of joining; diagnosis complete
-  with a scan-retry fix awaiting a headless 4-player retest
 - [ ] 4-player 3-region divergence (regions 3, 62, 63)
 - [ ] Extend the warp route to 3 and 4 players (pads move with player count). Measured with 4 players:
   red's route from spawn is about 5.5 s UP then a RIGHT tap (verified); blue is about 0.8 s RIGHT toward
@@ -114,17 +112,18 @@ This product uses a **native 2D renderer**.
 - [x] `FourSwordsRecomp.exe` builds with `cmake --preset release` / `cmake --build --preset release`
 - [x] Eighteen tests are configured in the full Windows build (counted on Windows; 17 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows), the `console_ui`, `update_check` and `tcc` tests, and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen ([README.md](../README.md), [TESTING.md](testing/README.md))
 - [x] `tools/package.py windows` builds a zip with the program, compiler and licences
-- [x] `python tools/package.py linux --variant desktop|handheld` builds self-contained portable Linux zips in Docker (not verified here)
+- [x] `python tools/package.py linux --variant desktop|handheld` builds self-contained portable Linux zips in Docker (desktop and handheld build and pass 17/17 tests under xvfb in the build image; not boot-tested on hardware)
 - [x] `.github/workflows/release.yml` drafts a `v<ver>` release (tag matches `VERSION`) with the four assets (Windows zip, Linux desktop/handheld zips, PS5 FPKG) and `SHA256SUMS.txt`
 - [x] Package scan plus `tools/check_no_game_data.py` guard
-- [ ] Verify the Linux packages and publish a draft release
+- [ ] Boot-verify the Linux packages on hardware and publish a draft release
 - [x] Update checker ([PACKAGING.md](PACKAGING.md)): one background GitHub releases check at
   launch, notice only — nothing is downloaded
 - [ ] No in-app issue reporting in this product
 
 ## Platform targets: PS5 (beta) and Android (planned)
-Planned platform expansion beyond Windows x64. PS5 title `PPSA98002` builds, installs and runs;
-the on-console setup/build flow is in bring-up/testing (not a finished game-running release).
+Planned platform expansion beyond Windows x64. PS5 title `PPSA98002` builds, installs and runs
+(version 0.6.0 ships as PS5 content version 01.006.000); its on-console setup/build flow, online
+rooms/chat and a two-player game with a PC over the relay have been exercised on the console.
 Android runtime is not started yet.
 
 Shared groundwork (do early):
@@ -142,9 +141,10 @@ Shared groundwork (do early):
 - [x] PS5 SDL3 compatibility layer (`ps5/sdl3_shim/`): core/window/timers/events/gamepad via scePad/DualSense touchpad, GL-backed SDL_Renderer on ps5-opengl EGL/GL 3.3 core, audio stream over sceAudioOut, libc compatibility shims (xlocale family etc.).
 - [x] FPKG packaging: `fpkg-cli` (PSVIETHOA-FPKG-Builder v3.2.0) produces `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (bare FPKG). `ps5/branding/keystone` is a generated placeholder (not a Sony key).
 - [x] On-console ROM/setup flow (bring-up): app serves a LAN upload page on port 8099 (`/`, `PUT /upload/<name>`, `/log`, `/debug`; `kq9e/rom_server.*`); setup screen (console-UI styled in console mode) validates the ROM, recompiles on the console, and compiles generated C in memory with vendored TinyCC (`third_party/tinycc`); no PC toolchain needed. Writable FPKG folder: `/download0/root/fsaerecomp/` (fixed file names/`latest.txt` manifest).
-- [ ] Bring-up to a finished game-running release: on-console setup/build flow still in testing; end-to-end gameplay on PS5 not yet release-finished.
-- [ ] UI/polish: TV scaling/safe margins verification, suspend/resume and audio focus hardening, on-screen keyboard for text fields (relay addresses, room names, chat) where SDL soft keyboard is unavailable on PS5.
-- [ ] Preventative: keep desktop-only surfaces (menu bar, popup Preferences, mouse paths) guarded so Console UI is the complete shell; build a shared on-screen keyboard widget once and reuse on Android; no Win32/WinHTTP outside the Windows branch; logging and settings in writable storage dirs.
+- [x] On-console setup builds the module (upload page on port 8099, TinyCC compile in memory); the title boots to the console UI and into gameplay; online rooms (create/join, chat) and a PC joining the PS5's room for a two-player session over the relay were verified.
+- [x] On-screen keyboard for PS5 text fields (relay addresses, room names, chat, Preferences Netplay name), where SDL soft keyboard input is unavailable.
+- [ ] UI/polish: TV scaling/safe margins verification, suspend/resume and audio focus hardening.
+- [ ] Preventative: keep desktop-only surfaces (menu bar, popup Preferences, mouse paths) guarded so Console UI is the complete shell; move the PS5 on-screen keyboard (currently in `kq9e/app.cpp`) to a shared widget and reuse on Android; no Win32/WinHTTP outside the Windows branch; logging and settings in writable storage dirs.
 
 ### Android (planned)
 - [ ] Build target: SDL3 Android CMake/Gradle project producing APK/AAB for arm64-v8a (+ x86_64 emulator); CMake preset + CI build job; package script and licences; sideload APK distribution noted (no store promise).
@@ -154,14 +154,16 @@ Shared groundwork (do early):
 ## M9: Native hardware
 **Result: all game code and hardware run as native code, with melonDS kept only as the reference to
 compare against.**
-Steps are ordered; each step is checked against melonDS, which remains available at every step as the
-reference implementation (`NTR_RENDERER=melonds` is the existing precedent).
-- [ ] Native SPU (sound): replace melonDS's mixer. Listed first because it is well contained and
-  timing-sensitive, so it gets faster and deterministic in one step
+Each step is checked against melonDS, which remains available as the reference implementation
+(`NTR_RENDERER=melonds` is the existing precedent).
+- [x] Native SPU (sound): our mixer owns the host stream (band-limited resample, 16-channel mix)
+- [x] Native scheduler, LCD, timers, RTC, DMA, SPI and IPC: all eight subsystems are native by default
+  (`NTR_<NAME>=melonds` hands any one back; `NTR_LEGACY=1` reverts all)
 - [ ] Per-layer GPU compositor: today the native 2D renderer draws frames but GPU registers and VRAM
   still go through melonDS; this piece is also the prerequisite for HD texture packs (Stage D below)
-- [ ] Timers, DMA, IPC, cartridge, SPI, RTC: currently melonDS. Cheap to keep and risky to replace —
-  only when profiling shows they are worth it, not by default
+- [ ] Remaining on melonDS, by decision or for later: Wi-Fi (left on melonDS - not a stub, see
+  [WIFI.md](research/WIFI.md)), the bus/memory page tables, SD/MMC + AES save crypto, boot bank
+  setup, and savestates (stay in melonDS format by decision, so they move between emulators)
 - [ ] Not planned: the two ARM7 boot addresses that stay interpreted
 
 ## M10: Source-level decompilation (the end goal)
@@ -239,7 +241,7 @@ Stages A–C are complete; Stages D–E are not started.
   in `zelmap.bin` or in code; now that `zeldat_tool.py` can unpack zelmap, answering that is much cheaper
   than it was
 
-## Post-release (not planned for 0.5.2)
+## Post-release (not planned for the 0.6.0 beta)
 
 - Ports are post-release research items: Android; iOS (no JIT). PS5 beta exists (see Platform targets) but is not a finished game-running release.
 - SM64DS multiplayer is dropped.

@@ -92,9 +92,9 @@ again instead of crashing.
 
 ## Residual limits from the code-freeze review
 
-- **Relay fixes not deployed.** The relay server source in this repository includes fixes
-  (a bounded status handler and creator-list pruning) that are not deployed on the public
-  relay.
+- **Relay and client protocol versions must match.** The public relay runs protocol 5 and must
+  be redeployed whenever `kProtocol` changes; a mismatched pair fails silently
+  ([testing/netplay.md](testing/netplay.md)).
 - **Netplay payload ordering.** A genuinely different older revision of a payload that
   arrives after a correction cannot be ordered without a protocol sequence number. (The
   common case — a payload equal to the superseded one — is rejected.)
