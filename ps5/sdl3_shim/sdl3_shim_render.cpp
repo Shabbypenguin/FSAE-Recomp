@@ -398,6 +398,8 @@ static bool egl_bootstrap() {
 
 extern "C" {
 
+extern "C" void kq9e_ps5_set_window_size(int w, int h);
+
 SDL_Renderer* SDL_CreateRenderer(SDL_Window* window, const char* name) {
     if (name && name[0] != '\0') {
         // Accept a small set of "default-ish" names; reject "gpu", "vulkan", and
@@ -441,7 +443,6 @@ SDL_Renderer* SDL_CreateRenderer(SDL_Window* window, const char* name) {
         fprintf(stderr, "[display] output %dx%d\n", g_surface_w, g_surface_h);
         g_display_logged = true;
     }
-    extern "C" void kq9e_ps5_set_window_size(int, int);
     kq9e_ps5_set_window_size(g_surface_w, g_surface_h);
     r->viewport.x = 0; r->viewport.y = 0;
     r->viewport.w = r->output_w; r->viewport.h = r->output_h;

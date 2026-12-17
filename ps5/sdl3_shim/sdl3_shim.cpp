@@ -25,6 +25,8 @@ int scePadReadState(int, void *);
 }
 #endif
 
+extern "C" void kq9e_ps5_surface_size(int* w, int* h);
+
 namespace {
 using Clock = std::chrono::steady_clock;
 const auto epoch = Clock::now();
@@ -126,7 +128,7 @@ Uint64 SDL_GetPerformanceCounter(void) { return SDL_GetTicksNS(); }
 Uint64 SDL_GetPerformanceFrequency(void) { return 1000000000ull; }
 SDL_Window *SDL_CreateWindow(const char *, int, int, SDL_WindowFlags flags) {
     int _w=1920,_h=1080;
-    { extern "C" void kq9e_ps5_surface_size(int*,int*); kq9e_ps5_surface_size(&_w,&_h); if(_w<=0)_w=1920; if(_h<=0)_h=1080; }
+    kq9e_ps5_surface_size(&_w,&_h); if(_w<=0)_w=1920; if(_h<=0)_h=1080;
     window.w=_w; window.h=_h; window.flags=flags|SDL_WINDOW_FULLSCREEN; return reinterpret_cast<SDL_Window*>(&window); }
 SDL_WindowFlags SDL_GetWindowFlags(SDL_Window *) { return window.flags; }
 SDL_WindowID SDL_GetWindowID(SDL_Window *) { return 1; }
@@ -140,7 +142,7 @@ float SDL_GetWindowPixelDensity(SDL_Window *) { return 1.0f; }
 bool SDL_SetWindowFullscreen(SDL_Window *,bool) { window.flags|=SDL_WINDOW_FULLSCREEN;return true; }
 bool SDL_SetWindowSize(SDL_Window *,int w,int h) {
     int _ow=1920,_oh=1080;
-    { extern "C" void kq9e_ps5_surface_size(int*,int*); kq9e_ps5_surface_size(&_ow,&_oh); if(_ow<=0)_ow=1920; if(_oh<=0)_oh=1080; }
+    kq9e_ps5_surface_size(&_ow,&_oh); if(_ow<=0)_ow=1920; if(_oh<=0)_oh=1080;
     if (w>0) window.w = (w<_ow?w:_ow); else window.w=_ow;
     if (h>0) window.h = (h<_oh?h:_oh); else window.h=_oh;
     return true;
@@ -152,7 +154,7 @@ SDL_DisplayID SDL_GetDisplayForWindow(SDL_Window *) { return 1; }
 bool SDL_GetDisplayUsableBounds(SDL_DisplayID,SDL_Rect *r) {
     if(!r)return false;
     int _w=1920,_h=1080;
-    { extern "C" void kq9e_ps5_surface_size(int*,int*); kq9e_ps5_surface_size(&_w,&_h); if(_w<=0)_w=1920; if(_h<=0)_h=1080; }
+    kq9e_ps5_surface_size(&_w,&_h); if(_w<=0)_w=1920; if(_h<=0)_h=1080;
     *r={0,0,_w,_h}; return true;
 }
 SDL_Window *SDL_GetWindowFromID(SDL_WindowID id) { return id==1?reinterpret_cast<SDL_Window*>(&window):nullptr; }
@@ -284,10 +286,6 @@ const char *ps5_shim_basepath_report(void) {
 #else
     return "";
 #endif
-}
-extern "C" void kq9e_ps5_set_window_size(int w,int h) {
-    if (w>0) window.w=w;
-    if (h>0) window.h=h;
 }
 extern "C" void kq9e_ps5_set_window_size(int w,int h) {
     if (w>0) window.w=w;
