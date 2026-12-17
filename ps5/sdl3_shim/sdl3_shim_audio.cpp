@@ -31,7 +31,43 @@ int sceUserServiceGetInitialUser(int *);
 namespace {
 constexpr size_t kRingBytes = 512 * 1024;
 constexpr size_t kBlockBytes = 4096; // 1024 frames * 4 bytes (S16 stereo)
+
+void close_audio_out(SDL_AudioStream *s) {
+#ifdef __PROSPERO__
+    if (s->opened && s->handle >= 0) {
+        sceAudioOutClose(s->handle);
+    }
+#endif
+    s->handle = -1;
+    s->opened = false;
 }
+
+bool open_audio_out(SDL_AudioStream *s) {
+#ifdef __PROSPERO__
+    sceAudioOutInit();
+    int user = -1;
+    sceUserServiceInitialize(nullptr);
+    sceUserServiceGetInitialUser(&user);
+    const int users[2] = {255, user};
+    int handle = -1;
+    for (int i = 0; i < 2 && handle < 0; i++) {
+        handle = sceAudioOutOpen(users[i], 0, 0, 1024, 48000, 1);
+        if (handle >= 0) {
+            s->handle = handle;
+            s->opened = true;
+            s->output_failed = false;
+            return true;
+        }
+    }
+    s->handle = -1;
+    s->opened = false;
+    return false;
+#else
+    (void)s;
+    return false;
+#endif
+}
+} // namespace
 
 struct SDL_AudioStream {
     std::mutex mtx;
@@ -104,7 +140,29 @@ static size_t ring_take(SDL_AudioStream *s, char *dst, size_t want) {
 
 static void worker_main(SDL_AudioStream *s) {
     char block[kBlockBytes];
+    auto last_tick = std::chrono::steady_clock::now();
+    auto next_open_try = last_tick;
+    bool open_fail_logged = false;
     while (true) {
+        auto now = std::chrono::steady_clock::now();
+        auto gap = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_tick);
+        last_tick = now;
+        if (gap.count() > 500) {
+            ring_clear(s);
+            if (s->opened) {
+                close_audio_out(s);
+                if (open_audio_out(s)) {
+                    std::fprintf(stderr, "sdl3_shim: resumed after a long gap; audio handle reopened\n");
+                    open_fail_logged = false;
+                } else {
+                    std::fprintf(stderr, "sdl3_shim: resumed after a long gap; reopen failed, will retry\n");
+                    s->output_failed = true;
+                    open_fail_logged = true;
+                    next_open_try = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+                }
+            }
+        }
+
         {
             std::unique_lock<std::mutex> lk(s->mtx);
             s->cv.wait_for(lk, std::chrono::milliseconds(10),
@@ -112,6 +170,33 @@ static void worker_main(SDL_AudioStream *s) {
             if (s->stop) break;
             if (s->paused) continue;
         }
+
+        if (!s->opened || s->output_failed) {
+            now = std::chrono::steady_clock::now();
+            if (now >= next_open_try) {
+                if (s->output_failed) {
+                    close_audio_out(s);
+                }
+                if (open_audio_out(s)) {
+                    ring_clear(s);
+                    s->output_failed = false;
+                    if (open_fail_logged) {
+                        std::fprintf(stderr, "sdl3_shim: audio output recovered\n");
+                        open_fail_logged = false;
+                    }
+                } else {
+                    if (!open_fail_logged) {
+                        std::fprintf(stderr, "sdl3_shim: sceAudioOutOpen failed; will retry\n");
+                        open_fail_logged = true;
+                    }
+                    next_open_try = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            last_tick = std::chrono::steady_clock::now();
+            continue;
+        }
+
         size_t got = ring_take(s, block, kBlockBytes);
         if (got < kBlockBytes) {
             std::memset(block + got, 0, kBlockBytes - got);
@@ -132,25 +217,23 @@ static void worker_main(SDL_AudioStream *s) {
                 p[i] = static_cast<int16_t>(v);
             }
         }
-        if (s->opened && !s->output_failed) {
 #ifdef __PROSPERO__
-            int rc = sceAudioOutOutput(s->handle, block);
-            if (rc < 0) {
-                std::fprintf(stderr, "sdl3_shim: sceAudioOutOutput failed (0x%x); stopping audio output\n",
+        int rc = sceAudioOutOutput(s->handle, block);
+        if (rc < 0) {
+            if (!s->output_failed) {
+                std::fprintf(stderr, "sdl3_shim: sceAudioOutOutput failed (0x%x); closing audio output\n",
                              static_cast<unsigned>(rc));
-                s->output_failed = true;
             }
-#else
-            (void)block;
-            std::this_thread::sleep_for(std::chrono::milliseconds(21));
-#endif
-        } else {
-#ifndef __PROSPERO__
-            std::this_thread::sleep_for(std::chrono::milliseconds(21));
-#else
-            std::this_thread::sleep_for(std::chrono::milliseconds(21));
-#endif
+            close_audio_out(s);
+            s->output_failed = true;
+            next_open_try = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            open_fail_logged = true;
         }
+#else
+        (void)block;
+        std::this_thread::sleep_for(std::chrono::milliseconds(21));
+#endif
+        last_tick = std::chrono::steady_clock::now();
     }
 }
 
@@ -172,26 +255,11 @@ SDL_AudioStream *SDL_OpenAudioDeviceStream(SDL_AudioDeviceID devid, const SDL_Au
     if (!s) return nullptr;
     s->ring.assign(kRingBytes, 0);
 
-    int handle = -1;
-    bool opened = false;
+    if (!open_audio_out(s)) {
 #ifdef __PROSPERO__
-    sceAudioOutInit();
-    int user = -1;
-    sceUserServiceInitialize(nullptr);
-    sceUserServiceGetInitialUser(&user);
-    const int users[2] = {255, user};
-    for (int i = 0; i < 2 && handle < 0; i++) {
-        handle = sceAudioOutOpen(users[i], 0, 0, 1024, 48000, 1);
-        if (handle >= 0) opened = true;
-    }
-    if (!opened) {
-        std::fprintf(stderr, "sdl3_shim: sceAudioOutOpen failed (user=%d)\n", user);
-        delete s;
-        return nullptr;
-    }
+        std::fprintf(stderr, "sdl3_shim: sceAudioOutOpen failed (will retry in background)\n");
 #endif
-    s->handle = handle;
-    s->opened = opened;
+    }
 
     s->worker = std::thread(worker_main, s);
     return s;
@@ -236,6 +304,9 @@ bool SDL_PauseAudioStreamDevice(SDL_AudioStream *stream) {
     if (!stream) return false;
     std::lock_guard<std::mutex> lk(stream->mtx);
     stream->paused = true;
+    stream->head = 0;
+    stream->count = 0;
+    stream->cv.notify_all();
     return true;
 }
 
@@ -262,9 +333,7 @@ void SDL_DestroyAudioStream(SDL_AudioStream *stream) {
     }
     if (stream->worker.joinable()) stream->worker.join();
 #ifdef __PROSPERO__
-    if (stream->opened && stream->handle >= 0) {
-        sceAudioOutClose(stream->handle);
-    }
+    close_audio_out(stream);
 #endif
     delete stream;
 }
