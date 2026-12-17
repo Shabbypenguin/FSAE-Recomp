@@ -493,6 +493,12 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
             recomp::EmitOptions emit_options;
             emit_options.rom_sha1 = plain_sha1;
             emit_options.config_id = config.filename().string();
+            emit_options.progress = [](void* ctx, const char* stage, size_t index, size_t total) {
+                const Callbacks* cb = static_cast<const Callbacks*>(ctx);
+                if (cb && cb->log) cb->log(std::string("[emit] ") + (stage ? stage : "") + " " +
+                                           std::to_string(index) + "/" + std::to_string(total));
+            };
+            emit_options.progress_ctx = const_cast<void*>(static_cast<const void*>(&cb));
             const recomp::EmitStats stats = recomp::emit_c(program, analysis, gen, emit_options);
             log("recompiled " + std::to_string(stats.functions) + " functions (" + std::to_string(stats.instructions) + " instructions)");
         }

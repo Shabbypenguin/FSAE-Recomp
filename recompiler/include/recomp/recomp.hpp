@@ -167,6 +167,9 @@ struct EmitOptions {
     // Identity embedded in NtrGameInfo so the runtime rejects stale or swapped modules before booting.
     std::string rom_sha1;
     std::string config_id;
+    // Optional breadcrumbs for embedders (called at coarse stages; keep cheap).
+    void (*progress)(void* ctx, const char* stage, size_t index, size_t total) = nullptr;
+    void* progress_ctx = nullptr;
 };
 
 struct EmitStats {

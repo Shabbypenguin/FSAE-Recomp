@@ -156,6 +156,7 @@ std::vector<std::filesystem::path> log_candidates(const std::string& root) {
     const auto pid = std::to_string(getpid());
     return {std::filesystem::path(root) / "logs" / ("log-" + pid + ".txt"),
             std::filesystem::path(root) / "logs" / "rom-server.log",
+            std::filesystem::path(root) / "logs" / "crash.txt",
             std::filesystem::path(root) / "logs" / "ntr-fatal.log",
             std::filesystem::path(root) / ("log-" + pid + ".txt")};
 }

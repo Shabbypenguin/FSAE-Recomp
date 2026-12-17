@@ -18,6 +18,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdint>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -34,6 +35,9 @@
 #ifdef __PROSPERO__
 #include <functional>
 #include <pthread.h>
+#include <csignal>
+#include <fcntl.h>
+#include <ucontext.h>
 #endif
 
 #include "app_settings.hpp"
@@ -292,6 +296,93 @@ void* setup_worker_trampoline(void* opaque) {
     std::unique_ptr<std::function<void()>> task(static_cast<std::function<void()>*>(opaque));
     (*task)();
     return nullptr;
+}
+
+int crash_diagnostic_fd = -1;
+uintptr_t crash_reference = 0;
+char crash_diagnostic_path[1024]{};
+
+char* append_text(char* out, const char* text) {
+    while (*text) *out++ = *text++;
+    return out;
+}
+char* append_decimal(char* out, unsigned value) {
+    char digits[16];
+    unsigned count = 0;
+    do {
+        digits[count++] = static_cast<char>('0' + value % 10);
+        value /= 10;
+    } while (value && count < sizeof(digits));
+    while (count) *out++ = digits[--count];
+    return out;
+}
+char* append_hex(char* out, uintptr_t value) {
+    static constexpr char digits[] = "0123456789abcdef";
+    out = append_text(out, "0x");
+    bool started = false;
+    for (int shift = int(sizeof(value) * 8) - 4; shift >= 0; shift -= 4) {
+        const unsigned nibble = static_cast<unsigned>((value >> shift) & 0xf);
+        if (nibble || started || shift == 0) {
+            *out++ = digits[nibble];
+            started = true;
+        }
+    }
+    return out;
+}
+void crash_signal_handler(int signal_number, siginfo_t* info, void* context) {
+    char buffer[1024];
+    char* out = buffer;
+    out = append_text(out, "signal=");
+    out = append_decimal(out, static_cast<unsigned>(signal_number));
+    out = append_text(out, " addr=");
+    out = append_hex(out, reinterpret_cast<uintptr_t>(info ? info->si_addr : nullptr));
+    uintptr_t rip = 0, rsp = 0, rbp = 0;
+    if (context) {
+        const auto* uc = static_cast<const ucontext_t*>(context);
+        rip = static_cast<uintptr_t>(uc->uc_mcontext.mc_rip);
+        rsp = static_cast<uintptr_t>(uc->uc_mcontext.mc_rsp);
+        rbp = static_cast<uintptr_t>(uc->uc_mcontext.mc_rbp);
+    }
+    out = append_text(out, " rip=");
+    out = append_hex(out, rip);
+    out = append_text(out, " rsp=");
+    out = append_hex(out, rsp);
+    out = append_text(out, " rbp=");
+    out = append_hex(out, rbp);
+    out = append_text(out, " ref=");
+    out = append_hex(out, crash_reference);
+    out = append_text(out, " stack=");
+    const auto* stack = reinterpret_cast<const volatile uintptr_t*>(rsp);
+    for (unsigned i = 0; i < 32 && rsp; ++i) {
+        if (i) *out++ = ',';
+        out = append_hex(out, stack[i]);
+    }
+    *out++ = '\n';
+    if (crash_diagnostic_fd >= 0) {
+        lseek(crash_diagnostic_fd, 0, SEEK_SET);
+        ftruncate(crash_diagnostic_fd, 0);
+        const size_t size = static_cast<size_t>(out - buffer);
+        size_t written = 0;
+        while (written < size) {
+            const ssize_t n = write(crash_diagnostic_fd, buffer + written, size - written);
+            if (n <= 0) break;
+            written += static_cast<size_t>(n);
+        }
+    }
+}
+void install_crash_diagnostics(const fs::path& base) {
+    std::error_code ec;
+    fs::create_directories(base / "logs", ec);
+    const std::string path = kq9e::path_to_utf8(base / "logs" / "crash.txt");
+    std::snprintf(crash_diagnostic_path, sizeof(crash_diagnostic_path), "%s", path.c_str());
+    crash_diagnostic_fd = open(crash_diagnostic_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    crash_reference = reinterpret_cast<uintptr_t>(&setup_worker_trampoline);
+    struct sigaction action{};
+    action.sa_sigaction = crash_signal_handler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    for (const int signal_number : {SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE})
+        sigaction(signal_number, &action, nullptr);
 }
 #endif
 
@@ -3694,6 +3785,9 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
 int main(int argc, char** argv) {
     const char* base_c = SDL_GetBasePath();
     const fs::path base = base_c ? kq9e::path_from_utf8(base_c) : fs::current_path();
+#ifdef __PROSPERO__
+    install_crash_diagnostics(base);
+#endif
     struct RomServerShutdown {
         ~RomServerShutdown() { kq9e::rom_server_stop(); }
     } rom_server_shutdown;

@@ -775,6 +775,7 @@ EmitStats emit_c(const Program& program, const Analysis& analysis, const std::fi
                  const EmitOptions& options) {
     namespace fs = std::filesystem;
     fs::create_directories(out_dir);
+    if (options.progress) options.progress(options.progress_ctx, "start", 0, 0);
     EmitStats stats;
 
     const std::string banner = std::string("/* ") + kGeneratedMarker +
@@ -809,14 +810,17 @@ EmitStats emit_c(const Program& program, const Analysis& analysis, const std::fi
         hook_names = hooks;
         instead_hook_names = instead_hooks;
     }
+    if (options.progress) options.progress(options.progress_ctx, "funcs.h done", order.size(), order.size());
 
     const size_t per_shard = (order.size() + options.shards - 1) / options.shards;
     for (size_t shard = 0; shard < options.shards; shard++) {
+        if (options.progress) options.progress(options.progress_ctx, "shard", shard, options.shards);
         char name[32];
         std::snprintf(name, sizeof name, "funcs_%03zu.c", shard);
         std::ofstream f(out_dir / name, std::ios::binary);
         f << banner << "#include \"funcs.h\"\n\n";
         for (size_t j = shard * per_shard; j < std::min(order.size(), (shard + 1) * per_shard); j++) {
+            if (options.progress && (j % 100 == 0)) options.progress(options.progress_ctx, "func", j, order.size());
             FunctionEmitter e(program, analysis, *order[j]);
             f << e.run(stats.instructions);
             stats.functions++;
@@ -824,6 +828,7 @@ EmitStats emit_c(const Program& program, const Analysis& analysis, const std::fi
         stats.files++;
     }
 
+    if (options.progress) options.progress(options.progress_ctx, "func_table", 0, 0);
     {
         std::ofstream t(out_dir / "func_table.c", std::ios::binary);
         t << banner << "#include \"funcs.h\"\n#include <stddef.h>\n\nconst NtrFuncEntry ntr_recomp_functions[] = {\n";
@@ -935,6 +940,7 @@ EmitStats emit_c(const Program& program, const Analysis& analysis, const std::fi
         t << "    return &ntr_game_info;\n}\n";
         stats.files++;
     }
+    if (options.progress) options.progress(options.progress_ctx, "done", 0, 0);
     return stats;
 }
 
