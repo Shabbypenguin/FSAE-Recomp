@@ -32,6 +32,22 @@ namespace {
 constexpr size_t kRingBytes = 512 * 1024;
 constexpr size_t kBlockBytes = 4096; // 1024 frames * 4 bytes (S16 stereo)
 
+struct SDL_AudioStream {
+    std::mutex mtx;
+    std::condition_variable cv;
+    std::vector<char> ring;
+    size_t capacity = kRingBytes;
+    size_t head = 0;
+    size_t count = 0;
+    float gain = 1.0f;
+    bool paused = true;
+    bool stop = false;
+    std::thread worker;
+    int handle = -1;
+    bool opened = false;
+    bool output_failed = false;
+};
+
 void close_audio_out(SDL_AudioStream *s) {
 #ifdef __PROSPERO__
     if (s->opened && s->handle >= 0) {
@@ -68,22 +84,6 @@ bool open_audio_out(SDL_AudioStream *s) {
 #endif
 }
 } // namespace
-
-struct SDL_AudioStream {
-    std::mutex mtx;
-    std::condition_variable cv;
-    std::vector<char> ring;
-    size_t capacity = kRingBytes;
-    size_t head = 0;
-    size_t count = 0;
-    float gain = 1.0f;
-    bool paused = true;
-    bool stop = false;
-    std::thread worker;
-    int handle = -1;
-    bool opened = false;
-    bool output_failed = false;
-};
 
 static void ring_clear(SDL_AudioStream *s) {
     std::lock_guard<std::mutex> lk(s->mtx);
