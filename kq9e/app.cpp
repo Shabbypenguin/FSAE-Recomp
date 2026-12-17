@@ -364,17 +364,30 @@ char* append_hex(char* out, uintptr_t value) {
 void crash_signal_handler(int signal_number, siginfo_t* info, void* context) {
     char buffer[1024];
     char* out = buffer;
+    auto read_u64 = [](const unsigned char* base_ptr, size_t offset) -> uint64_t {
+        uint64_t v = 0;
+        std::memcpy(&v, base_ptr + offset, sizeof(v));
+        return v;
+    };
+    const unsigned char* raw = static_cast<const unsigned char*>(context);
+    unsigned mc_off = 64;
+    if (raw) {
+        for (unsigned p = 0; p <= 256; p += 8) {
+            const uint64_t len = read_u64(raw, p + 200);
+            const uint64_t fp = read_u64(raw, p + 208);
+            if (len == 0x480 && (fp == 0x10002 || fp == 0x10000 || fp == 0x10001)) {
+                mc_off = p;
+                break;
+            }
+        }
+    }
+    const uintptr_t rip = raw ? static_cast<uintptr_t>(read_u64(raw, mc_off + 160)) : 0;
+    const uintptr_t rsp = raw ? static_cast<uintptr_t>(read_u64(raw, mc_off + 184)) : 0;
+    const uintptr_t rbp = raw ? static_cast<uintptr_t>(read_u64(raw, mc_off + 72)) : 0;
     out = append_text(out, "signal=");
     out = append_decimal(out, static_cast<unsigned>(signal_number));
     out = append_text(out, " addr=");
     out = append_hex(out, reinterpret_cast<uintptr_t>(info ? info->si_addr : nullptr));
-    uintptr_t rip = 0, rsp = 0, rbp = 0;
-    if (context) {
-        const auto* uc = static_cast<const ucontext_t*>(context);
-        rip = static_cast<uintptr_t>(uc->uc_mcontext.mc_rip);
-        rsp = static_cast<uintptr_t>(uc->uc_mcontext.mc_rsp);
-        rbp = static_cast<uintptr_t>(uc->uc_mcontext.mc_rbp);
-    }
     out = append_text(out, " rip=");
     out = append_hex(out, rip);
     out = append_text(out, " rsp=");
@@ -384,8 +397,9 @@ void crash_signal_handler(int signal_number, siginfo_t* info, void* context) {
     out = append_text(out, " ref=");
     out = append_hex(out, crash_reference);
     out = append_text(out, " stack=");
+    const bool rsp_ok = rsp >= 0x10000 && rsp < 0x800000000000ULL && (rsp % 8) == 0;
     const auto* stack = reinterpret_cast<const volatile uintptr_t*>(rsp);
-    for (unsigned i = 0; i < 32 && rsp; ++i) {
+    for (unsigned i = 0; i < 32 && rsp_ok; ++i) {
         if (i) *out++ = ',';
         out = append_hex(out, stack[i]);
     }
@@ -502,6 +516,12 @@ public:
     int console_room_selection = 0;
     kq9e::console_ui::OnlineDialogState console_online_dialog;
     bool console_text_input = false;
+#ifdef __PROSPERO__
+    bool console_osk_open = false;
+    int console_osk_row = 0;
+    int console_osk_col = 0;
+    bool console_osk_shift = false;
+#endif
     int console_selection = 0;
     uint32_t console_last_keys = 0;
     kq9e::console_ui::InputSource console_input_source=kq9e::console_ui::InputSource::Keyboard;
@@ -859,7 +879,11 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     bool fail(const char* what) {
+#ifdef __PROSPERO__
+        log(std::string("fatal: ") + what + " (" + SDL_GetError() + ")");
+#else
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kTitle, (std::string(what) + ": " + SDL_GetError()).c_str(), window);
+#endif
         return false;
     }
 
@@ -1230,6 +1254,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
         console_online_dialog.request_sent = false;
         console_online_dialog.request_started_ms = 0;
         console_online_dialog.chat_editing = false;
+#ifdef __PROSPERO__
+        console_osk_open=false; console_osk_row=0; console_osk_col=0; console_osk_shift=false;
+#endif
     }
 
     void leave_console_online_page() {
@@ -1237,6 +1264,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
         console_text_input=false;
         console_online_dialog={};
         console_online=false;
+#ifdef __PROSPERO__
+        console_osk_open=false; console_osk_row=0; console_osk_col=0; console_osk_shift=false;
+#endif
     }
 
     void sync_console_text_input() {
@@ -1248,8 +1278,16 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const bool room_chat_wants=console_online && dialog==kq9e::console_ui::OnlineDialog::None &&
             online.snapshot().in_room && console_online_dialog.chat_editing;
         const bool wants=dialog_wants||room_chat_wants;
-        if(wants&&!console_text_input) { SDL_StartTextInput(window); console_text_input=true; }
-        else if(!wants&&console_text_input) { SDL_StopTextInput(window); console_text_input=false; }
+        if(wants&&!console_text_input) { SDL_StartTextInput(window); console_text_input=true;
+#ifdef __PROSPERO__
+            console_osk_open=true; console_osk_row=0; console_osk_col=0; console_osk_shift=false;
+#endif
+        }
+        else if(!wants&&console_text_input) { SDL_StopTextInput(window); console_text_input=false;
+#ifdef __PROSPERO__
+            console_osk_open=false;
+#endif
+        }
     }
 
     bool tick_online_dialog(const kq9e::OnlineSnapshot& snap, uint32_t keys, uint32_t prior,
@@ -1335,8 +1373,16 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 }
             }
         } else if(d.dialog==OnlineDialog::RelayForm) {
-            if(pressed(up)) d.focus=kq9e::console_ui::step_dialog_field(d.focus,-1,3);
-            if(pressed(down)) d.focus=kq9e::console_ui::step_dialog_field(d.focus,1,3);
+            if(pressed(up)) { d.focus=kq9e::console_ui::step_dialog_field(d.focus,-1,3);
+#ifdef __PROSPERO__
+                if(console_text_input) console_osk_open=true;
+#endif
+            }
+            if(pressed(down)) { d.focus=kq9e::console_ui::step_dialog_field(d.focus,1,3);
+#ifdef __PROSPERO__
+                if(console_text_input) console_osk_open=true;
+#endif
+            }
             if(confirm) {
                 char* end=nullptr; const long port=std::strtol(d.relay_port.data(),&end,10);
                 const bool valid=end!=d.relay_port.data()&&*end=='\0'&&port>=1&&port<=65535&&
@@ -1352,8 +1398,16 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
         } else if(d.dialog==OnlineDialog::CreateRoom||d.dialog==OnlineDialog::Password) {
             const int fields=d.dialog==OnlineDialog::CreateRoom?2:1;
-            if(pressed(up)) d.focus=kq9e::console_ui::step_dialog_field(d.focus,-1,fields);
-            if(pressed(down)) d.focus=kq9e::console_ui::step_dialog_field(d.focus,1,fields);
+            if(pressed(up)) { d.focus=kq9e::console_ui::step_dialog_field(d.focus,-1,fields);
+#ifdef __PROSPERO__
+                if(console_text_input) console_osk_open=true;
+#endif
+            }
+            if(pressed(down)) { d.focus=kq9e::console_ui::step_dialog_field(d.focus,1,fields);
+#ifdef __PROSPERO__
+                if(console_text_input) console_osk_open=true;
+#endif
+            }
             if(confirm&&!d.request_sent) {
                 d.prior_notice=snap.notice;
                 d.error.clear();
@@ -1456,6 +1510,56 @@ kq9e::ui_shot::write_png(renderer, out_path);
             suppress_game_input_frame=true; console_last_keys=keys; return;
         }
         if(console_online) {
+#ifdef __PROSPERO__
+            if (console_osk_open) {
+                const auto osk_pressed = [&](uint32_t mask) { return (keys & mask) && !(console_last_keys & mask); };
+                static const char* osk_rows[4] = { "1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm._" };
+                static const int osk_row_lens[5] = { 10, 10, 10, 9, 4 };
+                if (osk_pressed(up)) {
+                    console_osk_row = (console_osk_row + 4) % 5;
+                    if (console_osk_col >= osk_row_lens[console_osk_row]) console_osk_col = osk_row_lens[console_osk_row] - 1;
+                }
+                if (osk_pressed(down)) {
+                    console_osk_row = (console_osk_row + 1) % 5;
+                    if (console_osk_col >= osk_row_lens[console_osk_row]) console_osk_col = osk_row_lens[console_osk_row] - 1;
+                }
+                if (osk_pressed(left)) {
+                    const int n = osk_row_lens[console_osk_row];
+                    console_osk_col = (console_osk_col - 1 + n) % n;
+                }
+                if (osk_pressed(right)) {
+                    const int n = osk_row_lens[console_osk_row];
+                    console_osk_col = (console_osk_col + 1) % n;
+                }
+                auto osk_type_char = [&](char c) {
+                    if (console_osk_shift && c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+                    ImGui::GetIO().AddInputCharacter((unsigned int)(unsigned char)c);
+                };
+                auto osk_backspace = [&]() {
+                    ImGui::GetIO().AddKeyEvent(ImGuiKey_Backspace, true);
+                    ImGui::GetIO().AddKeyEvent(ImGuiKey_Backspace, false);
+                };
+                auto osk_space = [&]() { ImGui::GetIO().AddInputCharacter(' '); };
+                if (osk_pressed(a)) {
+                    if (console_osk_row < 4) {
+                        osk_type_char(osk_rows[console_osk_row][console_osk_col]);
+                    } else {
+                        switch (console_osk_col) {
+                            case 0: console_osk_shift = !console_osk_shift; break;
+                            case 1: osk_space(); break;
+                            case 2: osk_backspace(); break;
+                            case 3: console_osk_open = false; break;
+                        }
+                    }
+                }
+                if (osk_pressed(x_button)) osk_backspace();
+                if (osk_pressed(y_button)) osk_space();
+                if (osk_pressed(start)) console_osk_open = false;
+                if (osk_pressed(b)) console_osk_open = false;
+                console_last_keys = keys;
+                return;
+            }
+#endif
             const auto snap=online.snapshot();
             using namespace kq9e::console_ui;
             if(snap.in_room) {
@@ -2652,6 +2756,87 @@ kq9e::ui_shot::write_png(renderer, out_path);
         ImGui::End();
     }
 
+#ifdef __PROSPERO__
+    void draw_console_osk() {
+        const float scale = ui_display_scale > 0.5f ? ui_display_scale : 1.f;
+        float keyW = 70.f * scale;
+        float keyH = 44.f * scale;
+        float gap = 6.f * scale;
+        static const char* rows[4] = { "1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm._" };
+        static const int rowLens[4] = { 10, 10, 10, 9 };
+        const int rowLens5[5] = { 10, 10, 10, 9, 4 };
+        (void)rowLens5;
+        ImGuiViewport* vp = ImGui::GetMainViewport();
+        float totalW = 10.f * keyW + 9.f * gap;
+        float totalH = 5.f * keyH + 4.f * gap + 24.f * scale + 16.f * scale;
+        const float maxW = vp->Size.x - 32.f * scale;
+        const float maxH = vp->Size.y - 32.f * scale;
+        if (totalW > maxW && totalW > 0.f) {
+            const float f = maxW / totalW;
+            keyW *= f; keyH *= f; gap *= f;
+            totalW = 10.f * keyW + 9.f * gap;
+            totalH = 5.f * keyH + 4.f * gap + 24.f * scale + 16.f * scale;
+        }
+        if (totalH > maxH && totalH > 0.f) {
+            const float f = maxH / totalH;
+            keyW *= f; keyH *= f; gap *= f;
+            totalW = 10.f * keyW + 9.f * gap;
+            totalH = 5.f * keyH + 4.f * gap + 24.f * scale + 16.f * scale;
+        }
+        ImVec2 pos(vp->Pos.x + (vp->Size.x - totalW) * 0.5f,
+                   vp->Pos.y + vp->Size.y - totalH - 16.f * scale);
+        ImGui::SetNextWindowPos(pos, ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(totalW, totalH), ImGuiCond_Always);
+        ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground;
+        flags = (flags & ~ImGuiWindowFlags_NoBackground);
+        ImGui::SetNextWindowBgAlpha(0.88f);
+        ImGui::Begin("##console-osk", nullptr, flags);
+        const ImVec4 normalBtn(0.12f, 0.14f, 0.18f, 0.95f);
+        const ImVec4 selectedBtn(0.82f, 0.62f, 0.18f, 1.0f);
+        const ImVec4 shiftOnBtn(0.55f, 0.42f, 0.12f, 0.95f);
+        const ImVec4 normalTxt(0.92f, 0.92f, 0.92f, 1.0f);
+        const ImVec4 selectedTxt(0.06f, 0.06f, 0.06f, 1.0f);
+        for (int r = 0; r < 4; r++) {
+            for (int c = 0; c < rowLens[r]; c++) {
+                char ch = rows[r][c];
+                char label[4] = { (console_osk_shift && ch >= 'a' && ch <= 'z') ? (char)(ch - 'a' + 'A') : ch, '\0', '\0', '\0' };
+                bool sel = (console_osk_row == r && console_osk_col == c);
+                ImVec4 btn = sel ? selectedBtn : normalBtn;
+                ImVec4 txt = sel ? selectedTxt : normalTxt;
+                ImGui::PushStyleColor(ImGuiCol_Button, btn);
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, btn);
+                ImGui::PushStyleColor(ImGuiCol_ButtonActive, btn);
+                ImGui::PushStyleColor(ImGuiCol_Text, txt);
+                ImGui::Button(label, ImVec2(keyW, keyH));
+                ImGui::PopStyleColor(4);
+                if (c < rowLens[r] - 1) ImGui::SameLine(0.f, gap);
+            }
+            ImGui::Spacing();
+        }
+        static const char* row4[4] = { "SHIFT", "SPACE", "DEL", "DONE" };
+        float widths[4] = { keyW, keyW * 3.f + gap * 2.f, keyW, keyW };
+        for (int c = 0; c < 4; c++) {
+            bool sel = (console_osk_row == 4 && console_osk_col == c);
+            bool shiftOn = (c == 0 && console_osk_shift);
+            ImVec4 btn = sel ? selectedBtn : (shiftOn ? shiftOnBtn : normalBtn);
+            ImVec4 txt = (sel || shiftOn) ? (sel ? selectedTxt : normalTxt) : normalTxt;
+            ImGui::PushStyleColor(ImGuiCol_Button, btn);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, btn);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, btn);
+            ImGui::PushStyleColor(ImGuiCol_Text, txt);
+            ImGui::Button(row4[c], ImVec2(widths[c], keyH));
+            ImGui::PopStyleColor(4);
+            if (c < 3) ImGui::SameLine(0.f, gap);
+        }
+        ImGui::Spacing();
+        ImGui::TextColored(ImVec4(0.85f, 0.85f, 0.7f, 1.f),
+            "Cross Type   Circle Close   Square Delete   Triangle Space   Start Done");
+        ImGui::End();
+    }
+#endif
+
     void draw_console_online_page() {
         set_console_hint_mode();
         kq9e::net::ui_tick();
@@ -2684,6 +2869,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
         else kq9e::console_ui::draw_online(snap,console_room_selection);
         if(console_online_dialog.dialog!=kq9e::console_ui::OnlineDialog::None)
             stats=kq9e::console_ui::draw_online_dialog(snap,console_online_dialog);
+#ifdef __PROSPERO__
+        if (console_osk_open) draw_console_osk();
+#endif
         sync_console_text_input();
         if(const char* shot=std::getenv("KQ9E_UI_SHOT")) {
             std::ofstream log(std::string(shot)+".layout.txt");

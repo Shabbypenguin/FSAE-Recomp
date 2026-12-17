@@ -215,6 +215,119 @@ void fiber_load(Fiber* f, const FiberImage& in) {
 
 }  // namespace ntr
 
+#elif defined(__PROSPERO__)
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+
+extern "C" void ntr_ps5_ctx_swap(void** from_sp, void* to_sp);
+extern "C" void ntr_ps5_fiber_trampoline();
+extern "C" void ntr_ps5_fiber_entry(void* p);
+
+asm(R"(
+    .text
+    .globl ntr_ps5_ctx_swap
+ntr_ps5_ctx_swap:
+    pushq %rbp
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rsp, (%rdi)
+    movq %rsi, %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    popq %rbp
+    ret
+
+    .globl ntr_ps5_fiber_trampoline
+ntr_ps5_fiber_trampoline:
+    movq %rbx, %rdi
+    call ntr_ps5_fiber_entry
+    ud2
+)");
+
+namespace ntr {
+
+struct Fiber {
+    void* sp = nullptr;
+    uint8_t* stack = nullptr;
+    std::size_t stack_size = 0;
+    FiberEntry entry = nullptr;
+    void* arg = nullptr;
+};
+
+}  // namespace ntr
+
+extern "C" void ntr_ps5_fiber_entry(void* p) {
+    auto* f = static_cast<ntr::Fiber*>(p);
+    f->entry(f->arg);
+    std::abort();
+}
+
+namespace ntr {
+
+Fiber* fiber_init_thread() { return new Fiber; }
+
+Fiber* fiber_create(std::size_t stack_size, FiberEntry entry, void* arg) {
+    Fiber* f = new Fiber;
+    f->entry = entry;
+    f->arg = arg;
+    f->stack = static_cast<uint8_t*>(std::malloc(stack_size));
+    if (!f->stack) std::abort();
+    f->stack_size = stack_size;
+    uint8_t* top = reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(f->stack + stack_size) & ~uintptr_t(15));
+    uint8_t* sp = top - 7 * 8;
+    const uint64_t slots[7] = {
+        0,                                           // r15
+        0,                                           // r14
+        0,                                           // r13
+        0,                                           // r12
+        reinterpret_cast<uintptr_t>(f),              // rbx
+        0,                                           // rbp
+        reinterpret_cast<uintptr_t>(&ntr_ps5_fiber_trampoline),
+    };
+    std::memcpy(sp, slots, sizeof(slots));
+    f->sp = sp;
+    return f;
+}
+
+void fiber_switch(Fiber* from, Fiber* to) { ntr_ps5_ctx_swap(&from->sp, to->sp); }
+
+void fiber_destroy(Fiber* f) {
+    std::free(f->stack);
+    delete f;
+}
+
+bool fiber_images_supported() { return true; }
+
+void fiber_save(const Fiber* f, FiberImage& out) {
+    out.ctx.resize(sizeof f->sp);
+    std::memcpy(out.ctx.data(), &f->sp, sizeof f->sp);
+    if (!f->stack) {
+        out.stack.clear();
+        out.from = 0;
+        return;
+    }
+    const uintptr_t lo = uintptr_t(f->stack), hi = lo + f->stack_size;
+    const uintptr_t sp_val = uintptr_t(f->sp);
+    const uintptr_t from = sp_val > lo + 256 ? sp_val - 256 : lo;
+    out.from = from;
+    out.stack.resize(hi - from);
+    std::memcpy(out.stack.data(), reinterpret_cast<const void*>(from), hi - from);
+}
+
+void fiber_load(Fiber* f, const FiberImage& in) {
+    std::memcpy(&f->sp, in.ctx.data(), sizeof f->sp);
+    if (in.from) std::memcpy(reinterpret_cast<void*>(in.from), in.stack.data(), in.stack.size());
+}
+
+}  // namespace ntr
+
 #else
 #include <ucontext.h>
 

@@ -10,6 +10,7 @@
 // DataSharing (the game's per-frame exchange of 56 bytes per player) is replaced at function level by a lockstep:
 // every console sends its payload for step k, and Step returns the full set for step k - N on every console.
 #include "wm_net.hpp"
+#include "ps5_entropy.hpp"
 
 #ifndef KQ9E_DEV_NET_SWITCHES
 #define KQ9E_DEV_NET_SWITCHES 1
@@ -577,7 +578,11 @@ public:
     int state_timer = 0;
 
     // ---------------------------------------------------------------------------------------------------------
+#ifdef __PROSPERO__
+    std::mt19937 rng{static_cast<uint32_t>(random_seed64())};
+#else
     std::mt19937 rng{std::random_device{}()};
+#endif
 
     Service() { mac = {0x00, 0x09, 0xBF, uint8_t(rng()), uint8_t(rng()), uint8_t(rng())}; log_always("rollback delay policy: %s (KQ9E_RB_DELAY overrides)\n",
                rb_delay_policy() == 1 ? "lowdelay" : rb_delay_policy() == 2 ? "measured" : "auto"); }

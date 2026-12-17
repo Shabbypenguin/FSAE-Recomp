@@ -1,4 +1,5 @@
 #include "net_client.hpp"
+#include "ps5_entropy.hpp"
 #include "wm_net.hpp"
 
 #ifndef KQ9E_DEV_NET_SWITCHES
@@ -34,6 +35,14 @@ using socket_t = SOCKET;
 using socket_t = int;
 #endif
 
+#ifdef __PROSPERO__
+extern "C" int sceNetPoolCreate(const char*, int, int);
+extern "C" int sceNetPoolDestroy(int);
+extern "C" int sceNetResolverCreate(const char*, int, int);
+extern "C" int sceNetResolverDestroy(int);
+extern "C" int sceNetResolverStartNtoa(int, const char*, unsigned int*, int, int, int);
+#endif
+
 namespace kq9e::net {
 
 uint64_t now_ms() {
@@ -55,6 +64,51 @@ void close_socket(intptr_t s) { closesocket(SOCKET(s)); }
 bool winsock_ready() { return true; }
 void close_socket(intptr_t s) { ::close(int(s)); }
 #endif
+#ifdef __PROSPERO__
+static bool ps5_resolve(const std::string& host, uint16_t port, sockaddr_storage& out, int& family, int& addr_len) {
+    in_addr a4{};
+    if (inet_pton(AF_INET, host.c_str(), &a4) == 1) {
+        sockaddr_in sin{};
+        sin.sin_family = AF_INET;
+        sin.sin_addr = a4;
+        sin.sin_port = htons(port);
+        std::memcpy(&out, &sin, sizeof sin);
+        family = AF_INET;
+        addr_len = int(sizeof sin);
+        return true;
+    }
+    in6_addr a6{};
+    if (inet_pton(AF_INET6, host.c_str(), &a6) == 1) {
+        sockaddr_in6 sin{};
+        sin.sin6_family = AF_INET6;
+        sin.sin6_addr = a6;
+        sin.sin6_port = htons(port);
+        std::memcpy(&out, &sin, sizeof sin);
+        family = AF_INET6;
+        addr_len = int(sizeof sin);
+        return true;
+    }
+    int pool = sceNetPoolCreate("", 0x4000, 0);
+    if (pool < 0) return false;
+    int res = sceNetResolverCreate("", pool, 0);
+    unsigned int addr = 0;
+    bool ok = false;
+    if (res >= 0) {
+        if (sceNetResolverStartNtoa(res, host.c_str(), &addr, 0, 0, 0) >= 0 && addr != 0) ok = true;
+        sceNetResolverDestroy(res);
+    }
+    sceNetPoolDestroy(pool);
+    if (!ok) return false;
+    sockaddr_in sin{};
+    sin.sin_family = AF_INET;
+    sin.sin_port = htons(port);
+    sin.sin_addr.s_addr = addr;
+    std::memcpy(&out, &sin, sizeof sin);
+    family = AF_INET;
+    addr_len = int(sizeof sin);
+    return true;
+}
+#endif
 }  // namespace
 
 NetClient::~NetClient() { close(); }
@@ -63,16 +117,25 @@ bool NetClient::open(const std::string& host, uint16_t port) {
     close();
     error_.clear();
     if (!winsock_ready()) return error_ = "network unavailable", false;
+    const std::string ps = std::to_string(port);
+#ifdef __PROSPERO__
+    sockaddr_storage resolved{};
+    int resolved_family = 0, resolved_len = 0;
+    if (!ps5_resolve(host, port, resolved, resolved_family, resolved_len)) return error_ = "cannot find " + host, false;
+    family_ = resolved_family;
+    addr_len_ = int(std::min<size_t>(size_t(resolved_len), addr_.size()));
+    std::memcpy(addr_.data(), &resolved, size_t(addr_len_));
+#else
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_DGRAM;
     addrinfo* res = nullptr;
-    const std::string ps = std::to_string(port);
     if (getaddrinfo(host.c_str(), ps.c_str(), &hints, &res) != 0 || !res) return error_ = "cannot find " + host, false;
     family_ = res->ai_family;
     addr_len_ = int(std::min<size_t>(res->ai_addrlen, addr_.size()));
     std::memcpy(addr_.data(), res->ai_addr, size_t(addr_len_));
     freeaddrinfo(res);
+#endif
     if (!new_socket()) return error_ = "cannot open a network socket", false;
     relay_ = host + ":" + ps;
     last_recv_ms_ = now_ms();
@@ -395,8 +458,12 @@ void NetClient::join(const std::string& room, const std::string& name, const std
     name_ = name.substr(0, kNameLen);
     password_ = password_hash(room_, password);
     create_ = create;
+#ifdef __PROSPERO__
+    token_ = random_seed64() | 1;
+#else
     std::random_device rd;
     token_ = (uint64_t(rd()) << 32 | rd()) | 1;
+#endif
     was_joined_ = false;
     state_ = RoomState::Joining;
     error_.clear();

@@ -1,6 +1,6 @@
 # Status
 
-Version **0.5.2** (`VERSION`). Release assets (named from `VERSION`): `FourSwordsRecomp-<ver>-windows-x64.zip`,
+Version **0.6.0** (`VERSION`). Release assets (named from `VERSION`): `FourSwordsRecomp-<ver>-windows-x64.zip`,
 `FourSwordsRecomp-<ver>-linux-x64.zip` (desktop Linux, windowed UI default),
 `FourSwordsRecomp-<ver>-linux-handheld-x64.zip` (handheld Linux, console UI default on), and
 `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (PS5 FPKG). Packages contain no game data and no keys;
@@ -66,8 +66,8 @@ the player supplies their own dump.
 - Redesigned Four Swords-era UI with bundled fonts; Preferences is fixed-size with only the
   tab content scrolling. The setup screen fits the default 514 px window and the Online play
   dialogs keep a fixed width. The app shows its version in Help > About (with the
-  clickable project link https://github.com/Shabbypenguin/FSAE-Recomp) and in the start-up log line as 0.5.2,
-  and in executable properties as 0.5.2.0.
+  clickable project link https://github.com/Shabbypenguin/FSAE-Recomp) and in the start-up log line as 0.6.0,
+  and in executable properties as 0.6.0.0.
 - Setup: choosing a dump (file dialog, drag-and-drop or command line) shows a
   **Ready to build** confirmation with the detected dump and the languages it supports;
   pressing **Build** starts the recompile. Unattended:
@@ -86,8 +86,9 @@ the player supplies their own dump.
   generated C in memory with vendored TinyCC (`third_party/tinycc`); no PC toolchain needed.
   On FPKG installs the writable folder is `/download0/root/fsaerecomp/` (fixed file
   names/`latest.txt` manifest, no directory listing). The title builds, installs and runs on a
-  PS5 (fw 13.60, kstuff); the on-console setup/build flow is in bring-up/testing, not yet a
-  finished game-running release. `ps5/branding/keystone` is a generated placeholder.
+  PS5 (fw 13.60, kstuff) and now also has an on-screen keyboard for text fields and chat.
+  Online rooms (create/join, chat) and a PC joining the PS5's room for a two-player session over
+  the relay have been verified.
 - **Updating from an earlier build.** The generated module embeds its ROM SHA-1 and config
   id (module ABI version 3) and the runtime checks them at startup; a mismatch is shown as
   a message instead of crashing. A `game/` folder from an earlier version is rejected and

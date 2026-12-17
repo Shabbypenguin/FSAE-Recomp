@@ -28,12 +28,23 @@ void tcc_error(void* opaque, const char* message) {
 #endif
 bool trusted_module_path(const std::filesystem::path& path, const std::filesystem::path& root) {
     if (!path.is_absolute() || !root.is_absolute()) return false;
+#ifdef __PROSPERO__
+    auto norm = [](std::filesystem::path p) {
+        p = p.lexically_normal();
+        if (p.filename().empty()) p = p.parent_path();
+        return p;
+    };
+    const auto norm_root = norm(root);
+    const auto norm_module = norm(path);
+    const auto relative = norm_module.lexically_relative(norm_root);
+#else
     std::error_code ec;
     const auto canonical_root = std::filesystem::canonical(root, ec);
     if (ec) return false;
     const auto canonical_module = std::filesystem::canonical(path, ec);
     if (ec) return false;
     const auto relative = canonical_module.lexically_relative(canonical_root);
+#endif
     if (relative.empty() || relative == ".") return false;
     for (const auto& part : relative)
         if (part == "..") return false;

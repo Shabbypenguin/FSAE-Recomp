@@ -105,10 +105,8 @@ std::string build_module_memory(const fs::path& gen, const fs::path& include, co
     rc = tcc_add_symbol(st, "memset", reinterpret_cast<const void*>(std::memset));
     log("tcc sym memset rc=" + std::to_string(rc));
     if (rc < 0) return fail("TinyCC setup failed");
-    // TEMP experiment: compile the crashing shard first to tell content-specific from cumulative
-    std::vector<fs::path> sources{gen / "funcs_041.c", gen / "func_table.c"};
+    std::vector<fs::path> sources{gen / "func_table.c"};
     for (int i = 0; i < 64; ++i) {
-        if (i == 41) continue;
         char name[32];
         std::snprintf(name, sizeof name, "funcs_%03d.c", i);
         sources.push_back(gen / name);
