@@ -11,7 +11,9 @@
 
 #include "spu_out.hpp"
 #include "audio_gain.hpp"
+#if defined(NTR_TEST_SPU)
 #include "spu_shadow.hpp"
+#endif
 
 #define CHECK(cond)                                                                       \
     do {                                                                                  \
@@ -119,6 +121,7 @@ int test_spu_out() {
     CHECK(source_groups.find(0x0264773Cu) == SoundGroup::Unknown);
     for (unsigned i = 1; i <= 1025; ++i) source_groups.observe(i, SoundGroup::Music);
     CHECK(source_groups.find(1025) == SoundGroup::Unknown);
+#if defined(NTR_TEST_SPU)
     {
         constexpr std::uint32_t base = 0x037FCE5Cu;
         constexpr std::uint32_t source = 0x0264773Cu;
@@ -175,6 +178,7 @@ int test_spu_out() {
         for (int i = 0; i < ntr::AudioGainRamp::kRampTicks; ++i) direct();
         CHECK(mixer.last_mix_left() == 0);
     }
+#endif
     {
         constexpr std::uint32_t base = 0x037FCE5Cu;
         std::vector<std::uint8_t> memory(0xA000);
