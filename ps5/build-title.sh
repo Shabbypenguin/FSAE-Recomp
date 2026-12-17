@@ -34,7 +34,7 @@ done
 
 title_id="PPSA98002"
 name="Four Swords Recomp"
-heap_mib=256
+heap_mib=768
 download_mib=2048
 sdl_include="${SDL3_INCLUDE:-}"
 suffix="SWORDSRECOMP"

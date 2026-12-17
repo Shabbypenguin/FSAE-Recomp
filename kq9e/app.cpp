@@ -31,6 +31,11 @@
 #include <thread>
 #include <vector>
 
+#ifdef __PROSPERO__
+#include <functional>
+#include <pthread.h>
+#endif
+
 #include "app_settings.hpp"
 #include "console_ui.hpp"
 #include "console_ui_logic.hpp"
@@ -281,6 +286,14 @@ bool game_language_combo(uint8_t& language, std::span<const kq9e::GameLanguage> 
 
 class App;
 bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebuild_now, fs::path initial_rom = {});
+
+#ifdef __PROSPERO__
+void* setup_worker_trampoline(void* opaque) {
+    std::unique_ptr<std::function<void()>> task(static_cast<std::function<void()>*>(opaque));
+    (*task)();
+    return nullptr;
+}
+#endif
 
 class App final : public ntr::Host {
 public:
@@ -2968,7 +2981,21 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         bool done = false, ok = false;
     } sh;
     std::atomic<bool> cancel{false};
+#ifdef __PROSPERO__
+    pthread_t worker{};
+    bool worker_started = false;
+    auto join_worker = [&] {
+        if (worker_started) {
+            pthread_join(worker, nullptr);
+            worker_started = false;
+        }
+    };
+#else
     std::thread worker;
+    auto join_worker = [&] {
+        if (worker.joinable()) worker.join();
+    };
+#endif
     bool running = dev && (scene == "setup-building");
     bool quit_requested = false, cancel_requested = false;
     fs::path pending_rom;
@@ -2984,25 +3011,67 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             sh.region_code.clear();
             sh.progress = 0;
         }
-        worker = std::thread([&, rom] {
-            kq9e::setup::Callbacks cb;
-            cb.progress = [&](float f, const std::string& st) {
+        auto setup_work = [&, rom] {
+            try {
+                kq9e::setup::Callbacks cb;
+                cb.progress = [&](float f, const std::string& st) {
+                    bool step_changed = false;
+                    {
+                        std::lock_guard<std::mutex> l(sh.m);
+                        sh.progress = f;
+                        step_changed = sh.step != st;
+                        sh.step = st;
+                    }
+                    if (step_changed)
+                        app.log(std::string("[setup] ") + std::to_string(int(f * 100)) + "% " + st);
+                };
+                cb.log = [&](const std::string& line) {
+                    std::fprintf(stderr, "[setup] %s\n", line.c_str());
+                    app.log(std::string("[setup] ") + line);
+                };
+                cb.region = [&](const std::string& code) {
+                    std::lock_guard<std::mutex> l(sh.m);
+                    sh.region_code = code;
+                };
+                cb.cancel = &cancel;
+                const std::string err = kq9e::setup::run(base, rom, cb);
                 std::lock_guard<std::mutex> l(sh.m);
-                sh.progress = f;
-                sh.step = st;
-            };
-            cb.log = [](const std::string& line) { std::fprintf(stderr, "[setup] %s\n", line.c_str()); };
-            cb.region = [&](const std::string& code) {
+                sh.error = err;
+                sh.ok = err.empty();
+                sh.done = true;
+            } catch (const std::exception& e) {
                 std::lock_guard<std::mutex> l(sh.m);
-                sh.region_code = code;
-            };
-            cb.cancel = &cancel;
-            const std::string err = kq9e::setup::run(base, rom, cb);
+                sh.error = std::string("Setup failed: ") + e.what();
+                sh.ok = false;
+                sh.done = true;
+            } catch (...) {
+                std::lock_guard<std::mutex> l(sh.m);
+                sh.error = "Setup failed: unknown exception";
+                sh.ok = false;
+                sh.done = true;
+            }
+        };
+#ifdef __PROSPERO__
+        auto* task = new std::function<void()>(std::move(setup_work));
+        pthread_attr_t attr;
+        int rc = pthread_attr_init(&attr);
+        if (rc == 0) {
+            rc = pthread_attr_setstacksize(&attr, 8u << 20);
+            if (rc == 0) rc = pthread_create(&worker, &attr, setup_worker_trampoline, task);
+            pthread_attr_destroy(&attr);
+        }
+        if (rc == 0) {
+            worker_started = true;
+        } else {
+            delete task;
             std::lock_guard<std::mutex> l(sh.m);
-            sh.error = err;
-            sh.ok = err.empty();
+            sh.error = std::string("Could not start setup worker: ") + std::strerror(rc);
+            sh.ok = false;
             sh.done = true;
-        });
+        }
+#else
+        worker = std::thread(std::move(setup_work));
+#endif
     };
     auto inspect = [&](const fs::path& rom) {
         if (running) return;
@@ -3185,7 +3254,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             done = sh.done;
         }
         if (done && running) {
-            worker.join();
+            join_worker();
             running = false;
             cancel = false;
             if (quit_requested) return false;
