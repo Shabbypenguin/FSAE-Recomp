@@ -3295,7 +3295,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                         const auto expected_size = std::stoull(size_line);
                         parsed_manifest = true;
                         const fs::path upload_path(file_name);
-                        std::string base_prefix = base.lexically_normal().string();
+                        std::string base_prefix = app.data_dir.lexically_normal().string();
                         if (base_prefix.empty() || (base_prefix.back() != '/' && base_prefix.back() != '\\'))
                             base_prefix.push_back(fs::path::preferred_separator);
                         const std::string normalized_path = upload_path.lexically_normal().string();
@@ -3883,9 +3883,10 @@ std::vector<std::string> utf8_arguments() {
     for (int i = 0; i < wargc; i++) {
         const int len = WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, nullptr, 0, nullptr, nullptr);
         std::string s;
-        if (len > 0) {
-            s.resize(len - 1);
-            WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, s.data(), len, nullptr, nullptr);
+        if (len > 1) {
+            s.resize(size_t(len));
+            const int written = WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, s.data(), len, nullptr, nullptr);
+            if (written > 0) s.resize(size_t(written - 1)); else s.clear();
         }
         out.push_back(std::move(s));
     }
@@ -4022,9 +4023,14 @@ int main(int argc, char** argv) {
         setup_output(true, "--prepare cannot be combined with --setup-only or --setup-and-run.");
         return 1;
     }
+    if (prepare_mode && setup_target != kq9e::setup::ModuleTarget::Native) {
+        setup_output(true, "--target ps5 cannot be used with --prepare.");
+        return 1;
+    }
+    if (prepare_mode && game_arg.empty() && !cli_rom_arg.empty()) game_arg = cli_rom_arg;
     const char* rl_data = std::getenv("RECOMPLAUNCHER_DATA");
     const fs::path data_dir = kq9e::resolve_data_dir(base, has_cli_data ? &cli_data : nullptr, rl_data ? rl_data : "");
-    { std::error_code data_ec; fs::create_directories(data_dir, data_ec); }
+    { std::error_code data_ec; fs::create_directories(data_dir, data_ec); fs::create_directories(data_dir / "mods", data_ec); }
 #ifdef __PROSPERO__
     install_crash_diagnostics(data_dir);
     install_exit_marker(data_dir);
@@ -4058,7 +4064,7 @@ int main(int argc, char** argv) {
 #endif
     if ((setup_only || setup_and_run) && setup_rom_arg.empty() && !game_arg.empty()) setup_rom_arg = game_arg;
     if ((setup_only || setup_and_run) && setup_rom_arg.empty()) {
-        setup_output(true, "usage: FourSwordsRecomp --setup-only <rom.nds|rom.cia> [--language <id>] [--target windows|ps5]\n       FourSwordsRecomp --prepare [--game=<path>] [--data <dir>]");
+        setup_output(true, "usage: FourSwordsRecomp --setup-only <rom.nds|rom.cia> [--language <id>] [--target windows|ps5] [--data <dir>]\n       FourSwordsRecomp --prepare [--game=<path>] [--data <dir>]");
         return 1;
     }
     if (setup_and_run && setup_target == kq9e::setup::ModuleTarget::ElfPs5) {
@@ -4076,20 +4082,22 @@ int main(int argc, char** argv) {
     const long log_pid = (long)getpid();
 #endif
     const fs::path log_dir = data_dir / "logs";
-    std::error_code log_ec;
-    fs::create_directories(log_dir, log_ec);
-    const std::string current_log_name = "log-" + std::to_string(log_pid) + ".txt";
-    app.log_file.open(log_dir / current_log_name, std::ios::trunc);
-    prune_logs(log_dir, current_log_name);
-    cap_existing_fatal_log(log_dir);
-    {
-        std::string startup = std::string("Four Swords Recomp ") + KQ9E_VERSION_STRING + " started";
-        if (KQ9E_GIT_COMMIT[0] != '\0') {
-            startup += " (commit ";
-            startup += KQ9E_GIT_COMMIT;
-            startup += ")";
+    if (!prepare_mode) {
+        std::error_code log_ec;
+        fs::create_directories(log_dir, log_ec);
+        const std::string current_log_name = "log-" + std::to_string(log_pid) + ".txt";
+        app.log_file.open(log_dir / current_log_name, std::ios::trunc);
+        prune_logs(log_dir, current_log_name);
+        cap_existing_fatal_log(log_dir);
+        {
+            std::string startup = std::string("Four Swords Recomp ") + KQ9E_VERSION_STRING + " started";
+            if (KQ9E_GIT_COMMIT[0] != '\0') {
+                startup += " (commit ";
+                startup += KQ9E_GIT_COMMIT;
+                startup += ")";
+            }
+            app.log(startup);
         }
-        app.log(startup);
     }
     // Through App::log so netplay lines and runtime diagnostics share one lock on the same file.
     kq9e::net::set_net_log_sink([&app](const std::string& line) noexcept {
@@ -4240,8 +4248,9 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
         relaunch(argc, argv);
 #else
-        char* const args[] = {argv[0], nullptr};
-        execv("/proc/self/exe", args);
+        std::vector<char*> exec_args(argv, argv + argc);
+        exec_args.push_back(nullptr);
+        execv("/proc/self/exe", exec_args.data());
 #endif
     }
     return rc;

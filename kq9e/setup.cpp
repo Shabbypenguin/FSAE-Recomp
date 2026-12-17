@@ -470,6 +470,7 @@ std::string run(const fs::path& install_dir, const fs::path& data_dir, const fs:
         if (!identity_matches(rom, *region))
             return "This " + std::string(region->name) + " dump doesn't match the known good dump (it may be damaged or modified).";
         log(std::string("rom ok") + (was_plain ? " (modcrypt was already removed)" : ""));
+        fs::remove(dir / "manifest.ini", ec);
         if (!write_all(dir / "rom.nds", rom.data(), rom.size())) return "Cannot write the ROM copy into " + path_to_utf8(dir) + ".";
         if (cb.cancel && *cb.cancel) return "cancelled";
 
