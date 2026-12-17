@@ -13,6 +13,8 @@ and compiled on your PC, not emulated.
 > release. See [STATUS.md](STATUS.md) for what is verified and what is not, and
 > [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) for its known limitations.
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 ## Starting a DS/DSi recompilation? Start here
 
 If you're an AI coding agent or an experienced engineer looking for a worked example of
