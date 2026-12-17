@@ -26,7 +26,73 @@
 
 #include <xlocale.h>
 
+#ifdef __PROSPERO__
+#include <stdint.h>
+#include <unistd.h>
+#endif
+
 extern "C" {
+
+#ifdef __PROSPERO__
+static char* abort_append_text(char* out, const char* text) {
+    while (*text) *out++ = *text++;
+    return out;
+}
+
+static char* abort_append_hex(char* out, uintptr_t value) {
+    static const char digits[] = "0123456789abcdef";
+    out = abort_append_text(out, "0x");
+    bool started = false;
+    for (int shift = (int)(sizeof(value) * 8) - 4; shift >= 0; shift -= 4) {
+        const unsigned nibble = (unsigned)((value >> shift) & 0xf);
+        if (nibble || started || shift == 0) {
+            *out++ = digits[nibble];
+            started = true;
+        }
+    }
+    return out;
+}
+
+__attribute__((noinline, noreturn)) void abort(void) {
+    char buf[512];
+    char* out = buf;
+    out = abort_append_text(out, "ABORT ra0=");
+    out = abort_append_hex(out, (uintptr_t)__builtin_return_address(0));
+    out = abort_append_text(out, " ra1=");
+    out = abort_append_hex(out, (uintptr_t)__builtin_return_address(1));
+    out = abort_append_text(out, " frames=");
+
+    uintptr_t* frame = (uintptr_t*)__builtin_frame_address(0);
+    uintptr_t previous = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        const uintptr_t address = (uintptr_t)frame;
+        if (address < 0x1000 || address >= 0x0000800000000000ULL ||
+            (address & (sizeof(uintptr_t) - 1)) != 0)
+            break;
+        if (previous && (address <= previous || address - previous > 0x100000))
+            break;
+        const uintptr_t next = frame[0];
+        const uintptr_t ret = frame[1];
+        if (i) *out++ = ',';
+        out = abort_append_hex(out, ret);
+        if (next < 0x1000 || next >= 0x0000800000000000ULL ||
+            (next & (sizeof(uintptr_t) - 1)) != 0 || next <= address ||
+            next - address > 0x100000)
+            break;
+        previous = address;
+        frame = (uintptr_t*)next;
+    }
+    *out++ = '\n';
+    size_t written = 0;
+    const size_t size = (size_t)(out - buf);
+    while (written < size) {
+        const ssize_t n = ::write(STDERR_FILENO, buf + written, size - written);
+        if (n <= 0) break;
+        written += (size_t)n;
+    }
+    ::_exit(134);
+}
+#endif
 
 // ---- opaque dummy locale ----------------------------------------------------
 struct _xlocale { int __dummy; };

@@ -36,6 +36,7 @@
 #include <functional>
 #include <pthread.h>
 #include <csignal>
+#include <exception>
 #include <fcntl.h>
 #include <signal.h>
 #include <ucontext.h>
@@ -3836,6 +3837,19 @@ int main(int argc, char** argv) {
     install_crash_diagnostics(base);
     install_exit_marker(base);
     redirect_stderr_to_file(base);
+    std::set_terminate([] {
+        std::string msg;
+        try {
+            std::rethrow_exception(std::current_exception());
+        } catch (const std::exception& e) {
+            msg = std::string("std::terminate: ") + e.what() + "\n";
+        } catch (...) {
+            msg = "std::terminate: unknown exception\n";
+        }
+        if (msg.empty()) msg = "std::terminate\n";
+        (void)!::write(STDERR_FILENO, msg.c_str(), msg.size());
+        ::abort();
+    });
     [[maybe_unused]] MainExitMarker main_exit_marker;
 #endif
     struct RomServerShutdown {
