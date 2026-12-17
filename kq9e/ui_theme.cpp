@@ -127,6 +127,16 @@ void draw_compass_emblem(ImDrawList* dl, ImVec2 centre, float size) {
     dl->AddQuadFilled(P(15, 8), P(10, 11), P(8, 8), P(10, 5), kRed);
     dl->AddQuadFilled(P(8, 15), P(5, 10), P(8, 8), P(11, 10), kBlue);
     dl->AddQuadFilled(P(1, 8), P(6, 5), P(8, 8), P(6, 11), kViolet);
+    // Restore the cyclic winner in each shared wedge (precomputed from the
+    // same convex intersections used by tools/make_icon.py).
+    const ImVec2 green[] = {P(5.375f, 5.375f), P(6, 5), P(8, 8), P(5, 6)};
+    const ImVec2 red[] = {P(10.625f, 5.375f), P(11, 6), P(8, 8), P(10, 5)};
+    const ImVec2 blue[] = {P(10.625f, 10.625f), P(10, 11), P(8, 8), P(11, 10)};
+    const ImVec2 violet[] = {P(5.375f, 10.625f), P(5, 10), P(8, 8), P(6, 11)};
+    dl->AddConvexPolyFilled(green, 4, kGreen);
+    dl->AddConvexPolyFilled(red, 4, kRed);
+    dl->AddConvexPolyFilled(blue, 4, kBlue);
+    dl->AddConvexPolyFilled(violet, 4, kViolet);
     dl->AddQuadFilled(P(8, 6), P(10, 8), P(8, 10), P(6, 8), kGemGold);
 }
 

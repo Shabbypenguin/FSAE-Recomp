@@ -1,2 +1,3 @@
 # Our own or freely licensed assets larger than the guard's size limit (never game data).
 third_party/melonDS/res/melon.icns
+ps5/branding/background.dds
