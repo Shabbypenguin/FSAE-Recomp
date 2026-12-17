@@ -37,6 +37,7 @@
 #include <pthread.h>
 #include <csignal>
 #include <fcntl.h>
+#include <signal.h>
 #include <ucontext.h>
 #endif
 
@@ -292,7 +293,31 @@ class App;
 bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebuild_now, fs::path initial_rom = {});
 
 #ifdef __PROSPERO__
+alignas(16) static char crash_alt_stack[65536];
+char exit_marker_path[1024]{};
+void append_exit_marker(const char* text) {
+    const int fd = open(exit_marker_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return;
+    size_t size = 0;
+    while (text[size]) ++size;
+    size_t written = 0;
+    while (written < size) {
+        const ssize_t n = write(fd, text + written, size - written);
+        if (n <= 0) break;
+        written += static_cast<size_t>(n);
+    }
+    close(fd);
+}
+void atexit_marker() { append_exit_marker("atexit\n"); }
+struct MainExitMarker {
+    ~MainExitMarker() { append_exit_marker("main return\n"); }
+};
+
 void* setup_worker_trampoline(void* opaque) {
+    stack_t alternate_stack{};
+    alternate_stack.ss_sp = crash_alt_stack;
+    alternate_stack.ss_size = sizeof(crash_alt_stack);
+    sigaltstack(&alternate_stack, nullptr);
     std::unique_ptr<std::function<void()>> task(static_cast<std::function<void()>*>(opaque));
     (*task)();
     return nullptr;
@@ -382,9 +407,14 @@ void install_crash_diagnostics(const fs::path& base) {
     struct sigaction action{};
     action.sa_sigaction = crash_signal_handler;
     sigemptyset(&action.sa_mask);
-    action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    action.sa_flags = SA_SIGINFO | SA_RESETHAND | SA_ONSTACK;
     for (const int signal_number : {SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE})
         sigaction(signal_number, &action, nullptr);
+}
+void install_exit_marker(const fs::path& base) {
+    const std::string path = kq9e::path_to_utf8(base / "logs" / "exit.txt");
+    std::snprintf(exit_marker_path, sizeof(exit_marker_path), "%s", path.c_str());
+    std::atexit(atexit_marker);
 }
 #endif
 
@@ -3106,6 +3136,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         }
         auto setup_work = [&, rom] {
             try {
+                app.log("[setup] worker start");
                 kq9e::setup::Callbacks cb;
                 cb.progress = [&](float f, const std::string& st) {
                     bool step_changed = false;
@@ -3789,6 +3820,8 @@ int main(int argc, char** argv) {
     const fs::path base = base_c ? kq9e::path_from_utf8(base_c) : fs::current_path();
 #ifdef __PROSPERO__
     install_crash_diagnostics(base);
+    install_exit_marker(base);
+    [[maybe_unused]] MainExitMarker main_exit_marker;
 #endif
     struct RomServerShutdown {
         ~RomServerShutdown() { kq9e::rom_server_stop(); }

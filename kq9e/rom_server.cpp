@@ -177,7 +177,7 @@ bool valid_log_filename(const std::string& name) {
         if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
               (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'))
             return false;
-    return name.rfind("log-", 0) == 0 || name == "crash.txt" || name == "crash.prev" ||
+    return name.rfind("log-", 0) == 0 || name == "crash.txt" || name == "crash.prev" || name == "exit.txt" ||
            name == "rom-server.log" || name == "ntr-fatal.log";
 }
 std::string directory_listing(const std::filesystem::path& dir) {

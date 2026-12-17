@@ -78,18 +78,32 @@ std::string build_module_memory(const fs::path& gen, const fs::path& include, co
     std::string error;
     log("tcc new");
     TCCState* st = tcc_new();
+    log("tcc new ok");
     if (!st) return "TinyCC could not create a compiler state.";
     tcc_set_error_func(st, &error, tcc_error);
+    log("tcc error_func set");
     auto fail = [&](const std::string& fallback) {
         tcc_delete(st);
         return fallback + (error.empty() ? std::string() : ": " + error);
     };
-    if (tcc_set_options(st, "-nostdlib -nostdinc -w") < 0 ||
-        tcc_add_include_path(st, path_to_utf8(gen).c_str()) < 0 ||
-        tcc_add_include_path(st, path_to_utf8(include).c_str()) < 0 ||
-        tcc_add_symbol(st, "memcpy", reinterpret_cast<const void*>(std::memcpy)) < 0 ||
-        tcc_add_symbol(st, "memset", reinterpret_cast<const void*>(std::memset)) < 0 ||
-        tcc_set_output_type(st, TCC_OUTPUT_MEMORY) < 0) return fail("TinyCC setup failed");
+    int rc = tcc_set_options(st, "-nostdlib -nostdinc -w");
+    log("tcc set_options rc=" + std::to_string(rc));
+    if (rc < 0) return fail("TinyCC setup failed");
+    rc = tcc_add_include_path(st, path_to_utf8(gen).c_str());
+    log("tcc include gen rc=" + std::to_string(rc));
+    if (rc < 0) return fail("TinyCC setup failed");
+    rc = tcc_add_include_path(st, path_to_utf8(include).c_str());
+    log("tcc include include rc=" + std::to_string(rc));
+    if (rc < 0) return fail("TinyCC setup failed");
+    rc = tcc_add_symbol(st, "memcpy", reinterpret_cast<const void*>(std::memcpy));
+    log("tcc sym memcpy rc=" + std::to_string(rc));
+    if (rc < 0) return fail("TinyCC setup failed");
+    rc = tcc_add_symbol(st, "memset", reinterpret_cast<const void*>(std::memset));
+    log("tcc sym memset rc=" + std::to_string(rc));
+    if (rc < 0) return fail("TinyCC setup failed");
+    rc = tcc_set_output_type(st, TCC_OUTPUT_MEMORY);
+    log("tcc set_output_type rc=" + std::to_string(rc));
+    if (rc < 0) return fail("TinyCC setup failed");
     log("tcc options ok");
     std::vector<fs::path> sources{gen / "func_table.c"};
     for (int i = 0; i < 64; ++i) {
