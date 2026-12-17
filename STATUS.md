@@ -12,8 +12,8 @@ the player supplies their own dump.
 |---|---|
 | `ctest --test-dir build/release` | **18/18** pass on Windows (17 on Linux, no Windows-only `ui_smoke`; every configured test is ROM-free), including the `native2d` golden pixels, the `console_ui` and `update_check` tests, the `tcc` smoke, and the `melonds_patch` guard |
 | Reduced build (`KQ9E_BUILD_GAME=OFF`, release preset) | **13/13** pass from a fresh configure (the reduced set configured when the game targets are omitted; `tcc`/`native2d`/`mods`/`settings`/`ui_smoke` depend on game/SDL targets) |
-| Copyright guard (`tools/check_no_game_data.py`) | clean over **1,231** files |
-| Docs links (`python tools/check_docs_links.py`) | **102 OK** |
+| Copyright guard (`tools/check_no_game_data.py`) | clean over **1,245** files |
+| Docs links (`python tools/check_docs_links.py`) | **103 OK** |
 | melonDS patch reverse-check | clean against base `48afbe4`; the vendored melonDS gained only a notification hook for channel-enable writes (the patch is zero-context, so the checker uses `--unidiff-zero`) |
 | USA state-hash baseline | reproduces byte for byte (4,240 records, sha256 `9BE8CBCE99A25734A0919492F52DD47FBC5E845C6A38161C7CC36DB6A260430C`) |
 | Audio gains at 100% | bit-identical output; the per-group gains are host settings, never part of savestates or the desync hash |
@@ -88,7 +88,7 @@ the player supplies their own dump.
   names/`latest.txt` manifest, no directory listing). The title builds, installs and runs on a
   PS5 (fw 13.60, kstuff) and now also has an on-screen keyboard for text fields and chat.
   Online rooms (create/join, chat) and a PC joining the PS5's room for a two-player session over
-  the relay have been verified.
+  the relay have been verified. `ps5/branding/keystone` is a generated placeholder.
 - **Updating from an earlier build.** The generated module embeds its ROM SHA-1 and config
   id (module ABI version 3) and the runtime checks them at startup; a mismatch is shown as
   a message instead of crashing. A `game/` folder from an earlier version is rejected and
