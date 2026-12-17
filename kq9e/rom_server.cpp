@@ -155,8 +155,9 @@ std::string local_ip() {
 std::vector<std::filesystem::path> log_candidates(const std::string& root) {
     const auto pid = std::to_string(getpid());
     return {std::filesystem::path(root) / "logs" / ("log-" + pid + ".txt"),
-            std::filesystem::path(root) / "logs" / "rom-server.log",
             std::filesystem::path(root) / "logs" / "crash.txt",
+            std::filesystem::path(root) / "logs" / "rom-server.log",
+            std::filesystem::path(root) / "logs" / "crash.prev",
             std::filesystem::path(root) / "logs" / "ntr-fatal.log",
             std::filesystem::path(root) / ("log-" + pid + ".txt")};
 }
@@ -164,16 +165,20 @@ bool stat_candidate(const std::filesystem::path& path, struct stat& info) {
     return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;
 }
 std::filesystem::path newest_log(const std::string& root) {
-    std::filesystem::path best;
-    std::filesystem::file_time_type best_time{};
     for (const auto& path : log_candidates(root)) {
         struct stat info{};
-        if (!stat_candidate(path, info)) continue;
-        std::error_code ec;
-        const auto mtime = std::filesystem::last_write_time(path, ec);
-        if (!ec && (best.empty() || mtime > best_time)) { best = path; best_time = mtime; }
+        if (stat_candidate(path, info)) return path;
     }
-    return best;
+    return {};
+}
+bool valid_log_filename(const std::string& name) {
+    if (name.empty() || name.find("..") != std::string::npos) return false;
+    for (unsigned char c : name)
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'))
+            return false;
+    return name.rfind("log-", 0) == 0 || name == "crash.txt" || name == "crash.prev" ||
+           name == "rom-server.log" || name == "ntr-fatal.log";
 }
 std::string directory_listing(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
@@ -311,6 +316,50 @@ void handle(int fd, const std::string& root) {
         // Return the selected log as an attachment.
         const std::string h = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(body.size()) + "\r\nContent-Disposition: attachment; filename=\"log.txt\"\r\nConnection: close\r\n\r\n";
         send_all(fd,h.data(),h.size()); send_all(fd,body.data(),body.size()); request_log(root, method, path, 200, body.size()); return;
+    }
+    if (method == "GET" && (path.rfind("/logfile/", 0) == 0 || path.rfind("/logfile?", 0) == 0)) {
+        std::string name;
+        if (path.rfind("/logfile/", 0) == 0) {
+            name = path.substr(9);
+            const auto query = name.find('?');
+            if (query != std::string::npos) name.resize(query);
+        } else {
+            const std::string query = path.substr(9);
+            size_t offset = 0;
+            while (offset <= query.size()) {
+                const auto end = query.find('&', offset);
+                const std::string item = query.substr(offset, end == std::string::npos ? end : end - offset);
+                if (item.rfind("name=", 0) == 0) {
+                    if (!name.empty()) { name.clear(); break; }
+                    name = item.substr(5);
+                }
+                if (end == std::string::npos) break;
+                offset = end + 1;
+            }
+        }
+        if (!valid_log_filename(name)) {
+            response(fd, 404, "Not Found", "text/plain", "log file not found\n");
+            request_log(root, method, path, 404, 19);
+            return;
+        }
+        auto file = std::filesystem::path(root) / "logs" / name;
+        struct stat info{};
+        if (stat(file.c_str(), &info) != 0 || !S_ISREG(info.st_mode))
+            file = std::filesystem::path(root) / name;
+        if (stat(file.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) {
+            response(fd, 404, "Not Found", "text/plain", "log file not found\n");
+            request_log(root, method, path, 404, 19);
+            return;
+        }
+        std::ifstream in(file, std::ios::binary);
+        std::string body((std::istreambuf_iterator<char>(in)), {});
+        const std::string header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " +
+            std::to_string(body.size()) + "\r\nContent-Disposition: attachment; filename=\"" + name +
+            "\"\r\nConnection: close\r\n\r\n";
+        send_all(fd, header.data(), header.size());
+        send_all(fd, body.data(), body.size());
+        request_log(root, method, path, 200, body.size());
+        return;
     }
     if (method == "GET" && (path == "/crash" || path == "/crash-prev")) {
         const bool previous = path == "/crash-prev";
