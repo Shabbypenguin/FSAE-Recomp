@@ -104,7 +104,7 @@ done
 # ---- boilerplate template --------------------------------------------------
 # (cd "$prefix" && sha256sum --check --strict --quiet manifest.sha256)  # optional integrity check; leave manual
 rm -rf -- "$app/src" "$app/include" "$app/inc_rt" "$app/inc_imgui" "$app/inc_melon" "$app/inc_melon_gen" \
-          "$app/inc_blip" "$app/inc_sdl" "$app/inc_gl" "$app/inc_gen" "$app/inc_shim" "$app/vendor" "$app/build"
+          "$app/inc_blip" "$app/inc_sdl" "$app/inc_gl" "$app/inc_gen" "$app/inc_shim" "$app/vendor" "$app/build" "$app/.deps"
 mkdir -p "$app"
 cp "$template/Makefile" "$app/Makefile"
 for directory in runtime sce_sys tooling tools; do
@@ -156,7 +156,7 @@ cp "$glsrc/native-app/app_heap.c" "$app/src/app_heap.c"
 mkdir -p "$app/src/kq9e/netplay" "$app/src/kq9e/res"
 kq9e_cpp=(
   app.cpp app_settings.cpp paths.cpp online_ui.cpp screen_filter.cpp setup.cpp cia.cpp
-  ui_shot.cpp ui_theme.cpp console_ui.cpp kq9e_hooks.cpp module_loader.cpp update_check.cpp
+  ui_shot.cpp ui_theme.cpp console_ui.cpp rom_server.cpp kq9e_hooks.cpp module_loader.cpp update_check.cpp
   mods.cpp archive_patch.cpp
 )
 kq9e_net_cpp=(netplay/wm_net.cpp netplay/net_client.cpp)

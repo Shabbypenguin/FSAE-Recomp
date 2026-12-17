@@ -50,15 +50,6 @@ std::vector<SDL_Event> events;
 std::string error_text;
 void set_error(const char *s) { std::lock_guard<std::mutex> lock(error_mutex); error_text=s?s:""; }
 bool keyboard[SDL_SCANCODE_COUNT]{};
-SDL_GamepadButton map_button(int b) {
-    static constexpr Uint32 bits[SDL_GAMEPAD_BUTTON_COUNT] = {
-        0x4000,0x2000,0x8000,0x1000,0,0x100000,0x8,0x2,0x4,0x400,0x800,
-        0x10,0x40,0x80,0x20,0
-    };
-    for (int i=0;i<SDL_GAMEPAD_BUTTON_COUNT && i<16;i++)
-        if (bits[i] && (static_cast<Uint32>(b)&bits[i])) return static_cast<SDL_GamepadButton>(i);
-    return SDL_GAMEPAD_BUTTON_INVALID;
-}
 Uint32 buttons(SDL_GamepadButton b) {
     switch(b) {
     case SDL_GAMEPAD_BUTTON_SOUTH:return 0x4000; case SDL_GAMEPAD_BUTTON_EAST:return 0x2000;
@@ -131,18 +122,18 @@ void SDL_Delay(Uint32 ms) { std::this_thread::sleep_for(std::chrono::millisecond
 void SDL_DelayPrecise(Uint64 ns) { std::this_thread::sleep_for(std::chrono::nanoseconds(ns)); }
 Uint64 SDL_GetPerformanceCounter(void) { return SDL_GetTicksNS(); }
 Uint64 SDL_GetPerformanceFrequency(void) { return 1000000000ull; }
-SDL_Window *SDL_CreateWindow(const char *, int w, int h, SDL_WindowFlags flags) { window.w=w; window.h=h; window.flags=flags|SDL_WINDOW_FULLSCREEN; return reinterpret_cast<SDL_Window*>(&window); }
+SDL_Window *SDL_CreateWindow(const char *, int, int, SDL_WindowFlags flags) { window.w=1920; window.h=1080; window.flags=flags|SDL_WINDOW_FULLSCREEN; return reinterpret_cast<SDL_Window*>(&window); }
 SDL_WindowFlags SDL_GetWindowFlags(SDL_Window *) { return window.flags; }
 SDL_WindowID SDL_GetWindowID(SDL_Window *) { return 1; }
 SDL_PropertiesID SDL_GetWindowProperties(SDL_Window *) { return 0; }
 void *SDL_GetPointerProperty(SDL_PropertiesID,const char *,void *) { return nullptr; }
-bool SDL_GetWindowSize(SDL_Window *, int *w, int *h) { if(w)*w=window.w;if(h)*h=window.h;return true; }
-bool SDL_GetWindowSizeInPixels(SDL_Window *w,int *x,int *y) { return SDL_GetWindowSize(w,x,y); }
+bool SDL_GetWindowSize(SDL_Window *, int *w, int *h) { if(w)*w=1920;if(h)*h=1080;return true; }
+bool SDL_GetWindowSizeInPixels(SDL_Window *,int *w,int *h) { if(w)*w=1920;if(h)*h=1080;return true; }
 bool SDL_GetWindowPosition(SDL_Window *,int *x,int *y) { if(x)*x=0;if(y)*y=0;return true; }
 float SDL_GetWindowDisplayScale(SDL_Window *) { return 1.0f; }
 float SDL_GetWindowPixelDensity(SDL_Window *) { return 1.0f; }
-bool SDL_SetWindowFullscreen(SDL_Window *,bool) { return true; }
-bool SDL_SetWindowSize(SDL_Window *,int w,int h) { window.w=w;window.h=h;return true; }
+bool SDL_SetWindowFullscreen(SDL_Window *,bool) { window.flags|=SDL_WINDOW_FULLSCREEN;return true; }
+bool SDL_SetWindowSize(SDL_Window *,int,int) { window.w=1920;window.h=1080;return true; }
 bool SDL_SetWindowPosition(SDL_Window *,int,int) { return true; }
 bool SDL_SetWindowMinimumSize(SDL_Window *,int,int) { return true; }
 bool SDL_SetWindowIcon(SDL_Window *,SDL_Surface *) { return true; }
@@ -166,7 +157,6 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *,bool) { return false; }
 bool SDL_GetWindowRelativeMouseMode(SDL_Window *) { return false; }
 bool SDL_PollEvent(SDL_Event *out) {
     refresh_pad();
-    if(!out)return false;
     std::lock_guard<std::mutex> l(event_mutex);
     static PadData previous{};
     if (latest.connected) {
@@ -189,21 +179,22 @@ bool SDL_PollEvent(SDL_Event *out) {
         }
     }
     previous=latest;
+    if(!out)return false;
     if(events.empty())return false;
     *out=events.front(); events.erase(events.begin()); return true;
 }
-SDL_JoystickID *SDL_GetGamepads(int *count) { refresh_pad(); if(count)*count=latest.connected?1:0; if(!latest.connected)return nullptr; auto *ids=static_cast<SDL_JoystickID*>(std::malloc(sizeof(SDL_JoystickID)));if(ids)*ids=1;else if(count)*count=0;return ids; }
+SDL_JoystickID *SDL_GetGamepads(int *count) { refresh_pad(); if(count)*count=latest.connected?1:0; if(!latest.connected)return nullptr; auto *ids=static_cast<SDL_JoystickID*>(std::malloc(2*sizeof(SDL_JoystickID)));if(ids){ids[0]=1;ids[1]=0;}else if(count)*count=0;return ids; }
 SDL_Gamepad *SDL_OpenGamepad(SDL_JoystickID id) { refresh_pad(); if(id!=1||!latest.connected)return nullptr;pad_object.open=true;return &pad_object; }
 void SDL_CloseGamepad(SDL_Gamepad *p) { if(p)p->open=false; }
 SDL_JoystickID SDL_GetGamepadID(SDL_Gamepad *) { return 1; }
-SDL_Gamepad *SDL_GetGamepadFromID(SDL_JoystickID id) { return id==1?&pad_object:nullptr; }
+SDL_Gamepad *SDL_GetGamepadFromID(SDL_JoystickID id) { return id==1&&pad_object.open?&pad_object:nullptr; }
 const char *SDL_GetGamepadName(SDL_Gamepad *) { return "DualSense Wireless Controller"; }
 SDL_GamepadType SDL_GetGamepadType(SDL_Gamepad *) { return SDL_GAMEPAD_TYPE_PS5; }
 Uint16 SDL_GetGamepadVendor(SDL_Gamepad *) { return 0x054c; }
 Uint16 SDL_GetGamepadProduct(SDL_Gamepad *) { return 0x0ce6; }
-bool SDL_GetGamepadButton(SDL_Gamepad *,SDL_GamepadButton b) { refresh_pad();Uint32 bit=buttons(b);return latest.connected&&bit&&(latest.buttons&bit); }
+bool SDL_GetGamepadButton(SDL_Gamepad *gamepad,SDL_GamepadButton b) { refresh_pad();if(gamepad!=&pad_object||!pad_object.open||!latest.connected)return false;Uint32 bit=b==SDL_GAMEPAD_BUTTON_TOUCHPAD?0x100000:buttons(b);return bit&&(latest.buttons&bit); }
 Sint16 SDL_GetGamepadAxis(SDL_Gamepad *,SDL_GamepadAxis a) { refresh_pad(); switch(a){case SDL_GAMEPAD_AXIS_LEFTX:return stick(latest.lx);case SDL_GAMEPAD_AXIS_LEFTY:return -stick(latest.ly);case SDL_GAMEPAD_AXIS_RIGHTX:return stick(latest.rx);case SDL_GAMEPAD_AXIS_RIGHTY:return -stick(latest.ry);case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:return trigger(latest.l2);case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:return trigger(latest.r2);default:return 0;} }
-int SDL_GetNumGamepadTouchpads(SDL_Gamepad *) { return 1; }
+int SDL_GetNumGamepadTouchpads(SDL_Gamepad *) { refresh_pad();return latest.connected?1:0; }
 const char *SDL_GetGamepadStringForType(SDL_GamepadType) { return "ps5"; }
 const char *SDL_GetGamepadStringForButton(SDL_GamepadButton b) { static const char *names[]={"a","b","x","y","back","guide","start","leftstick","rightstick","leftshoulder","rightshoulder","dpup","dpdown","dpleft","dpright","misc1","rightpaddle1","leftpaddle1","rightpaddle2","leftpaddle2","touchpad","misc2","misc3","misc4","misc5","misc6"}; return b>=0&&b<SDL_GAMEPAD_BUTTON_COUNT?names[b]:"invalid"; }
 const char *SDL_GetGamepadStringForAxis(SDL_GamepadAxis a) { static const char *names[]={"leftx","lefty","rightx","righty","lefttrigger","righttrigger"};return a>=0&&a<SDL_GAMEPAD_AXIS_COUNT?names[a]:"invalid"; }

@@ -41,7 +41,7 @@ struct SDL_AudioStream {
     size_t head = 0;
     size_t count = 0;
     float gain = 1.0f;
-    bool paused = false;
+    bool paused = true;
     bool stop = false;
     std::thread worker;
     int handle = -1;
@@ -120,7 +120,11 @@ static void worker_main(SDL_AudioStream *s) {
         if (got > 0) {
             size_t samples = got / 2;
             int16_t *p = reinterpret_cast<int16_t *>(block);
-            float g = s->gain;
+            float g;
+            {
+                std::lock_guard<std::mutex> lk(s->mtx);
+                g = s->gain;
+            }
             for (size_t i = 0; i < samples; i++) {
                 float v = static_cast<float>(p[i]) * g;
                 if (v > 32767.0f) v = 32767.0f;

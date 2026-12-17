@@ -47,6 +47,7 @@
 #include "backends/imgui_impl_sdlrenderer3.h"
 #include "imgui.h"
 #include "module_loader.hpp"
+#include "rom_server.hpp"
 // [MODS] Stage A mods/ folder loader and NitroFS patcher.
 #include "mods.hpp"
 #include "netplay/wm_net.hpp"
@@ -215,7 +216,8 @@ bool relaunch(int argc, char** argv) {
         cmd.push_back(L' ');
         cmd += quote_windows_argument(kq9e::path_from_utf8(argv[i]).native());
     }
-    STARTUPINFOW si{sizeof si};
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(exe, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
     CloseHandle(pi.hThread);
@@ -2948,6 +2950,14 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
 // The setup screen: asks for the ROM (file dialog or drag and drop) and builds the game. False if the player quits.
 bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebuild_now, fs::path initial_rom) {
+    struct SetupNavConfig {
+        ImGuiIO& io;
+        ImGuiConfigFlags flags;
+        explicit SetupNavConfig(ImGuiIO& value) : io(value), flags(value.ConfigFlags) {
+            io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+        }
+        ~SetupNavConfig() { io.ConfigFlags = flags; }
+    } nav_config(ImGui::GetIO());
     const char* scene_env = std::getenv("KQ9E_UI_SCENE");
     const std::string scene = scene_env ? scene_env : "";
     const bool dev = (scene.rfind("setup-", 0) == 0);
@@ -3023,7 +3033,39 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         }
         app.log(std::string("[setup] ROM validated: ") + info.region->name + " (" + info.region->game_code + "), awaiting confirmation");
     };
+    fs::path last_upload_path;
+    uintmax_t last_upload_size = 0;
+    fs::file_time_type last_upload_mtime{};
+    Uint64 next_upload_scan = 0;
+    auto scan_uploads = [&] {
+        if (dev || running) return;
+        const fs::path uploads = base / "uploads";
+        std::error_code ec;
+        if (!fs::is_directory(uploads, ec)) return;
+        for (fs::directory_iterator it(uploads, ec), end; !ec && it != end; it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            const fs::path path = it->path();
+            std::string ext = path.extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (ext != ".nds" && ext != ".srl" && ext != ".dsi" && ext != ".cia") continue;
+            const auto size = it->file_size(ec);
+            if (ec) { ec.clear(); continue; }
+            const auto mtime = it->last_write_time(ec);
+            if (ec) { ec.clear(); continue; }
+            if (path == last_upload_path && size == last_upload_size && mtime == last_upload_mtime) continue;
+            last_upload_path = path;
+            last_upload_size = size;
+            last_upload_mtime = mtime;
+            inspect(path);
+            break;
+        }
+    };
     auto pick = [&] {
+        if (!kq9e::rom_server_url().empty()) {
+            scan_uploads();
+            return;
+        }
         static const SDL_DialogFileFilter filters[] = {{"DS / DSi ROM or CIA", "nds;srl;dsi;cia"}, {"All files", "*"}};
         void* request = begin_dialog(app.dialog, 0);
         if (request) SDL_ShowOpenFileDialog(dialog_done, request, app.window, filters, 2, nullptr, false);
@@ -3059,6 +3101,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         }
     }
     int dev_frame_count = 0;
+    bool setup_window_focused = false;
     for (;;) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -3072,6 +3115,10 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             }
             if (e.type == SDL_EVENT_DROP_FILE && !running) inspect(kq9e::path_from_utf8(e.drop.data));
             // SDL_EVENT_GAMEPAD_ADDED is reconciled after setup so the play loop owns the handle.
+        }
+        if (!dev && !running && SDL_GetTicks() >= next_upload_scan) {
+            scan_uploads();
+            next_upload_scan = SDL_GetTicks() + 500;
         }
         std::string picked;
         {
@@ -3128,6 +3175,13 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                                        vp->WorkPos.y + vp->WorkSize.y * 0.5f),
                                 ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowSize(ImVec2(panel_w, panel_h), ImGuiCond_Always);
+        const bool first_setup_frame = !setup_window_focused;
+        if (first_setup_frame) {
+            ImGui::SetNextWindowFocus();
+            setup_window_focused = true;
+        }
+        ImGui::PushStyleColor(ImGuiCol_NavCursor,
+                              ImVec4(0xF2 / 255.f, 0xC9 / 255.f, 0x73 / 255.f, 1.f));
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0xB8 / 255.f, 0x96 / 255.f, 0x44 / 255.f, 1.f));
         ImGui::Begin("Setup", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
         ImGui::PopStyleColor();
@@ -3295,6 +3349,20 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                 ImGui::EndChild();
                 ImGui::PopStyleColor(3);
             }
+            const std::string upload_url = !dev ? kq9e::rom_server_url() : std::string{};
+            if (!upload_url.empty()) {
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0x14 / 255.f, 0x1E / 255.f, 0x24 / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0x48 / 255.f, 0x88 / 255.f, 0x9A / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xA8 / 255.f, 0xD8 / 255.f, 0xE8 / 255.f, 1.f));
+                if (ImGui::BeginChild("##rom-upload", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
+                    ImGui::TextUnformatted("Send your game ROM from a browser");
+                    ImGui::Text("%s/", upload_url.c_str());
+                    ImGui::TextWrapped("Open it on a PC or phone on the same network, upload the ROM (.nds, .srl, .dsi, .cia); it is picked up here automatically.");
+                    ImGui::Text("Log: %s/log", upload_url.c_str());
+                }
+                ImGui::EndChild();
+                ImGui::PopStyleColor(3);
+            }
             // Red error box.
             if (!error.empty()) {
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0x26 / 255.f, 0x15 / 255.f, 0x18 / 255.f, 1.f));
@@ -3385,6 +3453,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                     ImGui::TextWrapped("Detected: Four Swords Anniversary Edition (%s)", pending_region->name);
                     record_setup_text("detected rom");
                     ImGui::Spacing();
+                    if (first_setup_frame) ImGui::SetKeyboardFocusHere();
                     const auto languages = kq9e::languages_for_region(*pending_region);
                     if (game_language_combo(app.settings.language, languages)) app.settings_changed();
                     record_setup_text("language");
@@ -3400,6 +3469,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                     }
                     record_setup_text("choose another file");
                 } else {
+                    if (first_setup_frame) ImGui::SetKeyboardFocusHere();
                     const kq9e::RomRegion* detected_region = kq9e::region_for_game_code(region_code);
                     const auto languages = detected_region ? kq9e::languages_for_region(*detected_region)
                                                            : std::span<const kq9e::GameLanguage>(kq9e::kAllGameLanguages);
@@ -3495,6 +3565,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         }
         ImGui::EndChild();
         ImGui::End();
+        ImGui::PopStyleColor();
         ImGui::Render();
         SDL_SetRenderDrawColor(app.renderer, 14, 19, 27, 255);
         SDL_RenderClear(app.renderer);
@@ -3510,6 +3581,10 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
 int main(int argc, char** argv) {
     const char* base_c = SDL_GetBasePath();
     const fs::path base = base_c ? kq9e::path_from_utf8(base_c) : fs::current_path();
+    struct RomServerShutdown {
+        ~RomServerShutdown() { kq9e::rom_server_stop(); }
+    } rom_server_shutdown;
+    kq9e::rom_server_start(kq9e::path_to_utf8(base));
     const kq9e::AppPaths app_paths_ = kq9e::app_paths(base);
     const fs::path module_path = app_paths_.module, rom_path = app_paths_.rom;
     bool setup_only = false, setup_and_run = false;

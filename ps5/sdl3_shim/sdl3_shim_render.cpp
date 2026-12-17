@@ -40,6 +40,7 @@ struct SDL_Renderer {
     GLint u_has_tex = -1;
     GLuint vbo = 0;
     GLuint ibo = 0;
+    GLuint vao = 0;
 
     // state
     float sx = 1.0f;
@@ -90,6 +91,7 @@ struct TextureImpl {
 static EGLDisplay g_egl_display = EGL_NO_DISPLAY;
 static EGLSurface g_egl_surface = EGL_NO_SURFACE;
 static EGLContext g_egl_context = EGL_NO_CONTEXT;
+static bool g_egl_ready = false;
 
 static GLuint g_program = 0;
 static GLint g_u_screen = -1;
@@ -255,28 +257,80 @@ static void apply_viewport(SDL_Renderer* r) {
 }
 
 static void apply_scissor(SDL_Renderer* r) {
-    if (r->clip_enabled && r->clip.w > 0 && r->clip.h > 0) {
-        glEnable(GL_SCISSOR_TEST);
-        glScissor(r->clip.x, r->output_h - (r->clip.y + r->clip.h),
-                  r->clip.w, r->clip.h);
-    } else {
-        glDisable(GL_SCISSOR_TEST);
+    int vp_x = 0, vp_y = 0, vp_w = r->output_w, vp_h = r->output_h;
+    if (r->viewport_explicit) {
+        vp_x = r->viewport.x;
+        vp_y = r->viewport.y;
+        vp_w = r->viewport.w;
+        vp_h = r->viewport.h;
     }
+    if (!r->clip_enabled) {
+        glDisable(GL_SCISSOR_TEST);
+        return;
+    }
+    int cx, cy_bottom, cw, ch;
+    if (r->viewport_explicit) {
+        cx = vp_x + r->clip.x;
+        cy_bottom = r->output_h - (vp_y + r->clip.y + r->clip.h);
+        cw = r->clip.w;
+        ch = r->clip.h;
+    } else {
+        cx = r->clip.x;
+        cy_bottom = r->output_h - (r->clip.y + r->clip.h);
+        cw = r->clip.w;
+        ch = r->clip.h;
+    }
+    int vp_bottom = r->output_h - (vp_y + vp_h);
+    int x1 = (cx > vp_x) ? cx : vp_x;
+    int y1 = (cy_bottom > vp_bottom) ? cy_bottom : vp_bottom;
+    int x2 = (cx + cw < vp_x + vp_w) ? (cx + cw) : (vp_x + vp_w);
+    int y2 = (cy_bottom + ch < vp_bottom + vp_h) ? (cy_bottom + ch) : (vp_bottom + vp_h);
+    cw = x2 - x1;
+    ch = y2 - y1;
+    if (cw <= 0 || ch <= 0) {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(x1, y1, 0, 0);
+        return;
+    }
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(x1, y1, cw, ch);
 }
 
 // ---------- EGL bootstrap helper ----------
 
+static void egl_teardown_partial() {
+    if (g_egl_display != EGL_NO_DISPLAY) {
+        if (g_egl_context != EGL_NO_CONTEXT) {
+            eglDestroyContext(g_egl_display, g_egl_context);
+        }
+        if (g_egl_surface != EGL_NO_SURFACE) {
+            eglDestroySurface(g_egl_display, g_egl_surface);
+        }
+        eglTerminate(g_egl_display);
+    }
+    g_egl_context = EGL_NO_CONTEXT;
+    g_egl_surface = EGL_NO_SURFACE;
+    g_egl_display = EGL_NO_DISPLAY;
+    g_egl_ready = false;
+}
+
 static bool egl_bootstrap() {
-    if (g_egl_display != EGL_NO_DISPLAY) return true;
+    if (g_egl_ready) return true;
+
+    // clean any partial state from a previous failed attempt
+    if (g_egl_display != EGL_NO_DISPLAY) {
+        egl_teardown_partial();
+    }
 
     g_egl_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (g_egl_display == EGL_NO_DISPLAY || !eglInitialize(g_egl_display, nullptr, nullptr)) {
         fprintf(stderr, "sdl3_shim: EGL initialize failed (0x%x)\n", eglGetError());
-        g_egl_display = EGL_NO_DISPLAY;
+        egl_teardown_partial();
         return false;
     }
     if (!eglBindAPI(EGL_OPENGL_API)) {
         fprintf(stderr, "sdl3_shim: eglBindAPI failed (0x%x)\n", eglGetError());
+        egl_teardown_partial();
         return false;
     }
     const EGLint config_attributes[] = {
@@ -293,11 +347,13 @@ static bool egl_bootstrap() {
     EGLint count = 0;
     if (!eglChooseConfig(g_egl_display, config_attributes, &config, 1, &count) || count < 1) {
         fprintf(stderr, "sdl3_shim: eglChooseConfig failed (0x%x)\n", eglGetError());
+        egl_teardown_partial();
         return false;
     }
     g_egl_surface = eglCreateWindowSurface(g_egl_display, config, (EGLNativeWindowType)0, nullptr);
     if (g_egl_surface == EGL_NO_SURFACE) {
         fprintf(stderr, "sdl3_shim: eglCreateWindowSurface failed (0x%x)\n", eglGetError());
+        egl_teardown_partial();
         return false;
     }
     const EGLint context_attributes[] = {
@@ -308,13 +364,16 @@ static bool egl_bootstrap() {
     g_egl_context = eglCreateContext(g_egl_display, config, EGL_NO_CONTEXT, context_attributes);
     if (g_egl_context == EGL_NO_CONTEXT) {
         fprintf(stderr, "sdl3_shim: eglCreateContext failed (0x%x)\n", eglGetError());
+        egl_teardown_partial();
         return false;
     }
     if (!eglMakeCurrent(g_egl_display, g_egl_surface, g_egl_surface, g_egl_context)) {
         fprintf(stderr, "sdl3_shim: eglMakeCurrent failed (0x%x)\n", eglGetError());
+        egl_teardown_partial();
         return false;
     }
     eglSwapInterval(g_egl_display, 1);
+    g_egl_ready = true;
     return true;
 }
 
@@ -334,12 +393,13 @@ SDL_Renderer* SDL_CreateRenderer(SDL_Window* window, const char* name) {
         }
     }
 
-    if (!egl_bootstrap()) {
+    if (!egl_bootstrap() || !g_egl_ready) {
         SDL_SetError("EGL bootstrap failed");
         return nullptr;
     }
-    if (g_egl_display != EGL_NO_DISPLAY && g_egl_context != EGL_NO_CONTEXT) {
-        eglMakeCurrent(g_egl_display, g_egl_surface, g_egl_surface, g_egl_context);
+    if (!eglMakeCurrent(g_egl_display, g_egl_surface, g_egl_surface, g_egl_context)) {
+        SDL_SetError("eglMakeCurrent failed");
+        return nullptr;
     }
 
     if (!init_gl()) {
@@ -372,6 +432,9 @@ SDL_Renderer* SDL_CreateRenderer(SDL_Window* window, const char* name) {
     r->u_has_tex = g_u_has_tex;
     r->vbo = g_vbo;
     r->ibo = g_ibo;
+
+    glGenVertexArrays(1, &r->vao);
+    glBindVertexArray(r->vao);
 
     return r;
 }
@@ -582,6 +645,14 @@ bool SDL_UpdateTexture(SDL_Texture* texture, const SDL_Rect* rect, const void* p
         SDL_SetError("invalid params");
         return false;
     }
+    if (rect) {
+        if (rect->x < 0 || rect->y < 0 || rect->w < 0 || rect->h < 0 ||
+            rect->x + rect->w > ((TextureImpl*)texture)->w ||
+            rect->y + rect->h > ((TextureImpl*)texture)->h) {
+            SDL_SetError("invalid rect");
+            return false;
+        }
+    }
     int x = 0, y = 0, w = ((TextureImpl*)texture)->w, h = ((TextureImpl*)texture)->h;
     if (rect) { x = rect->x; y = rect->y; w = rect->w; h = rect->h; }
     if (w <= 0 || h <= 0) return true;
@@ -616,6 +687,18 @@ bool SDL_UpdateNVTexture(SDL_Texture* texture, const SDL_Rect* rect,
 
 bool SDL_LockTexture(SDL_Texture* texture, const SDL_Rect* rect, void** pixels, int* pitch) {
     if (!texture) return false;
+    if (((TextureImpl*)texture)->access != SDL_TEXTUREACCESS_STREAMING) {
+        SDL_SetError("texture must be streaming");
+        return false;
+    }
+    if (rect) {
+        if (rect->x < 0 || rect->y < 0 || rect->w < 0 || rect->h < 0 ||
+            rect->x + rect->w > ((TextureImpl*)texture)->w ||
+            rect->y + rect->h > ((TextureImpl*)texture)->h) {
+            SDL_SetError("invalid rect");
+            return false;
+        }
+    }
     if (!((TextureImpl*)texture)->pixels) {
         ((TextureImpl*)texture)->pixels = (unsigned char*)std::calloc((size_t)((TextureImpl*)texture)->w * ((TextureImpl*)texture)->h * 4, 1);
         ((TextureImpl*)texture)->pixel_bytes = (size_t)((TextureImpl*)texture)->w * ((TextureImpl*)texture)->h * 4;
@@ -923,15 +1006,31 @@ bool SDL_RenderGeometryRaw(SDL_Renderer* renderer, SDL_Texture* texture,
             return false;
         }
     }
-    if (num_vertices < 3) return true;
-
-    int count = indices ? num_indices : num_vertices;
-    if (count % 3 != 0) {
-        SDL_SetError("vertex count not multiple of 3");
+    if (num_vertices < 3) {
+        SDL_SetError("num_vertices < 3");
         return false;
     }
-    if (indices && size_indices != 1 && size_indices != 2 && size_indices != 4) {
-        SDL_SetError("bad size_indices");
+
+    int count = indices ? num_indices : num_vertices;
+    if (indices) {
+        if (size_indices != 1 && size_indices != 2 && size_indices != 4) {
+            SDL_SetError("bad size_indices");
+            return false;
+        }
+        // validate every index < num_vertices
+        for (int i = 0; i < num_indices; i++) {
+            unsigned int idx = 0;
+            if (size_indices == 1) idx = ((const unsigned char*)indices)[i];
+            else if (size_indices == 2) idx = ((const unsigned short*)indices)[i];
+            else idx = ((const unsigned int*)indices)[i];
+            if ((int)idx >= num_vertices) {
+                SDL_SetError("index out of range");
+                return false;
+            }
+        }
+    }
+    if (count % 3 != 0) {
+        SDL_SetError("vertex count not multiple of 3");
         return false;
     }
 
@@ -963,9 +1062,15 @@ bool SDL_RenderGeometryRaw(SDL_Renderer* renderer, SDL_Texture* texture,
     apply_scissor(renderer);
     set_gl_blend(blend);
 
+    glBindVertexArray(renderer->vao);
+
     glUseProgram(renderer->program);
+    float vw = renderer->viewport_explicit ? (float)renderer->viewport.w : (float)renderer->output_w;
+    float vh = renderer->viewport_explicit ? (float)renderer->viewport.h : (float)renderer->output_h;
+    if (vw <= 0.0f) vw = 1.0f;
+    if (vh <= 0.0f) vh = 1.0f;
     if (renderer->u_screen >= 0)
-        glUniform2f(renderer->u_screen, (float)renderer->output_w, (float)renderer->output_h);
+        glUniform2f(renderer->u_screen, vw, vh);
     if (renderer->u_scale >= 0)
         glUniform2f(renderer->u_scale, renderer->sx, renderer->sy);
     if (renderer->u_has_tex >= 0)
@@ -1039,7 +1144,38 @@ void SDL_DestroyTexture(SDL_Texture* texture) {
 
 void SDL_DestroyRenderer(SDL_Renderer* renderer) {
     if (!renderer) return;
+    if (renderer->vao) {
+        glDeleteVertexArrays(1, &renderer->vao);
+        renderer->vao = 0;
+    }
     std::free(renderer);
+
+    // tear down EGL/GL so a subsequent SDL_CreateRenderer cleanly re-inits
+    if (g_egl_ready) {
+        if (g_egl_display != EGL_NO_DISPLAY) {
+            eglMakeCurrent(g_egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+            if (g_egl_context != EGL_NO_CONTEXT) {
+                eglDestroyContext(g_egl_display, g_egl_context);
+            }
+            if (g_egl_surface != EGL_NO_SURFACE) {
+                eglDestroySurface(g_egl_display, g_egl_surface);
+            }
+            eglTerminate(g_egl_display);
+        }
+        g_egl_context = EGL_NO_CONTEXT;
+        g_egl_surface = EGL_NO_SURFACE;
+        g_egl_display = EGL_NO_DISPLAY;
+        g_egl_ready = false;
+        g_gl_ready = false;
+        g_program = 0;
+        g_vbo = 0;
+        g_ibo = 0;
+        g_white_tex = 0;
+        g_u_screen = -1;
+        g_u_scale = -1;
+        g_u_tex = -1;
+        g_u_has_tex = -1;
+    }
 }
 
 // VSync
