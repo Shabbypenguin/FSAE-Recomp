@@ -140,11 +140,10 @@ bool SDL_GetWindowPosition(SDL_Window *,int *x,int *y) { if(x)*x=0;if(y)*y=0;ret
 float SDL_GetWindowDisplayScale(SDL_Window *) { return float(window.h)/1080.0f; }
 float SDL_GetWindowPixelDensity(SDL_Window *) { return 1.0f; }
 bool SDL_SetWindowFullscreen(SDL_Window *,bool) { window.flags|=SDL_WINDOW_FULLSCREEN;return true; }
-bool SDL_SetWindowSize(SDL_Window *,int w,int h) {
+bool SDL_SetWindowSize(SDL_Window *,int,int) {
     int _ow=1920,_oh=1080;
     kq9e_ps5_surface_size(&_ow,&_oh); if(_ow<=0)_ow=1920; if(_oh<=0)_oh=1080;
-    if (w>0) window.w = (w<_ow?w:_ow); else window.w=_ow;
-    if (h>0) window.h = (h<_oh?h:_oh); else window.h=_oh;
+    window.w=_ow; window.h=_oh;
     return true;
 }
 bool SDL_SetWindowPosition(SDL_Window *,int,int) { return true; }

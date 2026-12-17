@@ -729,7 +729,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         content_h += line_h + spacing_y + frame_h + separator_h + footer_h;
     else
         content_h += line_h + separator_h + footer_h;
-    const float height = std::min(content_h + 40.f * scale, viewport.y - 40.f * scale);
+    const float height = std::min(content_h + 150.f * scale, viewport.y - 40.f * scale);
     ImGui::SetNextWindowPos(ImVec2(viewport.x*.5f, viewport.y*.5f), ImGuiCond_Always, ImVec2(.5f,.5f));
     ImGui::SetNextWindowSize(ImVec2(width,height), ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(205,187,137,255));
@@ -769,17 +769,23 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         ImGui::SameLine(0,8.f*scale);
         const ImVec2 at=ImGui::GetCursorScreenPos();
         const std::string shown=hint_label(key);
-        const ImVec2 ts=font_body()->CalcTextSizeA(12.f*scale,FLT_MAX,0.f,shown.c_str());
+        const float key_size=12.f*scale;
+        const float caption_size=13.f*scale;
+        const ImVec2 ts=font_body()->CalcTextSizeA(key_size,FLT_MAX,0.f,shown.c_str());
+        const ImVec2 cap_ts=font_body()->CalcTextSizeA(caption_size,FLT_MAX,0.f,label);
         const ImVec2 size(std::max(28.f*scale,ts.x+12.f*scale),24.f*scale);
         ImDrawList* draw=ImGui::GetWindowDrawList();
         draw->AddRectFilled(at,ImVec2(at.x+size.x,at.y+size.y),IM_COL32(49,79,53,255),4.f*scale);
         draw->AddRect(at,ImVec2(at.x+size.x,at.y+size.y),IM_COL32(216,188,99,220),4.f*scale,0,1.f*scale);
-        draw->AddText(font_body(),12.f*scale,ImVec2(at.x+(size.x-ts.x)*.5f,at.y+(size.y-ts.y)*.5f),
+        draw->AddText(font_body(),key_size,ImVec2(at.x+(size.x-ts.x)*.5f,at.y+(size.y-ts.y)*.5f),
                       IM_COL32(240,215,131,255),shown.c_str());
         ImGui::Dummy(size);
         record();
-        ImGui::SameLine(0,5.f*scale);
-        ImGui::TextUnformatted(label);
+        ImGui::SameLine(0,6.f*scale);
+        const ImVec2 cap_at=ImGui::GetCursorScreenPos();
+        draw->AddText(font_body(),caption_size,ImVec2(cap_at.x,cap_at.y+(size.y-cap_ts.y)*.5f),
+                      IM_COL32(239,225,185,255),label);
+        ImGui::Dummy(ImVec2(cap_ts.x,size.y));
         record();
     };
     if(state.dialog == OnlineDialog::Relays) {
