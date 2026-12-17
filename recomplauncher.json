@@ -1,0 +1,168 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Four Swords Recomp",
+  "repo": "Shabbypenguin/FSAE-Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Four Swords Anniversary Edition dump: USA (KQ9E) or Europe (KQ9V)",
+      "help": "A .nds, .srl, .dsi or .cia file dumped from your own copy. Extract zipped dumps first; an encrypted .cia must be decrypted with your own tools.",
+      "formats": [{ "type": "file", "extensions": ["nds", "srl", "dsi", "cia"] }],
+      "check": { "ids": ["KQ9E", "KQ9V", "000480044B513945", "000480044B513956"] }
+    }
+  ],
+  "prepare": {
+    "program": ["FourSwordsRecomp.exe", "FourSwordsRecomp"],
+    "args": ["--prepare", "--game={input:game}", "--data", "{data}"],
+    "label": "Recompile the game from your dump",
+    "done": ["{data}/game/manifest.ini"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["FourSwordsRecomp.exe", "FourSwordsRecomp"],
+    "args": ["--data", "{data}"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/settings.ini" }]
+    }
+  ],
+  "saves": ["{data}/saves/*.sav"],
+  "folders": {
+    "game": [{ "path": "{data}/game" }],
+    "logs": [{ "path": "{data}/logs" }],
+    "mods": [{ "path": "{data}/mods" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "help": "Optional mods, one folder each: files that override the game's own.", "open": "mods" }
+  ],
+  "settings": [
+    {
+      "id": "window", "label": "Window", "group": "Video",
+      "help": "Fullscreen fills your screen. Windowed plays in a resizable window.",
+      "choices": [
+        { "label": "Windowed", "set": { "video/fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "video/fullscreen": "1" } }
+      ],
+      "defaults": { "video/fullscreen": "0" }
+    },
+    {
+      "id": "layout", "label": "Screen layout", "group": "Video",
+      "help": "How the two DS screens are shown: stacked, side by side, one at a time, or one large and one small.",
+      "choices": [
+        { "label": "Stacked", "set": { "video/layout": "stacked" } },
+        { "label": "Side by side", "set": { "video/layout": "side-by-side" } },
+        { "label": "Single screen", "set": { "video/layout": "single" } },
+        { "label": "Large + small", "set": { "video/layout": "large-small" } }
+      ],
+      "defaults": { "video/layout": "stacked" }
+    },
+    {
+      "id": "scaling", "label": "Pixel scaling", "group": "Video",
+      "help": "Whole-number scaling only. Sharpest pixels; may leave borders around the picture.",
+      "choices": [
+        { "label": "Fit", "set": { "video/integer_scale": "0" } },
+        { "label": "Integer", "set": { "video/integer_scale": "1" } }
+      ],
+      "defaults": { "video/integer_scale": "0" }
+    },
+    {
+      "id": "smooth", "label": "Smooth scaling", "group": "Video",
+      "help": "Linear filtering instead of sharp pixels when the picture is scaled.",
+      "choices": [
+        { "label": "Off", "set": { "video/smooth": "0" } },
+        { "label": "On", "set": { "video/smooth": "1" } }
+      ],
+      "defaults": { "video/smooth": "0" }
+    },
+    {
+      "id": "filter", "label": "Screen filter", "group": "Video",
+      "help": "Optional picture filter drawn on top of the game screens.",
+      "choices": [
+        { "label": "None", "set": { "video/filter": "0" } },
+        { "label": "Sharp pixels", "set": { "video/filter": "1" } },
+        { "label": "Smooth edges", "set": { "video/filter": "2" } },
+        { "label": "CRT", "set": { "video/filter": "3" } },
+        { "label": "Scanlines (240p)", "set": { "video/filter": "4" } },
+        { "label": "LCD Grid (DSi Subpixel)", "set": { "video/filter": "5" } },
+        { "label": "Handheld Color (GBA LUT)", "set": { "video/filter": "6" } },
+        { "label": "LCD Grid + Handheld Color", "set": { "video/filter": "7" } },
+        { "label": "CRT Plus", "set": { "video/filter": "8" } },
+        { "label": "Edge Smoothing", "set": { "video/filter": "9" } },
+        { "label": "DS Colour", "set": { "video/filter": "10" } }
+      ],
+      "defaults": { "video/filter": "0" }
+    },
+    {
+      "id": "filter_strength", "label": "Filter strength", "group": "Video",
+      "help": "How strong the screen filter is, in percent.",
+      "slider": { "key": "video/filter_strength", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "video/filter_strength": "100" }
+    },
+    {
+      "id": "screen_gap", "label": "Gap between screens", "group": "Video",
+      "help": "Space between the two screens, in pixels at 1x, for stacked and side-by-side layouts.",
+      "slider": { "key": "video/screen_gap", "min": 0, "max": 96, "step": 2, "format": "%d" },
+      "defaults": { "video/screen_gap": "0" }
+    },
+    {
+      "id": "volume", "label": "Volume", "group": "Audio",
+      "help": "Master volume, 0 to 100.",
+      "slider": { "key": "audio/volume", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "audio/volume": "100" }
+    },
+    {
+      "id": "music_volume", "label": "Music volume", "group": "Audio",
+      "help": "Music and jingles, 0 to 100.",
+      "slider": { "key": "audio/music_volume", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "audio/music_volume": "100" }
+    },
+    {
+      "id": "sfx_volume", "label": "Sound effects", "group": "Audio",
+      "help": "Sound effects, 0 to 100.",
+      "slider": { "key": "audio/sfx_volume", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "audio/sfx_volume": "100" }
+    },
+    {
+      "id": "mute", "label": "Mute", "group": "Audio",
+      "help": "Silence all sound.",
+      "choices": [
+        { "label": "Off", "set": { "audio/mute": "0" } },
+        { "label": "On", "set": { "audio/mute": "1" } }
+      ],
+      "defaults": { "audio/mute": "0" }
+    },
+    {
+      "id": "language", "label": "Game language", "group": "General",
+      "help": "The language the game uses. A region may not include every language; USA has English, French and Spanish.",
+      "choices": [
+        { "label": "English", "set": { "general/language": "1" } },
+        { "label": "French", "set": { "general/language": "2" } },
+        { "label": "German", "set": { "general/language": "3" } },
+        { "label": "Italian", "set": { "general/language": "4" } },
+        { "label": "Spanish", "set": { "general/language": "5" } }
+      ],
+      "defaults": { "general/language": "1" }
+    },
+    {
+      "id": "pause_in_menus", "label": "Pause while menus are open", "group": "General", "advanced": true,
+      "help": "The game waits while Preferences or a dialog is open.",
+      "choices": [
+        { "label": "Off", "set": { "general/pause_in_menus": "0" } },
+        { "label": "On", "set": { "general/pause_in_menus": "1" } }
+      ],
+      "defaults": { "general/pause_in_menus": "1" }
+    }
+  ],
+  "system": {
+    "windows": { "version": "10" },
+    "linux": { "glibc": "2.35" }
+  },
+  "looks": {
+    "allowed": false,
+    "reason": "Four Swords Recomp has its own built-in screen filters (Video > Screen filter in the launcher, or Preferences > Video in the game)."
+  }
+}
