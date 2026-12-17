@@ -104,14 +104,38 @@ std::string lower(std::string s) {
     return s;
 }
 bool valid_name(std::string name) {
-    const auto slash = name.find_last_of("/\\");
-    if (slash != std::string::npos) name.erase(0, slash + 1);
-    if (name.empty() || name.size() > 128 || name[0] == '.' || name.find("..") != std::string::npos) return false;
-    for (unsigned char c : name) if (!(std::isalnum(c) || c == '.' || c == '_' || c == '-')) return false;
+    if (name.empty() || name.size() > 200 || name[0] == '.' || name.find("..") != std::string::npos ||
+        name.find('/') != std::string::npos || name.find('\\') != std::string::npos)
+        return false;
+    for (unsigned char c : name)
+        if (c < 0x20 || c == 0x7f) return false;
     const auto dot = name.find_last_of('.');
     if (dot == std::string::npos) return false;
     const std::string ext = lower(name.substr(dot));
     return ext == ".nds" || ext == ".srl" || ext == ".dsi" || ext == ".cia";
+}
+int hex_value(unsigned char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+std::string percent_decode(std::string_view value) {
+    std::string decoded;
+    decoded.reserve(value.size());
+    for (size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '%' && i + 2 < value.size()) {
+            const int high = hex_value(static_cast<unsigned char>(value[i + 1]));
+            const int low = hex_value(static_cast<unsigned char>(value[i + 2]));
+            if (high >= 0 && low >= 0) {
+                decoded.push_back(static_cast<char>((high << 4) | low));
+                i += 2;
+                continue;
+            }
+        }
+        decoded.push_back(value[i]);
+    }
+    return decoded;
 }
 std::string page() {
     return R"HTML(<!doctype html><meta name="viewport" content="width=device-width"><title>Four Swords Recomp</title><style>body{background:#101810;color:#d8ead8;font:16px sans-serif;max-width:620px;margin:12vh auto;padding:24px}h1{color:#6fda7b}button,input{padding:12px}#status{margin-top:16px;color:#8fda9a}a{color:#8fda9a}</style><h1>Four Swords Recomp</h1><p>Choose your Four Swords Anniversary Edition ROM (USA or Europe, .nds/.srl/.dsi/.cia). It is saved on the PS5. Then press Cross on the console.</p><input id="file" type="file" accept=".nds,.srl,.dsi,.cia"><div id="status"></div><p><a href="/log">Download the log</a></p><script>const i=document.querySelector('#file'),s=document.querySelector('#status');i.onchange=()=>{const f=i.files[0];if(!f)return;const x=new XMLHttpRequest();x.open('PUT','/upload/'+encodeURIComponent(f.name));x.upload.onprogress=e=>{if(e.lengthComputable)s.textContent=`Uploading ${Math.floor(e.loaded/e.total*100)}%`};x.onload=()=>s.textContent=x.status===200?'Upload complete. Press Cross on the console.':'Upload failed ('+x.status+')';x.onerror=()=>s.textContent='Upload failed';s.textContent='Uploading…';x.send(f)};</script>)HTML";
@@ -349,6 +373,7 @@ void handle(int fd, const std::string& root) {
     if (method != "PUT" || path.rfind("/upload/",0) != 0) { response(fd,404,"Not Found","text/plain","not found\n"); request_log(root, method, path, 404, 10); return; }
     std::string name = path.substr(8); auto q = name.find('?'); if (q != std::string::npos) name.resize(q);
     const auto slash = name.find_last_of("/\\"); if (slash != std::string::npos) name.erase(0, slash + 1);
+    name = percent_decode(name);
     if (!valid_name(name)) { response(fd,400,"Bad Request","text/plain","bad filename\n"); request_log(root, method, path, 400, 13); return; }
     constexpr size_t max_size = 256u * 1024u * 1024u;
     if (!has_length || length > max_size) { const int status = length > max_size ? 413 : 400; response(fd,status,length > max_size ? "Payload Too Large" : "Bad Request","text/plain","invalid content length\n"); request_log(root, method, path, status, 24); return; }

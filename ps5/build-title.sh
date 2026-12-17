@@ -104,7 +104,7 @@ done
 # ---- boilerplate template --------------------------------------------------
 # (cd "$prefix" && sha256sum --check --strict --quiet manifest.sha256)  # optional integrity check; leave manual
 rm -rf -- "$app/src" "$app/include" "$app/inc_rt" "$app/inc_imgui" "$app/inc_melon" "$app/inc_melon_gen" \
-          "$app/inc_blip" "$app/inc_sdl" "$app/inc_gl" "$app/inc_gen" "$app/inc_shim" "$app/vendor" "$app/build" "$app/.deps"
+          "$app/inc_blip" "$app/inc_sdl" "$app/inc_gl" "$app/inc_gen" "$app/inc_shim" "$app/inc_tcc" "$app/vendor" "$app/build" "$app/.deps"
 mkdir -p "$app"
 cp "$template/Makefile" "$app/Makefile"
 for directory in runtime sce_sys tooling tools; do
@@ -134,19 +134,28 @@ cp "$glsrc/native-app/app-symbols.map" "$app/tooling/native/app-symbols.map"
 sed -i 's/-fno-exceptions -fno-rtti/-fexceptions -frtti/g' "$link_script"
 
 # Standard selection (template default: .c -> c11, else c++20). Patch with assertions:
+# - TinyCC C (vendored) -> gnu11; extra args added after the args= reset below (not here).
 # - libslirp C uses GNU extensions (e.g. typeof in VMSTATE macros) -> gnu11 for src/melon/net/libslirp/*.c
 # - other .c -> c11
 # - melonDS C++ is C++17 upstream (FATStorage u8string()/filesystem awkward under C++20 here) -> c++17
 # - everything else C++ -> c++20
 std_line='    if [[ $source == *.c ]]; then standard=-std=c11; else standard=-std=c++20; fi'
 [[ $(grep -Fc -- "$std_line" "$link_script") == 1 ]] || { echo "boilerplate C++ standard selection line changed: $link_script" >&2; exit 2; }
-sed -i 's|    if \[\[ $source == \*.c \]\]; then standard=-std=c11; else standard=-std=c++20; fi|    if [[ $source == src/melon/net/libslirp/*.c ]]; then standard=-std=gnu11; elif [[ $source == *.c ]]; then standard=-std=c11; elif [[ $source == src/melon/* ]]; then standard=-std=c++17; else standard=-std=c++20; fi|' "$link_script"
+sed -i 's|    if \[\[ $source == \*.c \]\]; then standard=-std=c11; else standard=-std=c++20; fi|    if [[ $source == src/tcc/*.c ]]; then standard=-std=gnu11; elif [[ $source == src/melon/net/libslirp/*.c ]]; then standard=-std=gnu11; elif [[ $source == *.c ]]; then standard=-std=c11; elif [[ $source == src/melon/* ]]; then standard=-std=c++17; else standard=-std=c++20; fi|' "$link_script"
+grep -Fq 'if [[ $source == src/tcc/*.c ]]; then standard=-std=gnu11;' "$link_script" || { echo "failed to patch tcc gnu11 standard selection" >&2; exit 2; }
 grep -Fq 'if [[ $source == src/melon/net/libslirp/*.c ]]; then standard=-std=gnu11;' "$link_script" || { echo "failed to patch libslirp gnu11 standard selection" >&2; exit 2; }
 grep -Fq 'elif [[ $source == src/melon/* ]]; then standard=-std=c++17;' "$link_script" || { echo "failed to patch melonDS C++17 standard selection" >&2; exit 2; }
 
+# TinyCC per-file compile args: inject AFTER the args=("$standard" ...) reset (line ~152) so they survive.
+# TCC_VERSION/CONFIG_TCCDIR are NOT passed (-D): config.h already defines TCC_VERSION and tcc.h defaults CONFIG_TCCDIR.
+args_reset_line='    args=("$standard" -O2 -Wall -Wextra -ffunction-sections -fdata-sections)'
+[[ $(grep -Fc -- "$args_reset_line" "$link_script") == 1 ]] || { echo "boilerplate args reset line changed: $link_script" >&2; exit 2; }
+sed -i 's|    args=("$standard" -O2 -Wall -Wextra -ffunction-sections -fdata-sections)|    args=("$standard" -O2 -Wall -Wextra -ffunction-sections -fdata-sections)\n    [[ $source == src/tcc/*.c ]] \&\& args+=(-DONE_SOURCE=0 -DTCC_TARGET_X86_64 -w -Iinc_tcc -Iinc_tcc/include -Iinc_tcc/shim -Isrc/tcc)|' "$link_script"
+grep -Fq '[[ $source == src/tcc/*.c ]] && args+=(-DONE_SOURCE=0 -DTCC_TARGET_X86_64 -w -Iinc_tcc -Iinc_tcc/include -Iinc_tcc/shim -Isrc/tcc)' "$link_script" || { echo "failed to patch tcc args injection" >&2; exit 2; }
+
 # ---- source layout ---------------------------------------------------------
 mkdir -p "$app/src" "$app/include" "$app/vendor" "$app/inc_rt" "$app/inc_imgui" "$app/inc_melon" \
-         "$app/inc_melon_gen" "$app/inc_blip" "$app/inc_sdl" "$app/inc_gl" "$app/inc_gen" "$app/inc_shim"
+         "$app/inc_melon_gen" "$app/inc_blip" "$app/inc_sdl" "$app/inc_gl" "$app/inc_gen" "$app/inc_shim" "$app/inc_tcc" "$app/inc_tcc/include" "$app/inc_tcc/shim"
 
 # ps5-opengl native app glue (same as PokeMMO).
 cp "$glsrc/native-app/runtime_shims.c" "$app/src/runtime_shims.c"
@@ -249,6 +258,27 @@ rm -f "$app/src/runtime/third_party_aes/aes.c"
 mkdir -p "$app/src/blip"
 cp "$root/third_party/blip-buf/blip_buf.c" "$root/third_party/blip-buf/blip_buf.h" "$app/src/blip/"
 
+# ---- TinyCC (vendored, compiled in for on-console module recompilation) ----
+# 12 sources (no tccpe.c - PE target not enabled; SysV x86-64 only).
+mkdir -p "$app/src/tcc" "$app/inc_tcc/include" "$app/inc_tcc/shim"
+tcc_srcs=(libtcc.c tccpp.c tccgen.c tccdbg.c tccelf.c tccasm.c tccrun.c x86_64-gen.c x86_64-link.c i386-asm.c tcctools.c)
+for f in "${tcc_srcs[@]}"; do
+    [[ -s "$root/third_party/tinycc/$f" ]] || { echo "missing tinycc source: $f" >&2; exit 2; }
+    cp "$root/third_party/tinycc/$f" "$app/src/tcc/$f"
+done
+# TinyCC top-level headers (libtcc.h, tcc.h, config.h, etc.) + data includes -> inc_tcc.
+cp "$root"/third_party/tinycc/*.h "$app/inc_tcc/"
+cp "$root/third_party/tinycc/stab.def" "$root/third_party/tinycc/VERSION" "$app/inc_tcc/"
+# TinyCC include/ and shim/ trees (headers needed by TinyCC's own build and by generated C).
+cp -a "$root/third_party/tinycc/include/." "$app/inc_tcc/include/"
+cp -a "$root/third_party/tinycc/shim/." "$app/inc_tcc/shim/"
+# Assertions.
+staged_tcc=$(find "$app/src/tcc" -maxdepth 1 -type f -name '*.c' | wc -l | tr -d ' ')
+[[ "$staged_tcc" == "11" ]] || { echo "expected 11 staged tinycc sources, found $staged_tcc" >&2; exit 2; }
+[[ -s "$app/inc_tcc/libtcc.h" ]] || { echo "missing staged inc_tcc/libtcc.h" >&2; exit 2; }
+[[ -s "$app/inc_tcc/stab.def" ]] || { echo "missing staged inc_tcc/stab.def" >&2; exit 2; }
+echo "==> tinycc staged: ${staged_tcc} sources + headers"
+
 # ---- melonDS sources -------------------------------------------------------
 # Mirror third_party/CMakeLists.txt melonds_core exactly, minus the 5 patched files which come from gen.
 # Patched (generated): GPU3D.cpp, NDSCart.cpp, GPU_OpenGL.cpp, GPU2D_OpenGL.cpp, GPU3D_OpenGL.cpp.
@@ -272,6 +302,26 @@ for f in \
 done
 # Top-level melonDS headers next to sources (needed for relative includes like ../../Savestate.h from teakra).
 find "$root/third_party/melonDS/src" -maxdepth 1 -type f \( -name '*.h' -o -name '*.hpp' \) -exec cp {} "$app/src/melon/" \;
+
+# Fix staged PlatformOGL.h fallback in src copy too (quoted includes from src/melon resolve to src/melon first).
+# The upstream fallback is broken: #define MELONDS_GL_HEADER "\"frontend/glad/glad.h\"" (quotes become part of filename).
+platform_ogl_src="$app/src/melon/PlatformOGL.h"
+[[ -s $platform_ogl_src ]] || { echo "missing staged src/melon/PlatformOGL.h: $platform_ogl_src" >&2; exit 2; }
+old_ogl_src='#define MELONDS_GL_HEADER "\"frontend/glad/glad.h\""'
+new_ogl_src='#define MELONDS_GL_HEADER "frontend/glad/glad.h"'
+[[ $(grep -Fc "$old_ogl_src" "$platform_ogl_src") == 1 ]] || { echo "PlatformOGL.h fallback not found/changed (expected exactly once): $platform_ogl_src" >&2; exit 2; }
+python3 - "$platform_ogl_src" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, 'r', encoding='utf-8').read()
+old = '#define MELONDS_GL_HEADER "' + chr(92) + '"' + 'frontend/glad/glad.h' + chr(92) + '"' + '"'
+new = '#define MELONDS_GL_HEADER "frontend/glad/glad.h"'
+assert old in text, 'PlatformOGL.h fallback not found'
+assert text.count(old) == 1, 'PlatformOGL.h fallback not unique'
+open(path, 'w', encoding='utf-8', newline='\n').write(text.replace(old, new, 1))
+PY
+[[ $(grep -Fc "$new_ogl_src" "$platform_ogl_src") == 1 ]] || { echo "PlatformOGL.h fallback patch failed: $platform_ogl_src" >&2; exit 2; }
+[[ $(grep -Fc "$old_ogl_src" "$platform_ogl_src") == 0 ]] || { echo "PlatformOGL.h old fallback still present: $platform_ogl_src" >&2; exit 2; }
 
 # The 5 patched melonDS sources come from gen (same filenames / top-level locations).
 cp "$app/gen/melonds_patched/GPU3D.cpp" "$app/src/melon/GPU3D.cpp"
@@ -492,7 +542,7 @@ compiler_runtime=$("${PS5_CLANG:-clang-18}" --print-resource-dir)/lib/linux/libc
 #   provided as a default in the copied glib.h (see patch above) to avoid quoted-define escaping.
 # - No WIN32-only slirp defs (_WINSOCK_DEPRECATED_NO_WARNINGS) on PS5.
 {
-    printf 'APP_INCLUDE_PATHS = include inc_rt inc_imgui inc_melon inc_melon/net inc_melon/net/libslirp/src inc_melon/net/libslirp/glib inc_melon_gen inc_blip inc_sdl inc_gl inc_gen inc_shim\n'
+    printf 'APP_INCLUDE_PATHS = include inc_rt inc_imgui inc_melon inc_melon/net inc_melon/net/libslirp/src inc_melon/net/libslirp/glib inc_melon_gen inc_blip inc_sdl inc_gl inc_gen inc_shim inc_tcc\n'
     printf 'APP_STATIC_ARCHIVES = vendor/libps5_opengl_group.a\n'
     printf 'APP_DEFINITIONS = GL_GLEXT_PROTOTYPES=1 SDL_MAIN_HANDLED=1 ARCHITECTURE_x86_64=1 OGLRENDERER_ENABLED=1 KQ9E_CONSOLE_UI_DEFAULT=1 LIBSLIRP_STATIC_BUILD=1 BUILDING_LIBSLIRP=1\n'
 } > "$app/.env"

@@ -35,6 +35,9 @@
 #include "ui_assets.hpp"
 #include "vnand.hpp"
 #include "paths.hpp"
+#ifdef __PROSPERO__
+#include "libtcc.h"
+#endif
 
 namespace fs = std::filesystem;
 
@@ -62,6 +65,50 @@ constexpr const char* kLinkerName = "ld.lld";
 constexpr const char* kElfLinkerName = "ld.lld";
 #endif
 constexpr int kManifestFormat = 1;
+
+#ifdef __PROSPERO__
+bool write_all(const fs::path& p, const void* data, size_t size);
+void tcc_error(void* opaque, const char* message) {
+    *static_cast<std::string*>(opaque) = message ? message : "unknown TinyCC error";
+}
+
+std::string build_module_memory(const fs::path& gen, const fs::path& include, const fs::path& out_module,
+                               const Callbacks& cb, float from, float to) {
+    std::string error;
+    TCCState* st = tcc_new();
+    if (!st) return "TinyCC could not create a compiler state.";
+    tcc_set_error_func(st, &error, tcc_error);
+    auto fail = [&](const std::string& fallback) {
+        tcc_delete(st);
+        return fallback + (error.empty() ? std::string() : ": " + error);
+    };
+    if (tcc_set_options(st, "-nostdlib -nostdinc -w") < 0 ||
+        tcc_add_include_path(st, path_to_utf8(gen).c_str()) < 0 ||
+        tcc_add_include_path(st, path_to_utf8(include).c_str()) < 0 ||
+        tcc_add_symbol(st, "memcpy", reinterpret_cast<const void*>(std::memcpy)) < 0 ||
+        tcc_add_symbol(st, "memset", reinterpret_cast<const void*>(std::memset)) < 0 ||
+        tcc_set_output_type(st, TCC_OUTPUT_MEMORY) < 0) return fail("TinyCC setup failed");
+    std::vector<fs::path> sources{gen / "func_table.c"};
+    for (int i = 0; i < 64; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof name, "funcs_%03d.c", i);
+        sources.push_back(gen / name);
+    }
+    for (size_t i = 0; i < sources.size(); ++i) {
+        if (cb.cancel && *cb.cancel) return fail("cancelled");
+        if (tcc_add_file(st, path_to_utf8(sources[i]).c_str()) < 0)
+            return fail("TinyCC failed compiling " + sources[i].filename().string());
+        if (cb.progress) cb.progress(from + (to - from) * float(i + 1) / float(sources.size()),
+                                     "Building the game (" + std::to_string(i + 1) + " of 65)");
+    }
+    if (tcc_relocate(st) < 0) return fail("TinyCC relocation failed");
+    if (!tcc_get_symbol(st, NTR_GAME_LOAD_SYMBOL)) return fail("TinyCC did not produce ntr_game_load");
+    tcc_delete(st);
+    const char marker[] = "tcc-gen\n";
+    if (!write_all(out_module, marker, sizeof(marker) - 1)) return "Cannot write the TinyCC module marker.";
+    return {};
+}
+#endif
 
 using Region = RomRegion;
 const Region* region_for_code(const uint8_t* rom, size_t size) {
@@ -371,11 +418,13 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
     };
     try {
         fs::create_directories(dir);
+#ifndef __PROSPERO__
         const Toolchain tc = find_toolchain(base);
         if (!tc.error.empty()) return tc.error;
         if (target == ModuleTarget::ElfPs5 && !fs::is_regular_file(tc.elf_linker))
             return "The bundled ELF linker is missing. Reinstall with a package containing ld.lld, then try again.";
         log("compiler: " + path_to_utf8(tc.clang));
+#endif
 
         // 1. The ROM: check it, and normalise it to the console's form (modcrypt on) for the runtime copy.
         progress(0.0f, "Checking your ROM");
@@ -398,7 +447,9 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
         if (cb.cancel && *cb.cancel) return "cancelled";
 
         // 2. Work area: config and header from inside the program, and a readable copy for the recompiler.
+#ifndef __PROSPERO__
         fs::remove_all(work, ec);
+#endif
         const fs::path config = work / "config", gen = work / "gen", include = work / "include", obj = work / "obj";
         fs::create_directories(config);
         fs::create_directories(gen);
@@ -409,6 +460,16 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
         }
         const ui::Asset* header = ui::find_asset("recomp.h");
         if (!header || !write_all(include / "ntr" / "recomp.h", header->data, header->size)) return "This program lacks its recomp.h.";
+#ifdef __PROSPERO__
+        const char* tcc_headers[] = {"stdint.h", "stddef.h", "stdarg.h", "stdbool.h", "float.h", "stdalign.h",
+                                     "stdnoreturn.h", "stdatomic.h", "tgmath.h", "varargs.h", "tccdefs.h"};
+        for (const char* name : tcc_headers) {
+            const ui::Asset* asset = ui::find_asset(std::string("tcc/") + name);
+            if (!asset) return std::string("This program lacks its TinyCC header tcc/") + name + ".";
+            if (!write_all(include / name, asset->data, asset->size))
+                return std::string("Cannot write TinyCC header ") + name + ".";
+        }
+#endif
         std::vector<uint8_t> plain = rom;
         ntr::vnand::modcrypt_decrypt(plain);
         const std::string plain_sha1 = ntr::to_hex(ntr::sha1(plain));
@@ -440,7 +501,11 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
 
         // 4. Build the module next to the old one, then swap.
         const fs::path module = dir / module_name, fresh = work / module_name;
+#ifdef __PROSPERO__
+        const std::string err = build_module_memory(gen, include, fresh, cb, 0.26f, 0.98f);
+#else
         const std::string err = build_module(tc, gen, include, obj, fresh, cb, 0.26f, 0.98f, target);
+#endif
         if (!err.empty()) return err;
         if (!replace_file(fresh, module, ec)) return "Cannot put the built game in place: " + ec.message();
 
@@ -454,7 +519,9 @@ std::string run(const fs::path& base, const fs::path& rom_source, const Callback
         const std::string text = m.str();
         if (!write_all(dir / "manifest.ini", text.data(), text.size())) return "Cannot write the manifest.";
         const char* keep_work = std::getenv("KQ9E_SETUP_KEEP_WORK");
+#ifndef __PROSPERO__
         if (!keep_work || !*keep_work || std::strcmp(keep_work, "0") == 0) fs::remove_all(work, ec);
+#endif
         progress(1.0f, "Done");
         return {};
     } catch (const std::exception& e) {
