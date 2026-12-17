@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -27,6 +28,7 @@ int scePadReadState(int, void *);
 namespace {
 using Clock = std::chrono::steady_clock;
 const auto epoch = Clock::now();
+std::string basepath_probe_report;
 struct Window { Uint32 id = 1; int w = 1920, h = 1080; Uint32 flags = SDL_WINDOW_FULLSCREEN; };
 Window window;
 }
@@ -218,8 +220,36 @@ bool SDL_SetTextInputArea(SDL_Window *,const SDL_Rect *,int) { return true; }
 SDL_MouseButtonFlags SDL_GetMouseState(float *x,float *y) { if(x)*x=0;if(y)*y=0;return 0; }
 SDL_MouseButtonFlags SDL_GetGlobalMouseState(float *x,float *y) { return SDL_GetMouseState(x,y); }
 const char *SDL_GetBasePath(void) {
-    static char path[64]; static std::once_flag once;
+    static char path[128]; static std::once_flag once;
     std::call_once(once,[] {
+#if defined(__PROSPERO__) && !defined(_WIN32)
+        const char *roots[] = {"/data/fsaerecomp", "/app0/fsaerecomp", "/download0/root/fsaerecomp",
+                               "/download0/fsaerecomp", "/temp0/fsaerecomp"};
+        for (const char *root : roots) {
+            if (std::strcmp(root, "/download0/root/fsaerecomp") == 0) mkdir("/download0/root", 0755);
+            std::string line = std::string("cand=") + root + " mkdir=";
+            if (mkdir(root, 0755) == 0 || errno == EEXIST) {
+                line += "ok";
+            } else {
+                const int error = errno;
+                line += "errno=" + std::string(std::strerror(error));
+            }
+            const std::string probe = std::string(root) + "/.sdl_write_test";
+            if (FILE *f = std::fopen(probe.c_str(), "wb")) {
+                line += " fopen=ok";
+                std::fclose(f);
+                std::remove(probe.c_str());
+                basepath_probe_report += line + "\n";
+                std::snprintf(path, sizeof(path), "%s/", root);
+                return;
+            }
+            const int error = errno;
+            line += " fopen=errno=" + std::string(std::strerror(error));
+            basepath_probe_report += line + "\n";
+        }
+        basepath_probe_report += "none writable\n";
+        std::snprintf(path, sizeof(path), "/download0/fsaerecomp/");
+#else
         const char *roots[]={"/data/fsaerecomp","/download0/fsaerecomp"};
         for(int i=0;i<2;i++) {
 #if defined(__PROSPERO__) && !defined(_WIN32)
@@ -229,8 +259,17 @@ const char *SDL_GetBasePath(void) {
             if(FILE *f=std::fopen(probe.c_str(),"wb")) { std::fclose(f);std::remove(probe.c_str());std::snprintf(path,sizeof(path),"%s/",roots[i]);return; }
         }
         std::snprintf(path,sizeof(path),"/download0/fsaerecomp/");
+#endif
     });
     return path;
+}
+const char *ps5_shim_basepath_report(void) {
+#ifdef __PROSPERO__
+    (void)SDL_GetBasePath();
+    return basepath_probe_report.c_str();
+#else
+    return "";
+#endif
 }
 void SDL_ShowOpenFileDialog(SDL_DialogFileCallback cb,void *ud,SDL_Window *,const SDL_DialogFileFilter *,int,const char *,bool) { set_error("file dialog not available on PS5");if(cb)cb(ud,nullptr,-1); }
 void SDL_ShowSaveFileDialog(SDL_DialogFileCallback cb,void *ud,SDL_Window *,const SDL_DialogFileFilter *,int,const char *) { set_error("file dialog not available on PS5");if(cb)cb(ud,nullptr,-1); }

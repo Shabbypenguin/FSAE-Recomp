@@ -26,6 +26,10 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 
+#ifdef __PROSPERO__
+extern "C" const char *ps5_shim_basepath_report(void);
+#endif
+
 namespace kq9e {
 namespace {
 // Adapted from PokeMMO-Prospero loader upload_server.c and platform_ps5.c (GPL-3.0-or-later).
@@ -40,6 +44,7 @@ bool running = false;
 std::thread worker;
 std::string root_dir;
 std::string cached_url;
+std::string last_upload_error;
 
 bool send_all(int fd, const char* data, size_t size) {
     while (size) {
@@ -179,11 +184,29 @@ std::string no_log_diagnostics(const std::string& root) {
             root_files += it->path().filename().string();
         }
     }
-    return "no log yet\nroot=" + root + "\nlogs_exists=" + (logs_exists ? "yes" : "no") +
+    std::string upload_error;
+    { std::lock_guard lock(state_mutex); upload_error = last_upload_error; }
+    std::string body = "no log yet\nroot=" + root + "\nlogs_exists=" + (logs_exists ? "yes" : "no") +
            "\nlogs_files=" + (files.empty() ? "(none)" : files) +
            "\nroot_files=" + (root_files.empty() ? "(none)" : root_files) +
            "\nuploads_exists=" + (uploads_exists ? "yes" : "no") +
-           "\nupload_error=" + ec.message() + "\n";
+           "\nupload_error=" + (upload_error.empty() ? "(none)" : upload_error) +
+           "\nfilesystem_error=" + (ec ? ec.message() : "(none)") + "\n";
+#ifdef __PROSPERO__
+    const char *report = ps5_shim_basepath_report();
+    body += "base_probe:\n";
+    if (report) body += report;
+    body += "\n";
+#endif
+    return body;
+}
+bool directory_state(const std::filesystem::path& path, bool& exists, bool& is_dir) {
+    std::error_code ec;
+    exists = std::filesystem::exists(path, ec);
+    const bool exists_ok = !ec;
+    ec.clear();
+    is_dir = std::filesystem::is_directory(path, ec);
+    return exists_ok && !ec;
 }
 void request_log(const std::string& root, const std::string& method, const std::string& path,
                  int status, size_t bytes) {
@@ -242,9 +265,27 @@ void handle(int fd, const std::string& root) {
         { std::lock_guard lock(state_mutex); is_running = running; }
         std::string body = "root=" + root + "\npid=" + std::to_string(getpid()) +
                            "\nrunning=" + (is_running ? "yes" : "no") + "\nrom_server 2\n";
+        bool root_exists = false, root_dir_exists = false;
+        bool logs_exists = false, logs_dir_exists = false;
+        bool uploads_exists = false, uploads_dir_exists = false;
+        directory_state(root, root_exists, root_dir_exists);
+        directory_state(std::filesystem::path(root) / "logs", logs_exists, logs_dir_exists);
+        directory_state(std::filesystem::path(root) / "uploads", uploads_exists, uploads_dir_exists);
+        body += "root_exists=" + std::string(root_exists ? "yes" : "no") +
+                " root_is_directory=" + (root_dir_exists ? "yes" : "no") + "\n";
+        body += "logs_exists=" + std::string(logs_exists ? "yes" : "no") +
+                " logs_is_directory=" + (logs_dir_exists ? "yes" : "no") + "\n";
+        body += "uploads_exists=" + std::string(uploads_exists ? "yes" : "no") +
+                " uploads_is_directory=" + (uploads_dir_exists ? "yes" : "no") + "\n";
         body += directory_listing(root);
         body += directory_listing(std::filesystem::path(root) / "logs");
         body += directory_listing(std::filesystem::path(root) / "uploads");
+#ifdef __PROSPERO__
+        const char *report = ps5_shim_basepath_report();
+        body += "base_probe:\n";
+        if (report) body += report;
+        body += "\n";
+#endif
         response(fd, 200, "OK", "text/plain", body);
         request_log(root, method, path, 200, body.size());
         return;
@@ -258,6 +299,7 @@ void handle(int fd, const std::string& root) {
     namespace fs = std::filesystem; std::error_code ec; fs::create_directories(fs::path(root)/"uploads",ec);
     if (ec) {
         const std::string error = ec.message();
+        { std::lock_guard lock(state_mutex); last_upload_error = error; }
         server_log(root, "PUT " + name + " create_directories failed: " + error);
         response(fd, 500, "Internal Server Error", "text/plain", "write failed: " + error + "\n");
         request_log(root, method, path, 500, 0);
@@ -267,11 +309,13 @@ void handle(int fd, const std::string& root) {
     int out = open(part.c_str(), O_CREAT|O_TRUNC|O_WRONLY, 0644);
     if (out < 0) {
         const std::string error = std::strerror(errno);
+        { std::lock_guard lock(state_mutex); last_upload_error = error; }
         server_log(root, "PUT " + name + " open failed: " + error);
         response(fd,500,"Internal Server Error","text/plain","write failed: " + error + "\n");
         request_log(root, method, path, 500, 0);
         return;
     }
+    { std::lock_guard lock(state_mutex); last_upload_error.clear(); }
     server_log(root, "upload start " + name + " bytes=" + std::to_string(length));
     timeval body_timeout{60, 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &body_timeout, sizeof(body_timeout));
@@ -288,6 +332,7 @@ void handle(int fd, const std::string& root) {
     if (close(out) != 0) { if (ok) write_errno=errno; ok=false; }
     if (!ok) {
         const std::string error = std::strerror(write_errno ? write_errno : EIO);
+        { std::lock_guard lock(state_mutex); last_upload_error = error; }
         unlink(part.c_str());
         server_log(root, "PUT " + name + " write failed: " + error);
         response(fd,500,"Internal Server Error","text/plain","write failed: " + error + "\n");
@@ -296,6 +341,7 @@ void handle(int fd, const std::string& root) {
     }
     if (rename(part.c_str(),final.c_str()) != 0) {
         const std::string error = std::strerror(errno);
+        { std::lock_guard lock(state_mutex); last_upload_error = error; }
         unlink(part.c_str());
         server_log(root, "PUT " + name + " rename failed: " + error);
         response(fd,500,"Internal Server Error","text/plain","write failed: " + error + "\n");
