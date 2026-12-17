@@ -822,6 +822,13 @@ kq9e::ui_shot::write_png(renderer, out_path);
 #ifdef __PROSPERO__
                 if (console_osk_open && console_prefs_name_editing) draw_console_osk();
 #endif
+                if (std::getenv("KQ9E_UI_SHOT")) {
+                    const auto stats = kq9e::console_ui::last_layout_stats();
+                    std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
+                    log << "scene=" << scene << "\nOVERLAP_COUNT=" << stats.overlaps
+                        << "\ntext_outside_content=" << stats.text_outside
+                        << "\noutside_safe=" << stats.outside_safe << "\n";
+                }
             } else if (console_online && settings.console_ui) {
                 draw_console_online_page();
             } else if (console_home && settings.console_ui) {
@@ -834,7 +841,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     const auto stats = kq9e::console_ui::last_layout_stats();
                     std::ofstream log(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
                     log << "scene=" << scene << "\nOVERLAP_COUNT=" << stats.overlaps
-                        << "\ntext_outside_content=" << stats.text_outside << "\n";
+                        << "\ntext_outside_content=" << stats.text_outside
+                         << "\noutside_safe=" << stats.outside_safe << "\n";
                 }
             } else {
                 draw_menu_bar();
@@ -2965,7 +2973,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if(const char* shot=std::getenv("KQ9E_UI_SHOT")) {
             std::ofstream log(std::string(shot)+".layout.txt");
             log<<"scene="<<(scene?scene:"console-online-rooms")<<"\nOVERLAP_COUNT="<<stats.overlaps
-               <<"\ntext_outside_content="<<stats.text_outside<<"\n";
+               <<"\ntext_outside_content="<<stats.text_outside
+               <<"\noutside_safe="<<stats.outside_safe<<"\n";
         }
     }
 

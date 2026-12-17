@@ -67,6 +67,11 @@ void check_text(LayoutStats& stats, ImVec2 vp_min, ImVec2 vp_max, ImFont* font, 
                 const char* value) {
     const float width=text_width(font,size,value);
     if(at.x<vp_min.x || at.y<vp_min.y || at.x+width>vp_max.x || at.y+size>vp_max.y) ++stats.text_outside;
+    const float sx = vp_min.x + (vp_max.x - vp_min.x) * 0.05f;
+    const float sy = vp_min.y + (vp_max.y - vp_min.y) * 0.05f;
+    const float ex = vp_max.x - (vp_max.x - vp_min.x) * 0.05f;
+    const float ey = vp_max.y - (vp_max.y - vp_min.y) * 0.05f;
+    if (at.x < sx || at.y < sy || at.x + width > ex || at.y + size > ey) ++stats.outside_safe;
 }
 
 ImVec4 mix_color(ImVec4 a, ImVec4 b, float t) {
@@ -147,7 +152,7 @@ void draw_setup_hints(ImDrawList* dl, ImVec2 origin, ImVec2 size, float s, bool 
     const char* captions[3]={"Navigate",g_input_source==InputSource::Keyboard?"Select":"Confirm",building?"Cancel":"Quit"};
     const std::string keys[3]={g_input_source==InputSource::Gamepad?confirm:hint_label("A"),
                                confirm,building?back:"Esc"};
-    float x=origin.x+(size.x-(nav_width+230*s))*.5f,y=origin.y+size.y-24*s;
+    float x=origin.x+(size.x-(nav_width+230*s))*.5f,y=origin.y+size.y-std::max(24*s,size.y*0.05f);
     dl->AddLine({origin.x+size.x*.08f,y-39*s},{origin.x+size.x*.92f,y-39*s},IM_COL32(207,177,78,100),s);
     const auto group=[&](const std::string& key,const char* caption) {
         float w=std::max(34*s,text_width(font,key_size,key.c_str())+12*s);
@@ -183,7 +188,7 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
     const ImVec2 title_at(x0+142*s,y0+65*s);
     check_text(g_layout_stats,origin,vp_max,title_font,heading_size,title_at,"FOUR SWORDS RECOMP");
     text(dl,title_font,heading_size,title_at,IM_COL32(240,215,131,255),"FOUR SWORDS RECOMP");
-    const float version_x=x0+w-92*s;
+    const float version_x=x0+w-100*s;
     if (!update_notice.empty()) {
         std::string notice(update_notice);
         const ImVec2 version_at(version_x,y0+56*s);
@@ -371,7 +376,7 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
     draw_compass_emblem(dl,{o.x+75*s,o.y+74*s},42*s);
     text(dl,title,25*s,{o.x+119*s,o.y+58*s},IM_COL32(240,215,131,255),"PREFERENCES");
     check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},title,25*s,{o.x+119*s,o.y+58*s},"PREFERENCES");
-    const float version_x=o.x+z.x-90*s;
+    const float version_x=o.x+z.x-100*s;
     text(dl,body,14*s,{version_x,o.y+57*s},IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
     check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,14*s,{version_x,o.y+57*s},KQ9E_VERSION_STRING);
     if(!update_notice.empty()) {
@@ -481,7 +486,7 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
     const std::string tab_l=hint_label("L"),tab_r=hint_label("R"),a=hint_label("A"),b=hint_label("B");
     const char* captions[]={"Tabs","Navigate","Change","Back"};
     const std::string keys[]={tab_l+"/"+tab_r,g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnUp]+"/"+g_keyboard_keys[kq9e::BtnDown],a,b};
-    float fx=o.x+45*s, fy=o.y+z.y-43*s;
+    float fx=o.x+std::max(45*s,z.x*0.05f), fy=o.y+z.y-43*s;
     for(int i=0;i<4;++i) {
         const float kw=std::max(34*s,text_width(body,13*s,keys[i].c_str())+12*s);
         dl->AddRectFilled({fx,fy-26*s},{fx+kw,fy},IM_COL32(49,79,53,255),4*s);

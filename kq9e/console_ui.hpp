@@ -10,7 +10,7 @@
 
 namespace kq9e::console_ui {
 
-struct LayoutStats { int overlaps = 0, text_outside = 0; };
+struct LayoutStats { int overlaps = 0, text_outside = 0, outside_safe = 0; };
 enum class PrefTab : int { Video = 0, Audio, Controls, General, Count };
 enum class PrefRowType : int { Toggle, Choice, Slider, Text, Button, Info };
 struct PrefRow {

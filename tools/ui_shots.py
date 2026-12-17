@@ -130,12 +130,15 @@ def check_console_layout(outpath):
     for line in report.read_text(encoding="utf-8", errors="replace").splitlines():
         if "=" in line:
             key, value = line.split("=", 1)
-            if key in ("OVERLAP_COUNT", "text_outside_content"):
-                values[key] = int(value)
-    missing = {"OVERLAP_COUNT", "text_outside_content"} - values.keys()
+            if key in ("OVERLAP_COUNT", "text_outside_content", "outside_safe"):
+                try:
+                    values[key] = int(value)
+                except ValueError:
+                    pass
+    missing = {"OVERLAP_COUNT", "text_outside_content", "outside_safe"} - values.keys()
     if missing:
         return [f"console layout report incomplete ({', '.join(sorted(missing))}): {report}"]
-    print(f"  layout: overlaps={values['OVERLAP_COUNT']} text_outside={values['text_outside_content']}")
+    print(f"  layout: overlaps={values['OVERLAP_COUNT']} text_outside={values['text_outside_content']} outside_safe={values['outside_safe']}")
     return [f"console layout failed: {report} ({key}={value})"
             for key, value in values.items() if value != 0]
 
