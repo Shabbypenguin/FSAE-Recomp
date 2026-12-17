@@ -286,6 +286,65 @@ def png_to_indices(path: Path, width: int, height: int, pal555: list[int], bpp: 
     return indices
 
 
+def export_archive_pngs(in_dir: Path, out_dir: Path, on_export=None) -> list[dict]:
+    """Export every RGCN/NCGR under ``in_dir`` to indexed PNGs under ``out_dir``.
+
+    Returns a list of metadata dicts (one per exported image) so callers such as
+    modkit can record slot/palette/dimension information without re-parsing.
+    Palette selection mirrors the historical batch-export behaviour: same-stem
+    NCLR first, then a sibling/first palette, then a synthetic grayscale ramp.
+    """
+    in_dir = Path(in_dir)
+    out_dir = Path(out_dir)
+    pals = sorted([p for p in in_dir.rglob("*") if p.is_file() and p.read_bytes()[:4] == b"RLCN"])
+    ncgrs = sorted([p for p in in_dir.rglob("*") if p.is_file() and p.read_bytes()[:4] == b"RGCN"])
+    exported_meta: list[dict] = []
+    for gfx_p in ncgrs:
+        info = parse_ncgr(gfx_p.read_bytes())
+        # Pick same-stem palette first, else nearest preceding RLCN with matching bpp, else first RLCN.
+        pal_p = None
+        for cand in pals:
+            if cand.stem == gfx_p.stem and cand.parent == gfx_p.parent:
+                pal_p = cand
+                break
+        if pal_p is None:
+            for cand in pals:
+                if cand.parent == gfx_p.parent:
+                    pal_p = cand
+                    if cand.name < gfx_p.name:
+                        continue
+                    break
+        if pal_p is None and pals:
+            pal_p = pals[0]
+        if pal_p is not None:
+            pal555 = parse_nclr(pal_p.read_bytes())
+        else:
+            pal555 = [((i * 31 // 255) * 0x0421) for i in range(256)]
+        w, h, bpp, linear, raw_px = (
+            info["tiles_w"] * 8,
+            info["tiles_h"] * 8,
+            info["bpp"],
+            info["linear"],
+            info["pixels_raw"],
+        )
+        rel = gfx_p.relative_to(in_dir)
+        out_png = out_dir / rel.with_suffix(".png")
+        write_indexed_png(out_png, w, h, _tiles_to_indices(raw_px, w, h, bpp, linear), pal555)
+        meta = {
+            "src_rel": rel.as_posix(),
+            "png_rel": rel.with_suffix(".png").as_posix(),
+            "width": w,
+            "height": h,
+            "bpp": bpp,
+            "palette_rel": (pal_p.relative_to(in_dir).as_posix() if pal_p is not None else None),
+            "synthetic_palette": pal_p is None,
+        }
+        if on_export is not None:
+            on_export(meta, gfx_p, pal_p)
+        exported_meta.append(meta)
+    return exported_meta
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Convert DS 2D graphics (NCGR/NCLR or raw tiles) <-> PNG.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -319,39 +378,8 @@ def main(argv: list[str] | None = None) -> int:
 
     args = ap.parse_args(argv)
     if args.cmd == "batch-export":
-        pals = sorted([p for p in args.in_dir.rglob("*") if p.is_file() and p.read_bytes()[:4] == b"RLCN"])
-        ncgrs = sorted([p for p in args.in_dir.rglob("*") if p.is_file() and p.read_bytes()[:4] == b"RGCN"])
-        exported = 0
-        for gfx_p in ncgrs:
-            info = parse_ncgr(gfx_p.read_bytes())
-            # Pick same-stem palette first, else nearest preceding RLCN with matching bpp, else first RLCN.
-            pal_p = None
-            for cand in pals:
-                if cand.stem == gfx_p.stem and cand.parent == gfx_p.parent:
-                    pal_p = cand
-                    break
-            if pal_p is None:
-                for cand in pals:
-                    if cand.parent == gfx_p.parent:
-                        pal_p = cand
-                        if cand.name < gfx_p.name:
-                            continue
-                        break
-            if pal_p is None and pals:
-                pal_p = pals[0]
-            pal555 = parse_nclr(pal_p.read_bytes()) if pal_p else [((i * 31 // 255) * 0x0421) for i in range(256)]
-            w, h, bpp, linear, raw_px = (
-                info["tiles_w"] * 8,
-                info["tiles_h"] * 8,
-                info["bpp"],
-                info["linear"],
-                info["pixels_raw"],
-            )
-            rel = gfx_p.relative_to(args.in_dir)
-            out_png = args.out_png_dir / rel.with_suffix(".png")
-            write_indexed_png(out_png, w, h, _tiles_to_indices(raw_px, w, h, bpp, linear), pal555)
-            exported += 1
-        print(f"Batch exported {exported} NCGR image(s) -> {args.out_png_dir}")
+        metas = export_archive_pngs(args.in_dir, args.out_png_dir)
+        print(f"Batch exported {len(metas)} NCGR image(s) -> {args.out_png_dir}")
         return 0
 
     if args.cmd == "batch-import":

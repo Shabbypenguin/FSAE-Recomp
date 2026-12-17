@@ -7,6 +7,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
+import math
 import shutil
 import struct
 import sys
@@ -19,6 +22,7 @@ if str(TOOLS_DIR) not in sys.path:
 import archive_tool
 import kmsg_tool
 import nftr_tool
+import ntr_gfx_tool
 import wave_tool
 import zeldat_tool
 
@@ -119,6 +123,304 @@ def scaffold_mod(mod_dir: Path, name: str, author: str) -> None:
     )
 
 
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    return _sha256_bytes(Path(path).read_bytes())
+
+
+def _classify_nitrofs(name: str) -> str:
+    low = name.lower()
+    if low.endswith(".kmsg"):
+        return "text"
+    if low.endswith(".nftr"):
+        return "font"
+    if low.endswith(".wave"):
+        return "audio"
+    if low == "zelmap.bin":
+        return "terrain"
+    if low.endswith(".blz") or low.endswith(".cmp") or low.startswith("zeldat"):
+        return "archive"
+    return "raw"
+
+
+def _write_rgb_png(path: Path, width: int, height: int, pixels: list[tuple[int, int, int]]) -> None:
+    """Write a minimal 8-bit RGB PNG using only stdlib zlib."""
+    import zlib
+
+    def chunk(tag: bytes, payload: bytes) -> bytes:
+        crc = zlib.crc32(tag + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", crc)
+
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        for x in range(width):
+            r, g, b = pixels[y * width + x]
+            raw.extend((r & 0xFF, g & 0xFF, b & 0xFF))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(bytes(raw), level=6))
+        + chunk(b"IEND", b"")
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png)
+
+
+def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
+    rom_path = Path(rom_path)
+    workspace_dir = Path(workspace_dir)
+
+    if workspace_dir.exists():
+        if any(workspace_dir.iterdir()):
+            raise ValueError(f"workspace already exists and is non-empty: {workspace_dir}")
+    else:
+        workspace_dir.mkdir(parents=True, exist_ok=True)
+
+    rom_dir = workspace_dir / "rom"
+    baseline_dir = workspace_dir / "baseline"
+    edit_dir = workspace_dir / "edit"
+    rom_dir.mkdir(parents=True, exist_ok=True)
+    baseline_dir.mkdir(parents=True, exist_ok=True)
+    edit_dir.mkdir(parents=True, exist_ok=True)
+
+    files_meta_list = []
+    extracted = extract_nitrofs(rom_path, rom_dir)
+    # Baseline native unpacked tree (same layout as extract-rom --unpack-all).
+    unpack_workspace(rom_dir, baseline_dir / "unpacked")
+
+    # Collect top-level NitroFS files.
+    top_files = sorted([p for p in rom_dir.iterdir() if p.is_file()], key=lambda p: p.name)
+
+    files_meta = []
+    for src in top_files:
+        data = src.read_bytes()
+        files_meta.append(
+            {
+                "name": src.name,
+                "size": len(data),
+                "sha256": _sha256_bytes(data),
+                "kind": _classify_nitrofs(src.name),
+                "editable": True,
+            }
+        )
+
+    items: list[dict] = []
+    previews: list[dict] = []
+
+    # Text (.kmsg)
+    text_count = 0
+    for src in top_files:
+        if not src.name.lower().endswith(".kmsg"):
+            continue
+        text_count += 1
+        doc = kmsg_tool.unpack_kmsg(src.read_bytes())
+        edit_rel = f"edit/text/{src.name}.json"
+        edit_path = workspace_dir / edit_rel
+        edit_path.parent.mkdir(parents=True, exist_ok=True)
+        edit_path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        items.append(
+            {
+                "edit": edit_rel,
+                "kind": "kmsg_json",
+                "slot": {"file": src.name},
+                "native": None,
+                "baseline_sha256": _sha256_file(edit_path),
+            }
+        )
+
+    # Fonts (.nftr)
+    font_count = 0
+    for src in top_files:
+        if not src.name.lower().endswith(".nftr"):
+            continue
+        font_count += 1
+        out_dir = edit_dir / "fonts" / src.name
+        nftr_tool.unpack_nftr(src, out_dir)
+        edit_rel = f"edit/fonts/{src.name}"
+        # Represent the directory by its metrics file for a stable baseline hash.
+        metrics_path = out_dir / "_metrics.json"
+        items.append(
+            {
+                "edit": edit_rel,
+                "kind": "nftr_dir",
+                "slot": {"file": src.name},
+                "native": None,
+                "baseline_sha256": _sha256_file(metrics_path) if metrics_path.is_file() else None,
+            }
+        )
+
+    # Audio (.wave)
+    audio_count = 0
+    for src in top_files:
+        if not src.name.lower().endswith(".wave"):
+            continue
+        audio_count += 1
+        fmt, rate = wave_tool.infer_spec(src, None, None)
+        raw = src.read_bytes()
+        samples = wave_tool.decode_ds_adpcm(raw) if fmt == "adpcm" else wave_tool.decode_pcm8(raw)
+        edit_rel = f"edit/audio/{src.name}.wav"
+        edit_path = workspace_dir / edit_rel
+        wave_tool.write_wav_mono16(edit_path, samples, rate)
+        items.append(
+            {
+                "edit": edit_rel,
+                "kind": "wave_wav",
+                "slot": {"file": src.name},
+                "native": None,
+                "params": {"format": fmt, "rate": rate},
+                "baseline_sha256": _sha256_file(edit_path),
+            }
+        )
+
+    # Terrain (zelmap.bin)
+    terrain_grids = 0
+    terrain_skipped = 0
+    zelmap_src = None
+    for src in top_files:
+        if src.name.lower() == "zelmap.bin":
+            zelmap_src = src
+            break
+    if zelmap_src is not None:
+        unpacked_dir = baseline_dir / "unpacked" / zelmap_src.name
+        if unpacked_dir.is_dir():
+            for entry_path in sorted(unpacked_dir.iterdir(), key=lambda p: p.name):
+                if not entry_path.is_file() or entry_path.name == "_manifest.json":
+                    continue
+                data = entry_path.read_bytes()
+                if len(data) < 2 or len(data) % 2 != 0:
+                    terrain_skipped += 1
+                    continue
+                n = len(data) // 2
+                side = math.isqrt(n)
+                if side * side != n:
+                    terrain_skipped += 1
+                    continue
+                values_flat = list(struct.unpack(f"<{n}H", data))
+                rows = [values_flat[i * side : (i + 1) * side] for i in range(side)]
+                entry_name = entry_path.name
+                edit_rel = f"edit/terrain/{entry_name}.json"
+                edit_path = workspace_dir / edit_rel
+                edit_path.parent.mkdir(parents=True, exist_ok=True)
+                doc = {"entry": entry_name, "width": side, "height": side, "values": rows}
+                edit_path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                terrain_grids += 1
+
+                # Deterministic colour per metatile id -> 4 px per cell preview PNG.
+                preview_rel = f"edit/terrain/{entry_name}.png"
+                preview_path = workspace_dir / preview_rel
+                img_side = side * 4
+                pixels: list[tuple[int, int, int]] = [(0, 0, 0)] * (img_side * img_side)
+                for cy in range(side):
+                    for cx in range(side):
+                        mid = rows[cy][cx]
+                        hsh = hashlib.sha256(str(mid).encode("ascii")).digest()
+                        color = (hsh[0], hsh[1], hsh[2])
+                        for dy in range(4):
+                            for dx in range(4):
+                                pixels[(cy * 4 + dy) * img_side + (cx * 4 + dx)] = color
+                _write_rgb_png(preview_path, img_side, img_side, pixels)
+                previews.append({"png": preview_rel, "from": edit_rel, "readonly": True})
+
+                items.append(
+                    {
+                        "edit": edit_rel,
+                        "kind": "terrain_grid_json",
+                        "slot": {"file": zelmap_src.name, "entry": entry_name},
+                        "native": f"baseline/unpacked/{zelmap_src.name}/{entry_name}",
+                        "baseline_sha256": _sha256_file(edit_path),
+                    }
+                )
+
+    # Graphics (NCGR/RGCN) for every unpacked archive.
+    gfx_count = 0
+    gfx_base = edit_dir / "gfx"
+    unpacked_root = baseline_dir / "unpacked"
+    if unpacked_root.is_dir():
+        for archive_dir in sorted([p for p in unpacked_root.iterdir() if p.is_dir()], key=lambda p: p.name):
+            out_dir = gfx_base / archive_dir.name
+            metas = ntr_gfx_tool.export_archive_pngs(archive_dir, out_dir)
+            for m in metas:
+                gfx_count += 1
+                native_rel = f"baseline/unpacked/{archive_dir.name}/{m['src_rel']}"
+                palette_rel = (
+                    f"baseline/unpacked/{archive_dir.name}/{m['palette_rel']}" if m["palette_rel"] else None
+                )
+                items.append(
+                    {
+                        "edit": f"edit/gfx/{archive_dir.name}/{m['png_rel']}",
+                        "kind": "ncgr_png",
+                        "slot": {"file": archive_dir.name, "entry": m["src_rel"]},
+                        "native": native_rel,
+                        "palette": palette_rel,
+                        "width": m["width"],
+                        "height": m["height"],
+                        "bpp": m["bpp"],
+                        "baseline_sha256": _sha256_file(workspace_dir / "edit" / "gfx" / archive_dir.name / m["png_rel"]),
+                    }
+                )
+
+    # Raw files (no converter above): byte copy.
+    raw_count = 0
+    for src in top_files:
+        kind = _classify_nitrofs(src.name)
+        if kind != "raw":
+            continue
+        raw_count += 1
+        edit_rel = f"edit/raw/{src.name}"
+        edit_path = workspace_dir / edit_rel
+        edit_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, edit_path)
+        items.append(
+            {
+                "edit": edit_rel,
+                "kind": "raw_file",
+                "slot": {"file": src.name},
+                "native": None,
+                "baseline_sha256": _sha256_file(edit_path),
+            }
+        )
+
+    # Sort items and files deterministically.
+    items.sort(key=lambda x: x["edit"])
+    files_meta.sort(key=lambda x: x["name"])
+    previews.sort(key=lambda x: x["png"])
+
+    manifest = {
+        "version": 1,
+        "tool": "modkit dump",
+        "files": files_meta,
+        "items": items,
+        "previews": previews,
+        "summary": {
+            "nitrofs_files": len(files_meta),
+            "text": text_count,
+            "gfx_png": gfx_count,
+            "fonts": font_count,
+            "audio": audio_count,
+            "terrain_grids": terrain_grids,
+            "terrain_skipped_chunks": terrain_skipped,
+            "raw_files": raw_count,
+        },
+    }
+    (workspace_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    print(
+        "Dumped workspace -> "
+        f"{workspace_dir} (nitrofs_files={len(files_meta)}, text={text_count}, "
+        f"gfx_png={gfx_count}, fonts={font_count}, audio={audio_count}, "
+        f"terrain_grids={terrain_grids}, terrain_skipped_chunks={terrain_skipped}, "
+        f"raw_files={raw_count})"
+    )
+    return manifest
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Four Swords Recomp modding toolkit CLI.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -133,6 +435,10 @@ def main(argv: list[str] | None = None) -> int:
     p_new.add_argument("--name", default=None)
     p_new.add_argument("--author", default="Modder")
 
+    p_dump = sub.add_parser("dump", help="Dump a ROM into an editable modkit workspace with manifest.")
+    p_dump.add_argument("rom", type=Path)
+    p_dump.add_argument("workspace_dir", type=Path)
+
     args = ap.parse_args(argv)
     if args.cmd == "extract-rom":
         raw_dir = args.out_dir / "rom" if args.unpack_all else args.out_dir
@@ -146,6 +452,10 @@ def main(argv: list[str] | None = None) -> int:
         mod_name = args.name or args.mod_dir.name
         scaffold_mod(args.mod_dir, mod_name, args.author)
         print(f"Created mod template -> {args.mod_dir}")
+        return 0
+
+    if args.cmd == "dump":
+        dump_workspace(args.rom, args.workspace_dir)
         return 0
 
     return 2
