@@ -77,12 +77,19 @@ What gets converted for editing:
 | `*.wave` | `edit/audio/<file>.wav` |
 | `knife_sound.sdat` | `edit/sfx/knife_sound.sdat/*.wav` (IMA-ADPCM samples; repacked to `rom/knife_sound.sdat`, whole-file override) |
 | `zelmap.bin` room-map uint16 grids (715: 434 x 28x28 + 281 x 63x63) | `edit/terrain/<entry>.json` plus a read-only `edit/terrain/<entry>.png` preview |
+| `zeldat.bin` palette chunks (entries `0000..0145`, BGR555) | `edit/palettes/zeldat.bin/<entry>.json` (`#rrggbb` colour lists) |
+| `zeldat.bin` tile chunks (entries `0146..0658` except `0638`/`0639`) and `zeldat_us_*.bin` (all entries) | `edit/tilesheets/<file>/<entry>.png` (4bpp, 16 tiles/row, indexed PNG whose palette index == colour index) |
 | Top-level NitroFS files with no converter (`knife_sound.bin`, `pat.bin`, ...) | `edit/raw/<file>` |
 
 The terrain preview PNG is a 4 px/cell index map with one deterministic colour per
 metatile ID. It is a visual aid for editing the grid values, not composed tileset art
-yet. Palettes, NSCR screens, `zeldat` tileset chunks and other unconverted files stay
-in `baseline/` as untouched native templates.
+yet. `zeldat` palette chunks and 4bpp tile chunks are now editable (see table above);
+NSCR screens, `zelmap` tileset/screen chunks and other unconverted files stay in
+`baseline/` as untouched native templates. Tilesheets use a fixed 16-colour index ramp
+where the palette index equals the 4bpp colour index - the ramp is a display aid, not
+the game's palette, so edit in indexed mode to preserve indices. Rendering composed
+terrain/sprite frames still needs the ARM9 map/tileset binding (investigation ongoing);
+`zelmap` tileset/screen chunks remain baseline-only for now.
 
 `manifest.json` maps every editable file to its exact game slot (`slot.file`, plus
 `slot.entry` for archive-contained slots), records format/template metadata (palette,

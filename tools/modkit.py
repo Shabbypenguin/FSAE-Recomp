@@ -127,6 +127,52 @@ def scaffold_mod(mod_dir: Path, name: str, author: str) -> None:
     )
 
 
+# Fixed 16-entry display ramp used for 4bpp tilesheet PNGs: palette index == colour index.
+_DISPLAY_PAL_RGB = [
+    (0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255),
+    (255, 255, 0), (255, 0, 255), (0, 255, 255), (255, 128, 0),
+    (128, 0, 255), (0, 128, 255), (128, 255, 0), (255, 0, 128),
+    (128, 128, 128), (192, 192, 192), (64, 64, 64), (255, 255, 255),
+]
+
+
+def _rgb_to_bgr555_int(r: int, g: int, b: int) -> int:
+    return (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)
+
+
+DISPLAY_PAL555 = [_rgb_to_bgr555_int(r, g, b) for (r, g, b) in _DISPLAY_PAL_RGB]
+
+
+def _write_indexed_png_opaque(path: Path, width: int, height: int, indices: list[int], pal555: list[int]) -> None:
+    """Write an 8-bit indexed (color type 3) PNG with no tRNS chunk (fully opaque)."""
+    import zlib
+
+    def chunk(tag: bytes, payload: bytes) -> bytes:
+        crc = zlib.crc32(tag + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", crc)
+
+    plte = bytearray()
+    for c in pal555[:256]:
+        r = ((c & 0x1F) * 255) // 31
+        g = (((c >> 5) & 0x1F) * 255) // 31
+        b = (((c >> 10) & 0x1F) * 255) // 31
+        plte.extend((r & 0xFF, g & 0xFF, b & 0xFF))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0)
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw.extend(indices[y * width : (y + 1) * width])
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"PLTE", bytes(plte))
+        + chunk(b"IDAT", zlib.compress(bytes(raw), level=6))
+        + chunk(b"IEND", b"")
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png)
+
+
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -412,6 +458,88 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
                     }
                 )
 
+    # Palettes (zeldat.bin entries 0000..0145 are BGR555 palette chunks).
+    palette_count = 0
+    # Tilesheets (4bpp 8x8 tile chunks) across zeldat files.
+    tilesheet_count = 0
+    _zeldat_files = ["zeldat.bin", "zeldat_us_en.bin", "zeldat_us_fr.bin", "zeldat_us_sp.bin"]
+    for zname in _zeldat_files:
+        unpacked_dir = baseline_dir / "unpacked" / zname
+        if not unpacked_dir.is_dir():
+            continue
+        for entry_path in sorted(
+            [p for p in unpacked_dir.iterdir() if p.is_file() and p.name != "_manifest.json"],
+            key=lambda p: p.name,
+        ):
+            data = entry_path.read_bytes()
+            if not data:
+                continue
+            try:
+                idx = int(entry_path.stem)
+            except ValueError:
+                idx = -1
+
+            # Palette chunks: only zeldat.bin entries 0000..0145.
+            is_palette = (zname == "zeldat.bin" and 0 <= idx <= 145)
+            # Tile chunks.
+            if zname == "zeldat.bin":
+                is_tile = (146 <= idx <= 658) and (len(data) % 32 == 0)
+            else:
+                is_tile = (len(data) % 32 == 0)
+
+            if is_palette:
+                count = len(data) // 2
+                colors: list[str] = []
+                for i in range(count):
+                    val = struct.unpack_from("<H", data, i * 2)[0]
+                    r5 = val & 0x1F
+                    g5 = (val >> 5) & 0x1F
+                    b5 = (val >> 10) & 0x1F
+                    r8 = (r5 << 3) | (r5 >> 2)
+                    g8 = (g5 << 3) | (g5 >> 2)
+                    b8 = (b5 << 3) | (b5 >> 2)
+                    colors.append(f"#{r8:02x}{g8:02x}{b8:02x}")
+                edit_rel = f"edit/palettes/{zname}/{entry_path.name}.json"
+                edit_path = workspace_dir / edit_rel
+                edit_path.parent.mkdir(parents=True, exist_ok=True)
+                doc = {"entry": entry_path.name, "count": count, "colors": colors}
+                edit_path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                items.append(
+                    {
+                        "edit": edit_rel,
+                        "kind": "palette_json",
+                        "slot": {"file": zname, "entry": entry_path.name},
+                        "native": f"baseline/unpacked/{zname}/{entry_path.name}",
+                        "baseline_sha256": _sha256_file(edit_path),
+                    }
+                )
+                palette_count += 1
+
+            if is_tile:
+                ntiles = len(data) // 32
+                cols = 16
+                width = 128
+                height = math.ceil(ntiles / cols) * 8
+                indices = ntr_gfx_tool._tiles_to_indices(data, width, height, 4, False)
+                edit_rel = f"edit/tilesheets/{zname}/{entry_path.name}.png"
+                edit_path = workspace_dir / edit_rel
+                _write_indexed_png_opaque(edit_path, width, height, indices, DISPLAY_PAL555)
+                items.append(
+                    {
+                        "edit": edit_rel,
+                        "kind": "tilesheet_png",
+                        "slot": {"file": zname, "entry": entry_path.name},
+                        "native": f"baseline/unpacked/{zname}/{entry_path.name}",
+                        "tiles": ntiles,
+                        "cols": cols,
+                        "width": width,
+                        "height": height,
+                        "bpp": 4,
+                        "baseline_sha256": _sha256_file(edit_path),
+                    }
+                )
+                tilesheet_count += 1
+
     # Raw files (no converter above): byte copy.
     raw_count = 0
     for src in top_files:
@@ -454,6 +582,8 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
             "sfx_samples": sfx_samples,
             "terrain_grids": terrain_grids,
             "terrain_skipped_chunks": terrain_skipped,
+            "palettes": palette_count,
+            "tilesheets": tilesheet_count,
             "raw_files": raw_count,
         },
     }
@@ -467,6 +597,7 @@ def dump_workspace(rom_path: Path, workspace_dir: Path) -> dict:
         f"gfx_png={gfx_count}, fonts={font_count}, audio={audio_count}, "
         f"sfx={sfx_count}, sfx_samples={sfx_samples}, "
         f"terrain_grids={terrain_grids}, terrain_skipped_chunks={terrain_skipped}, "
+        f"palettes={palette_count}, tilesheets={tilesheet_count}, "
         f"raw_files={raw_count})"
     )
     return manifest
@@ -713,6 +844,75 @@ def build_mod(workspace_dir: Path, mod_dir: Path, name: str | None, author: str 
                     except FileNotFoundError:
                         pass
                 out_rel = f"rom/{file_name}"
+
+            elif kind == "palette_json":
+                doc = json.loads(edit_path.read_text(encoding="utf-8"))
+                if not isinstance(doc, dict):
+                    raise ValueError("palette JSON must be an object")
+                if doc.get("entry") != slot["entry"]:
+                    raise ValueError(
+                        f"palette entry {doc.get('entry')!r} does not match slot {slot['entry']!r}"
+                    )
+                count = doc.get("count")
+                colors = doc.get("colors")
+                if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
+                    raise ValueError("invalid palette count")
+                if not isinstance(colors, list) or len(colors) != count:
+                    raise ValueError(
+                        f"palette colors length {len(colors) if isinstance(colors, list) else '?'} "
+                        f"!= count {count}"
+                    )
+                native_rel = item.get("native")
+                if not native_rel:
+                    raise ValueError("missing native template path")
+                native_bytes = (workspace_dir / native_rel).read_bytes()
+                if len(native_bytes) != count * 2:
+                    raise ValueError(
+                        f"palette native size {len(native_bytes)} != count*2 {count * 2}"
+                    )
+                import re as _re
+                out = bytearray()
+                for c in colors:
+                    if not isinstance(c, str) or _re.fullmatch(r"#[0-9a-fA-F]{6}", c) is None:
+                        raise ValueError(f"invalid colour string {c!r}")
+                    r8 = int(c[1:3], 16)
+                    g8 = int(c[3:5], 16)
+                    b8 = int(c[5:7], 16)
+                    r5 = r8 >> 3
+                    g5 = g8 >> 3
+                    b5 = b8 >> 3
+                    val = r5 | (g5 << 5) | (b5 << 10)
+                    out += struct.pack("<H", val)
+                if len(out) != len(native_bytes):
+                    raise ValueError(
+                        f"palette output {len(out)} bytes != native {len(native_bytes)} bytes"
+                    )
+                out_bytes = bytes(out)
+                out_rel = f"entries/{file_name}/{slot['entry']}"
+
+            elif kind == "tilesheet_png":
+                native_rel = item.get("native")
+                if not native_rel:
+                    raise ValueError("missing native template path")
+                native_bytes = (workspace_dir / native_rel).read_bytes()
+                if len(native_bytes) == 0 or len(native_bytes) % 32 != 0:
+                    raise ValueError("native is not a whole number of 4bpp tiles")
+                expected_w = item.get("width")
+                expected_h = item.get("height")
+                if isinstance(expected_w, bool) or not isinstance(expected_w, int):
+                    raise ValueError("invalid tilesheet width")
+                if isinstance(expected_h, bool) or not isinstance(expected_h, int):
+                    raise ValueError("invalid tilesheet height")
+                indices = ntr_gfx_tool.png_to_indices(
+                    edit_path, expected_w, expected_h, DISPLAY_PAL555, 4
+                )
+                full = ntr_gfx_tool._indices_to_tiles(indices, expected_w, expected_h, 4, False)
+                out_bytes = full[: len(native_bytes)]
+                if len(out_bytes) != len(native_bytes):
+                    raise ValueError(
+                        f"tilesheet output {len(out_bytes)} bytes != native {len(native_bytes)} bytes"
+                    )
+                out_rel = f"entries/{file_name}/{slot['entry']}"
 
             else:
                 # Backwards-tolerant: skip unknown kinds instead of aborting.
