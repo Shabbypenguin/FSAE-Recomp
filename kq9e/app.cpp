@@ -1509,7 +1509,6 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 const uint32_t x = kq9e::button_info(kq9e::BtnX).mask;
                 const uint32_t y = kq9e::button_info(kq9e::BtnY).mask;
                 const uint32_t start = kq9e::button_info(kq9e::BtnStart).mask;
-                const uint32_t options = kq9e::button_info(kq9e::BtnOptions).mask;
                 if (osk_pressed(a)) {
                     if (console_osk_row < 4) {
                         osk_type_char(kConsoleOskRows[console_osk_row][console_osk_col]);
@@ -1524,7 +1523,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 }
                 if (osk_pressed(x)) osk_backspace();
                 if (osk_pressed(y)) osk_space();
-                if (osk_pressed(start) || osk_pressed(options)) { console_osk_open = false; console_prefs_name_editing = false; SDL_StopTextInput(window); }
+                if (osk_pressed(start)) { console_osk_open = false; console_prefs_name_editing = false; SDL_StopTextInput(window); }
                 if (osk_pressed(b)) {
                     if (settings.player_name != console_prefs_name_before_edit) {
                         settings.player_name = console_prefs_name_before_edit;
