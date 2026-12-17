@@ -1,10 +1,14 @@
 // Four Swords Recomp: the game window.
 //
-// Everything lives next to the executable:
+// Everything the program creates lives next to the executable by default, or in the folder
+// given by --data <dir> / RECOMPLAUNCHER_DATA:
 //   game/kq9e_game.dll (.so/.dylib)  the recompiled game, made by setup from your ROM
 //   game/rom.nds                     your ROM (the game's data files are read from it)
 //   saves/kq9e.sav                   the save; saves/backups/ keeps the last 10 versions
 //   settings.ini                     preferences (Preferences menu)
+//   logs/log-<pid>.txt               one log per run
+//   mods/                            optional mod folders
+// The program itself, fonts/ and toolchain/ stay in the program folder.
 //
 // Menus: File (save import/export/delete, restart, exit), Multiplayer (later), Preferences (video, audio, controls),
 // Help. Hotkeys: F1 = Preferences, F2 = next screen layout, F3 / R3 = swap screens (rebindable), F11 or Alt+Enter = fullscreen, Esc = show the menu bar in
@@ -2389,7 +2393,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         record_text("text: direct connection help");
                     }
                     ImGui::Separator();
-                    ImGui::TextDisabled("Settings are saved in settings.ini next to the program.");
+                    ImGui::TextDisabled("Settings are saved in settings.ini, beside the program by default.");
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleVar(2);

@@ -85,6 +85,11 @@ mods/                  optional mods, if you install any
 Because everything is beside the executable, install it somewhere you can write to,
 not under `Program Files`.
 
+With `--data <dir>` on the command line, or when `RECOMPLAUNCHER_DATA` is set,
+everything the program creates goes into that folder instead (the program, its fonts
+and its bundled compiler stay where they are). The RecompLauncher manifest
+(`recomplauncher.json`) uses this.
+
 **Updating from an earlier build.** The generated module embeds the SHA-1 and config id
 of the ROM it was built from (module ABI version 3), and the runtime checks them at
 startup. A `game/` folder from an earlier version therefore does not match: Setup
@@ -305,14 +310,19 @@ Unattended setup builds the game module without the confirmation screen:
 FourSwordsRecomp.exe --setup-only <rom-or-cia> [--language <id>]
 FourSwordsRecomp.exe --setup-only <rom-or-cia> --target ps5
 FourSwordsRecomp.exe --setup-and-run <rom-or-cia>
+FourSwordsRecomp.exe --prepare [--game=<rom-or-cia>] [--data <dir>]
 ```
 
-`--setup-only` builds and exits; `--setup-and-run` then starts the game. `--language <id>`
-selects the game language (ids 1–5, falling back as in the setup screen when the detected
+`--setup-only` builds and exits; `--setup-and-run` then starts the game. `--language <id>` selects the game language (ids 1–5, falling back as in the setup screen when the detected
 dump does not support it). Add `--target ps5` to `--setup-only` to emit a freestanding PS5
 module into `ps5/game/` (`kq9e_game.elf` + `rom.nds` + `manifest.ini`) instead of the Windows
 module; this is the first PS5 port step (module only, no PS5 app yet). `--target ps5` cannot be
 combined with `--setup-and-run`.
+
+`--prepare` is the same build without a window, printing `progress` lines for launchers; with no
+`--game` it rebuilds from the kept `game/rom.nds`. `--game=<path>` (or `--game <path>`) passes
+your dump in any mode, and `--data <dir>` moves everything the program writes into that folder
+(the `RECOMPLAUNCHER_DATA` environment variable does the same; `--data` wins).
 
 The program lands at `build/release/kq9e/FourSwordsRecomp.exe` (with
 `kq9e-headless.exe` and `kq9e-relay.exe` beside it).

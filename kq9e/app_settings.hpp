@@ -1,4 +1,4 @@
-// Four Swords Recomp preferences: settings.ini next to the program.
+// Four Swords Recomp preferences: settings.ini in the data folder (beside the program by default).
 #pragma once
 
 #include <SDL3/SDL.h>

@@ -1,5 +1,5 @@
 // Setup: turns the player's ROM into the game. The release carries no game code: setup checks the ROM, keeps a copy of it
-// next to the program, recompiles it to C and builds that with a C compiler into game/kq9e_game.dll (.so), recording what
+// in the game's data folder, recompiles it to C and builds that with a C compiler into game/kq9e_game.dll (.so), recording what
 // it did in game/manifest.ini. Launches after that only read the manifest.
 #pragma once
 
@@ -32,7 +32,7 @@ struct Toolchain {
     std::filesystem::path clang, linker, elf_linker;
     std::string error;
 };
-// <program folder>/toolchain/bin, else an installed LLVM (PATH, C:/Program Files/LLVM/bin). base is the program/install folder.
+// <program folder>/toolchain/bin (bundled with the release).
 Toolchain find_toolchain(const std::filesystem::path& base);
 
 struct RomInfo {
