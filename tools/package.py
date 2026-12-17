@@ -2,7 +2,8 @@
 """Builds a release package: the program and the compiler it needs, and nothing of the game.
 
   python tools/package.py windows [--version 0.5.2] [--llvm-dir DIR] [--no-build]
-  python tools/package.py linux   (run inside tools/docker/linux.Dockerfile's image: see docs/PACKAGING.md)
+  python tools/package.py linux   [--variant desktop|handheld] [--version 0.5.2] [--no-build]
+        (run inside tools/docker/linux.Dockerfile's image: see docs/PACKAGING.md)
 
 The package holds the program, a small piece of LLVM (clang and the linker, with clang's own headers: the player's PC
 builds the game module with them from the player's own ROM) and the licences. It never holds a ROM, a save, generated
@@ -10,6 +11,10 @@ game code or a built game module: the package is scanned for them before it is w
 
 The LLVM comes from --llvm-dir (an installed LLVM of the pinned version) or is downloaded once into build/pkgcache and
 checked against the SHA-256 pinned below.
+
+Linux variants: "desktop" (default) is a windowed desktop build; "handheld" compiles with
+KQ9E_CONSOLE_UI_DEFAULT=ON so it starts in the controller-first console UI (SteamOS/Steam Deck and similar handheld PCs).
+Both produce a self-contained portable zip.
 """
 from __future__ import annotations
 
@@ -85,7 +90,7 @@ README_TXT = """FourSwordsRecomp ({version})
    into this program on your machine, once. Nothing else has to be installed. A USA and a Europe player cannot share a room.
 
 This package contains no game data. It is a beta; see the version number in Help > About when reporting a problem.
-{unsigned}
+{extra}
 Your saves and settings are created beside the program: the `game` folder, the `saves` folder and `settings.ini`.
 
 The licences of what the package contains are in the licenses folder and NOTICE.md.
@@ -360,7 +365,7 @@ def package_windows(args):
     (stage / "README.txt").write_text(README_TXT.format(
         version=version,
         start="Extract this folder somewhere you can write to (not Program Files) and run FourSwordsRecomp.exe.",
-        unsigned="\nThe program is not signed: Windows SmartScreen or your antivirus may warn about it the first time\n(choose More info, then Run anyway).\n"), encoding="utf-8")
+        extra="\nThe program is not signed: Windows SmartScreen or your antivirus may warn about it the first time\n(choose More info, then Run anyway).\n"), encoding="utf-8")
     scan(stage)
     out = ROOT / "dist" / f"FourSwordsRecomp-{version}-windows-x64.zip"
     zip_dir(stage, out)
@@ -368,19 +373,6 @@ def package_windows(args):
 
 
 IMAGE = "kq9e-linux-build"
-DESKTOP = """[Desktop Entry]
-Type=Application
-Name=FourSwordsRecomp
-Comment=Four Swords Anniversary Edition, built from your own copy of the game
-Exec=FourSwordsRecomp
-Categories=Game;
-Terminal=false
-"""
-APPRUN = """#!/bin/sh
-HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/usr/bin/FourSwordsRecomp" "$@"
-"""
-
 
 
 def docker_prepare():
@@ -393,20 +385,30 @@ def package_linux(args):
     """On the host: runs this script inside the build image. In the image (KQ9E_IN_DOCKER): builds and packages."""
     # --setup-only cannot verify a boot, and the app has no scripted exit or writable data-dir override.
     if args.smoke is not None:
-        sys.exit("Linux --smoke is disabled: the experimental AppImage has no verified boot test")
+        sys.exit("Linux --smoke is disabled: there is no verified boot test")
     version = resolve_version(args.version)
+    variant = args.variant
     if not os.environ.get("KQ9E_IN_DOCKER"):
-        print("WARNING: Linux packaging is experimental and not boot-tested. The read-only AppImage "
-              "mount prevents writing the game module beside the executable.", file=sys.stderr)
+        console = "console UI (controller-first) by default" if variant == "handheld" else "windowed desktop UI by default"
+        print(f"WARNING: Linux packaging is not boot-tested on this machine. Building {variant} variant ({console}).", file=sys.stderr)
         docker_prepare()
-        run(["docker", "run", "--rm", "-v", f"{ROOT}:/src", "-v", f"{IMAGE}-cache:/build", IMAGE, "python3", "/src/tools/package.py", "linux",
-             "--version", version] + (["--no-build"] if args.no_build else []))
+        cmd = ["docker", "run", "--rm", "-v", f"{ROOT}:/src", "-v", f"{IMAGE}-cache:/build", IMAGE,
+               "python3", "/src/tools/package.py", "linux", "--version", version, "--variant", variant]
+        if args.no_build:
+            cmd.append("--no-build")
+        if args.allow_llvm_version:
+            cmd.append("--allow-llvm-version")
+        run(cmd)
         return
 
-    build_dir = Path("/build/pkg-linux")  # (inside the container: a bind-mounted folder is slow)
+    console_ui = "ON" if variant == "handheld" else "OFF"
+    build_dir_name = "pkg-linux" if variant == "desktop" else f"pkg-linux-{variant}"
+    build_dir = Path("/build") / build_dir_name  # (inside the container: a bind-mounted folder is slow)
     if not args.no_build:
         run(["git", "config", "--global", "--add", "safe.directory", "*"])
-        run(["cmake", "--preset", "linux-release", "-S", "/src", "-B", build_dir, "-DKQ9E_PACKAGE=ON", "-DKQ9E_DEV_NET_SWITCHES=OFF", "-DKQ9E_ROM="], cwd="/src")
+        run(["cmake", "--preset", "linux-release", "-S", "/src", "-B", build_dir,
+             "-DKQ9E_PACKAGE=ON", "-DKQ9E_DEV_NET_SWITCHES=OFF", "-DKQ9E_ROM=",
+             f"-DKQ9E_CONSOLE_UI_DEFAULT={console_ui}"], cwd="/src")
         run(["cmake", "--build", build_dir], cwd="/src")
         env = dict(os.environ, LIBGL_ALWAYS_SOFTWARE="1")
         run(["xvfb-run", "-a", "-s", "-screen 0 1280x720x24", "ctest", "--test-dir", build_dir, "--output-on-failure"], cwd="/src", env=env)
@@ -417,15 +419,14 @@ def package_linux(args):
     llvm = Path("/opt/llvm")
     check_llvm(llvm, "linux", args.allow_llvm_version)
 
-    name = f"FourSwordsRecomp-{version}-x86_64"
-    appdir = Path("/build") / "AppDir"
-    shutil.rmtree(appdir, ignore_errors=True)
-    bin_dir = appdir / "usr" / "bin"
-    bin_dir.mkdir(parents=True)
-    shutil.copy2(exe, bin_dir / "FourSwordsRecomp")
-    copy_fonts(bin_dir)  # fonts/ next to the executable
+    artifact_suffix = "linux-x64" if variant == "desktop" else f"linux-{variant}-x64"
+    stage = ROOT / "dist" / f"FourSwordsRecomp-{version}-{artifact_suffix}"
+    shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir(parents=True)
+    shutil.copy2(exe, stage / "FourSwordsRecomp")
+    copy_fonts(stage)
     # The compiler: the binaries (clang-22 and lld, with their usual names as links), their shared libraries and clang's headers.
-    tc = bin_dir / "toolchain"
+    tc = stage / "toolchain"
     (tc / "bin").mkdir(parents=True)
     (tc / "lib").mkdir()
     for real in ("clang-" + LLVM_MAJOR, "lld"):
@@ -437,17 +438,18 @@ def package_linux(args):
             os.symlink(os.readlink(lib), tc / "lib" / lib.name)
         else:
             shutil.copy2(lib, tc / "lib" / lib.name)
-    exe = llvm / "bin" / "clang"
-    out = subprocess.run([str(exe), "-print-resource-dir"], capture_output=True, text=True)
-    inc = Path(out.stdout.strip()) / "include"
+    clang_out = subprocess.run([str(llvm / "bin" / "clang"), "-print-resource-dir"], capture_output=True, text=True)
+    inc = Path(clang_out.stdout.strip()) / "include"
+    if not inc.is_dir():
+        sys.exit(f"{inc} is missing (clang's own headers)")
     shutil.copytree(inc, tc / "lib" / "clang" / inc.parent.name / "include")
     # lld also needs libxml2 (and its libicu and liblzma), which distributions do not all have under that name (Arch has
     # libxml2.so.16): they come along, with a run path of their own, because a run path is not passed on to the libraries
     # a library needs.
     needed = ("libxml2.so.2", "libicuuc.so.70", "libicudata.so.70", "liblzma.so.5")
-    found = subprocess.run(["ldd", str(tc / "bin" / "lld")], capture_output=True, text=True).stdout
+    ldd = subprocess.run(["ldd", str(tc / "bin" / "lld")], capture_output=True, text=True).stdout
     for soname in needed:
-        src = next((Path(l.split("=>")[1].split()[0]) for l in found.splitlines() if l.strip().startswith(soname)), None)
+        src = next((Path(l.split("=>")[1].split()[0]) for l in ldd.splitlines() if l.strip().startswith(soname)), None)
         if src is None:
             sys.exit(f"lld does not load {soname} any more: update the list in package.py")
         shutil.copy2(src.resolve(), tc / "lib" / soname)
@@ -455,29 +457,31 @@ def package_linux(args):
             run(["patchelf", "--set-rpath", "$ORIGIN", tc / "lib" / soname])
     # (the binaries find the libraries next to them through their $ORIGIN/../lib run path: checked below, that nothing is
     # missing and that the libraries above come from the package and not from the system)
-    out = subprocess.run([str(tc / "bin" / "lld"), "--version"], capture_output=True, text=True,
-                         env=dict(os.environ, LD_DEBUG="libs")).stderr
+    ldd_debug = subprocess.run([str(tc / "bin" / "lld"), "--version"], capture_output=True, text=True,
+                               env=dict(os.environ, LD_DEBUG="libs")).stderr
     for soname in needed:
-        if not any("calling init" in l and soname in l and "/toolchain/" in l for l in out.splitlines()):
-            sys.exit(f"lld does not take {soname} from the package:\n{out}")
+        if not any("calling init" in l and soname in l and "/toolchain/" in l for l in ldd_debug.splitlines()):
+            sys.exit(f"lld does not take {soname} from the package:\n{ldd_debug}")
     for real in ("clang-" + LLVM_MAJOR, "lld"):
-        out = subprocess.run(["ldd", str(tc / "bin" / real)], capture_output=True, text=True).stdout
-        if "not found" in out:
-            sys.exit(f"{real} needs a library that is not in the package:\n{out}")
-    docs = appdir / "usr" / "share" / "doc" / "kq9e"
-    docs.mkdir(parents=True)
-    copy_licenses(build_dir, docs)
-    (appdir / "FourSwordsRecomp.desktop").write_text(DESKTOP, encoding="utf-8")
-    apprun = appdir / "AppRun"
-    apprun.write_text(APPRUN, encoding="utf-8")
-    apprun.chmod(0o755)
-    scan(appdir)
-    out = ROOT / "dist" / f"{name}.AppImage"
-    out.parent.mkdir(exist_ok=True)
-    if out.exists():
-        out.unlink()
-    run(["/opt/appimagetool", "--appimage-extract-and-run", "--no-appstream", "--runtime-file", "/opt/runtime-x86_64", appdir, out],
-        env=dict(os.environ, ARCH="x86_64"))
+        ldd_out = subprocess.run(["ldd", str(tc / "bin" / real)], capture_output=True, text=True).stdout
+        if "not found" in ldd_out:
+            sys.exit(f"{real} needs a library that is not in the package:\n{ldd_out}")
+    copy_licenses(build_dir, stage)
+    if variant == "handheld":
+        variant_note = ("This is the handheld/console-UI build: it starts in the controller-first console UI by default\n"
+                        "(for SteamOS, Steam Deck, and similar handheld PCs). You can switch back in settings.\n")
+        start = "Extract this folder somewhere you can write to and run ./FourSwordsRecomp (controller-first)."
+    else:
+        variant_note = ("This is the desktop Linux build: it starts in the windowed desktop UI by default.\n"
+                        "For handheld/Steam Deck, use the linux-handheld-x64 package instead.\n")
+        start = "Extract this folder somewhere you can write to and run ./FourSwordsRecomp."
+    (stage / "README_linux.txt").write_text(README_TXT.format(
+        version=version,
+        start=start,
+        extra=variant_note), encoding="utf-8")
+    scan(stage)
+    out = ROOT / "dist" / f"FourSwordsRecomp-{version}-{artifact_suffix}.zip"
+    zip_dir(stage, out)
     print(f"\n{out} ({out.stat().st_size / 1e6:.1f} MB)")
 
 
@@ -487,13 +491,17 @@ def main():
     ap.add_argument("--version", help="development package label on untagged builds only (default: VERSION)")
     ap.add_argument("--llvm-dir", help=f"an installed LLVM {LLVM_VERSION} to take the compiler from (default: download it)")
     ap.add_argument("--no-build", action="store_true", help="package the last build in build/pkg-<target>")
-    ap.add_argument("--smoke", metavar="ROM", help="disabled: Linux AppImage boot testing is not supported")
+    ap.add_argument("--smoke", metavar="ROM", help="disabled: no verified Linux boot test")
     ap.add_argument("--allow-llvm-version", action="store_true", help="package with an LLVM of a version other than the pinned one (no reproducibility)")
     ap.add_argument("--with-pdb", action="store_true", help="include FourSwordsRecomp.pdb in the package (default: excluded)")
+    ap.add_argument("--variant", choices=["desktop", "handheld"], default="desktop",
+                    help="Linux package variant (default: desktop). desktop = windowed; handheld = console UI default ON")
     args = ap.parse_args()
     if args.target == "windows":
         if platform.system() != "Windows":
             sys.exit("the Windows package is built on Windows")
+        if args.variant != "desktop":
+            sys.exit("--variant is only used for linux packages")
         package_windows(args)
     else:
         package_linux(args)

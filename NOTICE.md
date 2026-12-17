@@ -35,8 +35,7 @@ sponsored or endorsed by Nintendo.
 
 This repository collects the extracted licence texts noted above in a `licenses/`
 folder at the repository root. Release packages include the full licence texts in
-a `licenses/` folder beside the program on Windows; the Linux AppImage carries
-them under `usr/share/doc/kq9e/` (in its `licenses/` folder).
+a `licenses/` folder beside the program (Windows and Linux portable zips).
 
 The LLVM licence text ships in `licenses/` in release packages
 (`LLVM-Apache-2.0-with-LLVM-exception.txt`); its text is the official LLVM

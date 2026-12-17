@@ -3112,6 +3112,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
     const char* scene_env = std::getenv("KQ9E_UI_SCENE");
     const std::string scene = scene_env ? scene_env : "";
     const bool dev = (scene.rfind("setup-", 0) == 0);
+    const bool console_setup = app.settings.console_ui && !dev;
     struct Shared {
         std::mutex m;
         std::string step, error, region_code;
@@ -3421,8 +3422,17 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         const float ui = kq9e::ui_scale();
         const float em = ImGui::GetFontSize();
-        const float panel_w = std::min(540.f * ui, std::max(1.f, vp->WorkSize.x - 24.f * ui));
-        const float panel_h = std::max(1.f, std::min(620.f * ui, vp->WorkSize.y - 24.f * ui));
+        const float panel_w = console_setup
+            ? std::min(920.f * ui, std::max(1.f, vp->WorkSize.x - 48.f * ui))
+            : std::min(540.f * ui, std::max(1.f, vp->WorkSize.x - 24.f * ui));
+        const float panel_h = std::max(1.f, std::min((console_setup ? 900.f : 620.f) * ui, vp->WorkSize.y - 64.f * ui));
+        if (console_setup) {
+            ImDrawList* background = ImGui::GetBackgroundDrawList();
+            kq9e::console_ui::draw_backdrop(background, vp->Pos, vp->Size,
+                std::max(.25f, std::min(vp->Size.x / 1280.f, vp->Size.y / 800.f)));
+            kq9e::draw_compass_emblem(background,
+                ImVec2(vp->Pos.x + vp->Size.x * .5f, vp->Pos.y + 26.f * ui), 14.f * ui);
+        }
         ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f,
                                        vp->WorkPos.y + vp->WorkSize.y * 0.5f),
                                 ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -3432,10 +3442,28 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             ImGui::SetNextWindowFocus();
             setup_window_focused = true;
         }
+        if (console_setup) {
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0x13/255.f,0x1B/255.f,0x17/255.f,.97f));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xEF/255.f,0xE1/255.f,0xB9/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0xB1/255.f,0xA6/255.f,0x70/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0xD8/255.f,0xBC/255.f,0x63/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0x18/255.f,0x2A/255.f,0x1D/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0x2A/255.f,0x48/255.f,0x30/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0x35/255.f,0x58/255.f,0x38/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0x1F/255.f,0x39/255.f,0x29/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0x38/255.f,0x58/255.f,0x38/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0x43/255.f,0x65/255.f,0x40/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0x28/255.f,0x48/255.f,0x30/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0x3C/255.f,0x5A/255.f,0x3A/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0x48/255.f,0x67/255.f,0x43/255.f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0x44/255.f,0xA8/255.f,0x56/255.f,1.f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.f*ui,18.f*ui));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f*ui);
+        }
         ImGui::PushStyleColor(ImGuiCol_NavCursor,
                               ImVec4(0xF2 / 255.f, 0xC9 / 255.f, 0x73 / 255.f, 1.f));
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0xB8 / 255.f, 0x96 / 255.f, 0x44 / 255.f, 1.f));
-        ImGui::Begin("Setup", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
+        ImGui::Begin(console_setup ? "##SanctuarySetup" : "Setup", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
         ImGui::PopStyleColor();
         const ImVec2 window_pos = ImGui::GetWindowPos();
         const ImVec2 window_size = ImGui::GetWindowSize();
@@ -3443,7 +3471,8 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         g_debug_content = {{window_pos.x + padding.x, window_pos.y + padding.y},
                            {window_pos.x + window_size.x - padding.x, window_pos.y + window_size.y - padding.y}};
         g_debug_content_valid = true;
-        ImGui::BeginChild("##setup-scroll", ImVec2(0, 0), false, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+        ImGui::BeginChild("##setup-scroll", ImVec2(0, 0), false,
+                          console_setup ? ImGuiWindowFlags_None : ImGuiWindowFlags_AlwaysVerticalScrollbar);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         g_debug_items.clear();
         auto record_setup_text = [&](const char* name) {
@@ -3565,8 +3594,8 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                 ImGui::Spacing();
             }
             // Progress panel.
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0x12 / 255.f, 0x16 / 255.f, 0x1F / 255.f, 1.f));
-            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0x4A / 255.f, 0x41 / 255.f, 0x2A / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, console_setup ? ImVec4(0x18/255.f,0x2A/255.f,0x1D/255.f,1.f) : ImVec4(0x12 / 255.f, 0x16 / 255.f, 0x1F / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_Border, console_setup ? ImVec4(0xD8/255.f,0xBC/255.f,0x63/255.f,1.f) : ImVec4(0x4A / 255.f, 0x41 / 255.f, 0x2A / 255.f, 1.f));
             if (ImGui::BeginChild("##prog", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
                 ImGui::TextWrapped("%s", step.empty() ? "Starting..." : step.c_str());
                 record_setup_text("progress step");
@@ -3591,8 +3620,8 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         } else {
             // Amber reason box.
             if (!reason.empty()) {
-                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0x24 / 255.f, 0x1E / 255.f, 0x14 / 255.f, 1.f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0xB8 / 255.f, 0x96 / 255.f, 0x44 / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, console_setup ? ImVec4(0x3A/255.f,0x32/255.f,0x1B/255.f,1.f) : ImVec4(0x24 / 255.f, 0x1E / 255.f, 0x14 / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_Border, console_setup ? ImVec4(0xD8/255.f,0xBC/255.f,0x63/255.f,1.f) : ImVec4(0xB8 / 255.f, 0x96 / 255.f, 0x44 / 255.f, 1.f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xF2 / 255.f, 0xC9 / 255.f, 0x73 / 255.f, 1.f));
                 if (ImGui::BeginChild("##reason", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
                     ImGui::TextWrapped("%s", reason.c_str());
@@ -3603,8 +3632,8 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             }
             const std::string upload_url = !dev ? kq9e::rom_server_url() : std::string{};
             if (!upload_url.empty()) {
-                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0x14 / 255.f, 0x1E / 255.f, 0x24 / 255.f, 1.f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0x48 / 255.f, 0x88 / 255.f, 0x9A / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, console_setup ? ImVec4(0x17/255.f,0x32/255.f,0x2B/255.f,1.f) : ImVec4(0x14 / 255.f, 0x1E / 255.f, 0x24 / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_Border, console_setup ? ImVec4(0x69/255.f,0xB8/255.f,0xA8/255.f,1.f) : ImVec4(0x48 / 255.f, 0x88 / 255.f, 0x9A / 255.f, 1.f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xA8 / 255.f, 0xD8 / 255.f, 0xE8 / 255.f, 1.f));
                 if (ImGui::BeginChild("##rom-upload", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
                     ImGui::TextUnformatted("Send your game ROM from a browser");
@@ -3617,8 +3646,8 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             }
             // Red error box.
             if (!error.empty()) {
-                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0x26 / 255.f, 0x15 / 255.f, 0x18 / 255.f, 1.f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0xCF / 255.f, 0x44 / 255.f, 0x3C / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, console_setup ? ImVec4(0x3A/255.f,0x19/255.f,0x1B/255.f,1.f) : ImVec4(0x26 / 255.f, 0x15 / 255.f, 0x18 / 255.f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_Border, console_setup ? ImVec4(0xE0/255.f,0x62/255.f,0x58/255.f,1.f) : ImVec4(0xCF / 255.f, 0x44 / 255.f, 0x3C / 255.f, 1.f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xF2 / 255.f, 0x73 / 255.f, 0x73 / 255.f, 1.f));
                 if (ImGui::BeginChild("##error", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
                     ImGui::PushTextWrapPos(0);
@@ -3816,10 +3845,19 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                    << "text_outside_content=" << text_outside_content << "\n";
         }
         ImGui::EndChild();
+        if (console_setup) {
+            const float scale=std::max(.25f,std::min(vp->Size.x/1280.f,vp->Size.y/800.f));
+            kq9e::console_ui::draw_setup_hints(ImGui::GetForegroundDrawList(),vp->Pos,vp->Size,scale,running);
+        }
         ImGui::End();
         ImGui::PopStyleColor();
+        if (console_setup) {
+            ImGui::PopStyleVar(3);
+            ImGui::PopStyleColor(14);
+        }
         ImGui::Render();
-        SDL_SetRenderDrawColor(app.renderer, 14, 19, 27, 255);
+        SDL_SetRenderDrawColor(app.renderer, console_setup ? 16 : 14, console_setup ? 41 : 19,
+                               console_setup ? 27 : 27, 255);
         SDL_RenderClear(app.renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), app.renderer);
         SDL_RenderPresent(app.renderer);

@@ -59,7 +59,7 @@ This product uses a **native 2D renderer**.
   Subpixel), Handheld Color (GBA LUT), LCD Grid + Handheld Color, CRT Plus, Edge Smoothing, DS
   Colour (Vulkan/SDL GPU renderer required); Scanlines/CRT show at exactly 2x window scale
 - [x] Smooth scaling fallback on SDL's default renderer
-- [ ] Verify the Linux/Steam Deck rendering path (not verified here)
+- [ ] Verify the Linux/Steam Deck rendering path (not verified here; handheld Linux builds default to console UI)
 - [ ] No widescreen, GX rasteriser, frame interpolation, stable textures or texture smoothing in this product
 
 ## M6: Controls and UI shell
@@ -114,16 +114,18 @@ This product uses a **native 2D renderer**.
 - [x] `FourSwordsRecomp.exe` builds with `cmake --preset release` / `cmake --build --preset release`
 - [x] Eighteen tests are configured in the full Windows build (counted on Windows; 17 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows), the `console_ui`, `update_check` and `tcc` tests, and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen ([README.md](../README.md), [TESTING.md](testing/README.md))
 - [x] `tools/package.py windows` builds a zip with the program, compiler and licences
-- [x] `python tools/package.py linux` builds an AppImage in Docker; not verified here
-- [x] `.github/workflows/release.yml` attaches both packages and checksums to a draft pre-release on `v*` tags
+- [x] `python tools/package.py linux --variant desktop|handheld` builds self-contained portable Linux zips in Docker (not verified here)
+- [x] `.github/workflows/release.yml` drafts a `v<ver>` release (tag matches `VERSION`) with the four assets (Windows zip, Linux desktop/handheld zips, PS5 FPKG) and `SHA256SUMS.txt`
 - [x] Package scan plus `tools/check_no_game_data.py` guard
-- [ ] Verify the Linux package and publish a draft release
+- [ ] Verify the Linux packages and publish a draft release
 - [x] Update checker ([PACKAGING.md](PACKAGING.md)): one background GitHub releases check at
   launch, notice only — nothing is downloaded
 - [ ] No in-app issue reporting in this product
 
-## Platform targets: PS5 and Android (planned)
-Planned platform expansion beyond Windows x64; PS5 PC-side module output exists, but no PS5/Android runtime is started yet; ordered after M8 packaging.
+## Platform targets: PS5 (beta) and Android (planned)
+Planned platform expansion beyond Windows x64. PS5 title `PPSA98002` builds, installs and runs;
+the on-console setup/build flow is in bring-up/testing (not a finished game-running release).
+Android runtime is not started yet.
 
 Shared groundwork (do early):
 - [ ] Keep OS-specific code behind thin seams: file dialogs, user data/saves/config paths, HTTP for the update check (WinHTTP on Windows / libcurl elsewhere), logging, audio stream, text input, controller handling, timers; audit for Win32-only calls outside the Windows branch.
@@ -133,12 +135,15 @@ Shared groundwork (do early):
 - [ ] Packaging per platform: package script + licence list, no game data or keys, user-supplied dump only, ROM never bundled.
 - [ ] Early small spike build per platform to surface toolchain/library issues before features depend on them.
 
-### PS5 (planned)
+### PS5 (beta)
 - [x] PC-side module build: `--setup-only <rom> --target ps5` emits a freestanding x86-64 ELF (`ntr_game_load` export, zero imports, RELATIVE relocations only) into `ps5/game/`.
 - [x] On-console compiler foundation: TinyCC (mob) vendored and built as static libtcc (LGPL-2.1, NOTICE); on-PC validation compiled the generated USA module in 0.9 s and matched the clang module's per-frame state hashes byte-for-byte (4,240 frames); `recomp.h` TCC `memcpy` shim + `tcc` ctest.
-- [ ] Build target: native PS5 payload executable (PS5 runtime/loader/toolchain) via the ps5-payloads/PS5SDK toolchain; CMake toolchain preset; CI compile check when the toolchain is available; package script and licences; update check via libcurl or disabled. The ELF loader must map `PT_LOAD` segments, apply `R_X86_64_RELATIVE` relocations, `mprotect` exec, then call `ntr_game_load` with `NtrHostApi`.
-- [ ] Packaging: FPKG via fpkg-cli/.NET (Linux build host) seeded from a template; loose-folder / ShadowMountPlus fallback. Not started.
-- [ ] UI: Console UI on by default (`KQ9E_CONSOLE_UI_DEFAULT=ON`); TV scaling (1080p/4K, safe margins/overscan - scaling already exercised at 1920x1030/3840x2160); controller-only operation; no OS file dialogs - ROM/mod import from app/USB folder documented; on-screen keyboard needed for text fields (relay addresses, room names, chat) since SDL's soft keyboard is not available on PS5; suspend/resume and audio focus; no window-resize or menu-bar paths; stable frame pacing.
+- [x] Native PS5 title build: `ps5/build-title.sh` assembles the title in `pokemmo-ps5-buildenv` (SDL3 3.4.18 headers, `ps5/gen_sources.py` reproduces CMake-generated files without cmake; builds frontend, engine, melonDS and TinyCC for the PS5 toolchain). Output `build/ps5/PPSA98002/dist/PPSA98002/` (`eboot.bin`, `sce_module/libc.prx`, `sce_sys/param.json|icon0.png|pic0.dds|pic1.dds|keystone`).
+- [x] PS5 SDL3 compatibility layer (`ps5/sdl3_shim/`): core/window/timers/events/gamepad via scePad/DualSense touchpad, GL-backed SDL_Renderer on ps5-opengl EGL/GL 3.3 core, audio stream over sceAudioOut, libc compatibility shims (xlocale family etc.).
+- [x] FPKG packaging: `fpkg-cli` (PSVIETHOA-FPKG-Builder v3.2.0) produces `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (bare FPKG). `ps5/branding/keystone` is a generated placeholder (not a Sony key).
+- [x] On-console ROM/setup flow (bring-up): app serves a LAN upload page on port 8099 (`/`, `PUT /upload/<name>`, `/log`, `/debug`; `kq9e/rom_server.*`); setup screen (console-UI styled in console mode) validates the ROM, recompiles on the console, and compiles generated C in memory with vendored TinyCC (`third_party/tinycc`); no PC toolchain needed. Writable FPKG folder: `/download0/root/fsaerecomp/` (fixed file names/`latest.txt` manifest).
+- [ ] Bring-up to a finished game-running release: on-console setup/build flow still in testing; end-to-end gameplay on PS5 not yet release-finished.
+- [ ] UI/polish: TV scaling/safe margins verification, suspend/resume and audio focus hardening, on-screen keyboard for text fields (relay addresses, room names, chat) where SDL soft keyboard is unavailable on PS5.
 - [ ] Preventative: keep desktop-only surfaces (menu bar, popup Preferences, mouse paths) guarded so Console UI is the complete shell; build a shared on-screen keyboard widget once and reuse on Android; no Win32/WinHTTP outside the Windows branch; logging and settings in writable storage dirs.
 
 ### Android (planned)
@@ -236,8 +241,7 @@ Stages A–C are complete; Stages D–E are not started.
 
 ## Post-release (not planned for 0.5.2)
 
-- Ports are post-release research items: Android; iOS (no JIT); PS5 homebrew (research first:
-  static linking of the recompiled module, an OpenGL renderer path, JIT-off mode).
+- Ports are post-release research items: Android; iOS (no JIT). PS5 beta exists (see Platform targets) but is not a finished game-running release.
 - SM64DS multiplayer is dropped.
 - Internal/performance items that do not change behaviour: incremental load, bus Stage C decoder,
   SD/MMC shadow, cart replacement.

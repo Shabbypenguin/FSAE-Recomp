@@ -1,20 +1,58 @@
 name: release
 
-# Tags produce a Windows-only draft. Manual runs build only the experimental Linux artifact.
-# Nothing is published automatically: open the draft, read the notes, and publish it by hand.
-# (The workflow never receives a ROM or any game data; tools/package.py scans each package for it.)
-
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag to create, e.g. v0.5.2"
+        required: true
+      prerelease:
+        description: "Mark as a pre-release"
+        type: boolean
+        default: true
   push:
     tags: ["v*"]
 
 permissions:
   contents: write
+  packages: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Work out the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            version="$INPUT_VERSION"
+            [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::version must look like v1.2.3 or v1.2.3-beta"; exit 1; }
+            if git rev-parse -q --verify "refs/tags/$version" >/dev/null || gh release view "$version" >/dev/null 2>&1; then
+              echo "::error::$version already exists"; exit 1
+            fi
+            [[ "$version" == "v$(tr -d ' \r\n' < VERSION)" ]] || { echo "::error::VERSION says $(cat VERSION): give v$(tr -d ' \r\n' < VERSION), or change VERSION first"; exit 1; }
+            git tag "$version"
+          else
+            version="$GITHUB_REF_NAME"
+            [[ "$version" == "v$(tr -d ' \r\n' < VERSION)" ]] || { echo "::error::tag $version but VERSION says $(cat VERSION)"; exit 1; }
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   windows:
-    if: github.event_name == 'push'
+    needs: prepare
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -24,47 +62,135 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Check for game data
-        run: python tools/check_no_game_data.py
-      - name: Check documentation links
-        run: python tools/check_docs_links.py
+      - name: Guard checks
+        run: |
+          python tools/check_no_game_data.py
+          python tools/check_docs_links.py
       - name: Package
         run: python tools/package.py windows
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/*.zip
+          path: dist/FourSwordsRecomp-*-windows-x64.zip
           if-no-files-found: error
 
-  linux:
-    name: Experimental Linux AppImage
-    if: github.event_name == 'workflow_dispatch'
+  linux-desktop:
+    needs: prepare
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Package (in Docker)
-        run: python3 tools/package.py linux
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Package
+        run: python tools/package.py linux --variant desktop
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
-          path: dist/*.AppImage
+          name: linux-desktop
+          path: dist/FourSwordsRecomp-*-linux-x64.zip
+          if-no-files-found: error
+
+  linux-handheld:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Package
+        run: python tools/package.py linux --variant handheld
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-handheld
+          path: dist/FourSwordsRecomp-*-linux-handheld-x64.zip
+          if-no-files-found: error
+
+  ps5:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pull build environment image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${OWNER,,}/pokemmo-ps5-buildenv:latest"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker pull "$image"
+
+      - name: Build the title in the container
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$IMAGE" bash -lc "bash ps5/build-title.sh"
+
+      - name: Download fpkg-cli
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/fpkg-builder /tmp/fpkg-out
+          curl -fsSL https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v3.2.0/PSVIETHOA-FPKG-Builder-3.2.0-linux-x64.tar.gz | tar -xz -C /tmp/fpkg-builder --strip-components=1
+          chmod +x /tmp/fpkg-builder/fpkg-cli
+
+      - name: Build FPKG
+        run: |
+          set -euo pipefail
+          /tmp/fpkg-builder/fpkg-cli build --source build/ps5/PPSA98002/dist/PPSA98002 --output /tmp/fpkg-out --overwrite
+
+      - name: Rename and verify
+        run: |
+          set -euo pipefail
+          ver=$(tr -d ' \r\n' < VERSION)
+          mkdir -p dist
+          mv /tmp/fpkg-out/*.pkg "dist/FourSwordsRecomp-${ver}-ps5-PPSA98002.pkg"
+          for f in eboot.bin sce_module/libc.prx sce_sys/param.json sce_sys/keystone; do
+            test -s "build/ps5/PPSA98002/dist/PPSA98002/$f"
+          done
+          test -s "dist/FourSwordsRecomp-${ver}-ps5-PPSA98002.pkg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps5
+          path: dist/FourSwordsRecomp-*-ps5-PPSA98002.pkg
           if-no-files-found: error
 
   draft:
-    needs: windows
+    needs: [prepare, windows, linux-desktop, linux-handheld, ps5]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
         with:
           path: packages
           merge-multiple: true
       - name: Checksums
-        run: cd packages && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          cd packages
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --draft --prerelease
-          --title "$GITHUB_REF_NAME" --notes "Beta build. Bring your own copy of the game: nothing in these packages contains game data."
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "$VERSION" packages/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft --prerelease \
+            --title "FourSwordsRecomp $VERSION" \
+            --notes "Beta build. Bring your own copy of the game: nothing in these packages contains game data."

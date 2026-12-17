@@ -4,6 +4,7 @@
 #include <vector>
 #include <array>
 #include <string>
+#include "imgui.h"
 #include "online_ui.hpp"
 #include "console_ui_logic.hpp"
 
@@ -35,6 +36,8 @@ struct PrefEvents {
 };
 void set_input_hints(InputSource source, ControllerFamily family,
                      const std::array<std::string, kq9e::BtnCount>& keyboard_keys);
+void draw_backdrop(ImDrawList* dl, ImVec2 origin, ImVec2 size, float scale);
+void draw_setup_hints(ImDrawList* dl, ImVec2 origin, ImVec2 size, float scale, bool building);
 bool quit_card_mouse_down(int selection);
 enum class OnlineDialog { None, Relays, RelayForm, CreateRoom, Password, LeaveRoom, DeleteRelay };
 struct OnlineDialogState {

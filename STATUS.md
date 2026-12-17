@@ -1,8 +1,10 @@
 # Status
 
-Version **0.5.2** (`VERSION`). Ships Windows x64 as
-`FourSwordsRecomp.exe`. The package contains no game data and no keys — the player supplies
-their own dump.
+Version **0.5.2** (`VERSION`). Release assets (named from `VERSION`): `FourSwordsRecomp-<ver>-windows-x64.zip`,
+`FourSwordsRecomp-<ver>-linux-x64.zip` (desktop Linux, windowed UI default),
+`FourSwordsRecomp-<ver>-linux-handheld-x64.zip` (handheld Linux, console UI default on), and
+`FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (PS5 FPKG). Packages contain no game data and no keys;
+the player supplies their own dump.
 
 ## Verified at this build
 
@@ -51,8 +53,10 @@ their own dump.
   Left/Right adjusts, A changes, B backs) - the desktop Preferences popup is used only when
   `console_ui` is off. The console Online page (relay/rooms, Relays/Create/Password dialogs, refresh
   Select/R) and room view (seats/chat, Launch game / Leave room / Home, Start/F1 = Prefs) replace
-  the desktop Online window in console mode only. See [README.md](README.md) Interface and
-  [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+  the desktop Online window in console mode only. The first-run Setup/ROM screen follows the
+  console UI style when console mode is on (shared backdrop, panels, device-aware footer hints).
+  Handheld Linux builds default to console UI; desktop Linux keeps the windowed default. See
+  [README.md](README.md) Interface and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Update notices: one background GitHub releases check at launch (plain HTTPS GET, ~4 s
   timeout, off the UI thread, once per run, nothing from the game or settings sent). A newer
   stable release shows a gold notice in the desktop menu bar and in the console UI beside the
@@ -69,9 +73,21 @@ their own dump.
   pressing **Build** starts the recompile. Unattended:
   `FourSwordsRecomp.exe --setup-only <rom-or-cia> [--language <id>]` builds and exits, and
   `--setup-and-run <rom-or-cia>` then starts the game.
-- PS5 module target: `--setup-only <rom-or-cia> --target ps5` emits a freestanding x86-64 ELF
-  module (`ps5/game/kq9e_game.elf`, `ntr_game_load` export) into `ps5/game/` (module only; no
-  PS5 app/runtime yet).
+- PS5 beta port (title `PPSA98002`, "Four Swords Recomp"): `ps5/build-title.sh` assembles the
+  title in the `pokemmo-ps5-buildenv` image (SDL3 3.4.18 headers, `ps5/gen_sources.py` for
+  CMake-generated files, frontend/engine/melonDS/TinyCC built for the PS5 toolchain). Output
+  `build/ps5/PPSA98002/dist/PPSA98002/` (`eboot.bin`, `sce_module/libc.prx`,
+  `sce_sys/param.json|icon0.png|pic0.dds|pic1.dds|keystone`), packaged as an FPKG with
+  `fpkg-cli`. `ps5/sdl3_shim/` provides the SDL3 compatibility layer (core/window/timers/
+  events/gamepad via scePad/DualSense touchpad, GL-backed SDL_Renderer on ps5-opengl EGL/GL
+  3.3 core, audio over sceAudioOut, libc compatibility shims). On-console flow: the app serves
+  a small HTTP ROM upload page on the LAN (port 8099: `/`, `PUT /upload/<name>`, `/log`,
+  `/debug`; `kq9e/rom_server.*`), validates the ROM, recompiles on the console, and compiles
+  generated C in memory with vendored TinyCC (`third_party/tinycc`); no PC toolchain needed.
+  On FPKG installs the writable folder is `/download0/root/fsaerecomp/` (fixed file
+  names/`latest.txt` manifest, no directory listing). The title builds, installs and runs on a
+  PS5 (fw 13.60, kstuff); the on-console setup/build flow is in bring-up/testing, not yet a
+  finished game-running release. `ps5/branding/keystone` is a generated placeholder.
 - **Updating from an earlier build.** The generated module embeds its ROM SHA-1 and config
   id (module ABI version 3) and the runtime checks them at startup; a mismatch is shown as
   a message instead of crashing. A `game/` folder from an earlier version is rejected and
@@ -98,10 +114,10 @@ describe this build. The game's ARM9 and ARM7 code runs as recompiled native cod
 - **Europe on real networks.** The Europe build has been run on loopback and through the
   public relay with local peers (including four players in four languages), but not between
   two separate machines on separate connections.
-- **Linux and Steam Deck.** A `linux-release` preset and AppImage packaging exist, but the
-  Linux build has not been boot-tested here. The AppImage is experimental and unsupported
-  for now: its read-only mount conflicts with writing `game/` beside the binary. Windows
-  is the supported package.
+- **Linux and Steam Deck.** A `linux-release` preset and self-contained portable Linux zips
+  (desktop and handheld variants) exist, but the Linux build has not been boot-tested here.
+  The Linux packages are experimental and not verified on this machine. Windows is the
+  supported, verified package.
 - **Cross-region rooms.** USA and Europe players still cannot share a room: the game's own
   wireless layer filters by a game ID that differs between regions, so cross-region play is
   impossible by design for now.

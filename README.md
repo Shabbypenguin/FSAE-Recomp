@@ -8,7 +8,9 @@ and compiled on your PC, not emulated.
 > screen, file select and the multiplayer lobby into the Chambers of Insight, with
 > two-player online play verified (delay-based; rollback is disabled in this release — see
 > Online play). It has not been played to completion.
-> See [STATUS.md](STATUS.md) for what is verified and what is not, and
+> A PS5 beta port (title `PPSA98002`) builds, installs and runs on a PS5; the
+> on-console setup/build flow is in bring-up/testing, not yet a finished game-running
+> release. See [STATUS.md](STATUS.md) for what is verified and what is not, and
 > [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) for its known limitations.
 
 ## Starting a DS/DSi recompilation? Start here
@@ -88,6 +90,30 @@ rebuilds it once from the kept ROM copy (`game/rom.nds`), with no need to choose
 again. If that copy is missing, run Setup with your dump again — `--setup-only` (below)
 is the unattended path. A startup mismatch is reported as a message, not a crash.
 
+## PS5 (beta)
+
+Title `PPSA98002` ("Four Swords Recomp"). `ps5/build-title.sh` assembles the title inside the
+`pokemmo-ps5-buildenv` image (uses SDL3 3.4.18 headers; runs `ps5/gen_sources.py` to
+reproduce CMake-generated files without cmake; builds the frontend, engine, melonDS and
+TinyCC for the PS5 toolchain). Output: `build/ps5/PPSA98002/dist/PPSA98002/`
+(`eboot.bin`, `sce_module/libc.prx`, `sce_sys/param.json|icon0.png|pic0.dds|pic1.dds|keystone`),
+packaged as an FPKG with `fpkg-cli` (`fpkg-cli build --source build/ps5/PPSA98002/dist/PPSA98002 --output <dir>`).
+`ps5/sdl3_shim/` provides the PS5 SDL3 compatibility layer (core/window/timers/events/gamepad
+via scePad/DualSense touchpad, GL-backed SDL_Renderer on ps5-opengl EGL/GL 3.3 core, audio
+stream over sceAudioOut, and libc compatibility shims). `ps5/branding/keystone` is a
+generated placeholder (not a Sony key).
+
+On-console flow: you upload your own ROM through a small HTTP page served by the app on the
+LAN (port 8099: `/` upload page, `PUT /upload/<name>`, `/log`, `/debug`; module
+`kq9e/rom_server.*`). The setup screen (console-UI styled in console mode) validates the
+ROM, recompiles it on the console, and compiles the generated C in memory with vendored
+TinyCC (`third_party/tinycc`); no PC toolchain is needed. On FPKG installs the app's
+writable folder is `/download0/root/fsaerecomp/` (no directory listing available there;
+logs/uploads use fixed file names and a `latest.txt` manifest).
+
+The title builds, installs and runs on a PS5 (fw 13.60, kstuff). The on-console
+setup/build flow is in bring-up/testing, not yet a finished game-running release.
+
 ## Controls
 
 Keyboard and gamepad are both supported, and every binding can be changed in the
@@ -141,7 +167,11 @@ to select it. Quit needs a hold: keep the confirm button (or the mouse button) h
 card for about 1.2 s while a ring fills. Enable it with `console_ui` in
 `settings.ini`, the **Console UI** checkbox in Preferences > General, or the environment
 variable `KQ9E_CONSOLE_UI=1` (or `0` to turn it off; the value is persisted to `settings.ini`).
-Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds). When it is
+Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds). Handheld
+Linux release builds default to console UI; desktop Linux and Windows keep the windowed
+default. When console UI is on, the first-run Setup/ROM screen uses the same console UI
+style (shared backdrop, panels, device-aware footer hints); the desktop keeps the existing
+layout. When it is
 enabled, the layout defaults to **Single screen** (top screen, main); Preferences → Video →
 Screen layout offers Stacked / Side by side / Single screen / Large + small (two-screen parts
 such as the DS file select can use Stacked to show both). The pad shortcuts above apply: `R3`
@@ -314,10 +344,9 @@ are not built. With it ON (the default), the full Windows build configures and
 passes all 18 tests (counted on Windows; 17 on Linux); every configured test is ROM-free.
 Run `ctest` in the same shell you configured in, so `ctest` is on `PATH`.
 
-**Linux** builds are supported in the code but are **not verified here**. The AppImage is
-experimental and not boot-tested, and is unsupported for now: its read-only mount conflicts
-with writing `game/` beside the binary. Windows is the supported package; the Linux
-packaging path needs Docker.
+**Linux** builds are supported in the code but are **not verified here**. Linux release
+packages are self-contained portable zips (desktop and handheld variants) built in Docker;
+they are experimental and not boot-tested here. Windows is the supported, verified package.
 
 ## Testing
 
@@ -343,16 +372,31 @@ The `ui_smoke` test (Windows only) runs `FourSwordsRecomp` under SDL's dummy vid
 
 ## Packaging
 
+Release assets (named from `VERSION`, `<ver>`):
+
+- `FourSwordsRecomp-<ver>-windows-x64.zip` (Windows x64)
+- `FourSwordsRecomp-<ver>-linux-x64.zip` (desktop Linux, windowed UI default)
+- `FourSwordsRecomp-<ver>-linux-handheld-x64.zip` (handheld Linux, console UI default on, for SteamOS/Steam Deck and handheld PCs)
+- `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (PS5 FPKG, bare package)
+
 ```bat
 python tools/package.py windows
+python tools/package.py linux --variant desktop
+python tools/package.py linux --variant handheld
 ```
 
-This produces a zip under `dist/` containing the program, the compiler it needs to
+The Windows command produces a zip under `dist/` containing the program, the compiler it needs to
 build the game on the player's machine, and the licences — and nothing of the game.
-The package pins LLVM 22.1.8 (downloaded and SHA-256-checked if `--llvm-dir` is not
-given) and the version check is strict. `--allow-llvm-version` permits an LLVM other
-than the pinned 22.1.8; it is a development-only escape (reproducibility is not
-guaranteed with it), not part of a release build.
+Linux packages are built in the `tools/docker/linux.Dockerfile` build image and produce
+self-contained portable zips (extract to a writable folder). The package pins LLVM 22.1.8
+(downloaded and SHA-256-checked if `--llvm-dir` is not given) and the version check is strict.
+`--allow-llvm-version` permits an LLVM other than the pinned 22.1.8; it is a development-only
+escape (reproducibility is not guaranteed with it), not part of a release build.
+
+The PS5 FPKG is built from the assembled title output (`build/ps5/PPSA98002/dist/PPSA98002/`)
+with `fpkg-cli` (see [docs/PACKAGING.md](docs/PACKAGING.md)). GitHub Actions builds these
+assets (`.github/workflows/build.yml`); `release.yml` drafts a release for a `v<ver>` tag
+(tag must match `VERSION`) with the four assets and `SHA256SUMS.txt`.
 
 This project does not use upstream melonDS's CMake: `third_party/CMakeLists.txt`
 compiles an explicit source list that has no ARM JIT emitter and does not define
@@ -412,7 +456,8 @@ in `tools/`.
 | `tools/` | Packager, copyright guard, `rominfo`, mod asset tools |
 | `tests/` | Unit tests |
 | `docs/` | [Documentation index](docs/README.md): guides, testing procedures and measured notes |
-| `third_party/` | melonDS (vendored snapshot, patched at configure time), SDL3 (fetched at configure time from GitHub), Dear ImGui |
+| `ps5/` | PS5 title build script, SDL3 shim and branding/packaging helpers |
+| `third_party/` | melonDS (vendored snapshot, patched at configure time), SDL3 (fetched at configure time from GitHub), Dear ImGui, TinyCC |
 
 ## Contributing
 

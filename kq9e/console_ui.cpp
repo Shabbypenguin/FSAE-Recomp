@@ -115,7 +115,7 @@ ImVec2 centered(ImVec2 p, float width, float height, const char* label, ImFont* 
     return ImVec2(p.x + (width - text_width(font,size,label))*.5f, p.y + (height-size)*.5f);
 }
 
-void draw_backdrop(ImDrawList* dl, ImVec2 origin, ImVec2 size, float s) {
+void draw_backdrop_impl(ImDrawList* dl, ImVec2 origin, ImVec2 size, float s) {
     const float x=origin.x,y=origin.y,w=size.x,h=size.y;
     dl->AddRectFilledMultiColor({x,y},{x+w,y+h},IM_COL32(35,70,45,255),
                                 IM_COL32(16,41,27,255),IM_COL32(16,41,27,255),IM_COL32(35,70,45,255));
@@ -131,6 +131,38 @@ void draw_backdrop(ImDrawList* dl, ImVec2 origin, ImVec2 size, float s) {
 }
 }  // namespace
 
+void draw_backdrop(ImDrawList* dl, ImVec2 origin, ImVec2 size, float scale) {
+    draw_backdrop_impl(dl, origin, size, scale);
+}
+
+void draw_setup_hints(ImDrawList* dl, ImVec2 origin, ImVec2 size, float s, bool building) {
+    ImFont* font=font_body();
+    const float key_h=28*s, text_size=15*s, key_size=13*s;
+    const std::string confirm=hint_label("A"), back=hint_label("B");
+    const std::string left=g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnLeft];
+    const std::string right=g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnRight];
+    const float nav_width=std::max(30*s,text_width(font,key_size,left.c_str()))+
+        std::max(30*s,text_width(font,key_size,right.c_str()))+12*s+
+        text_width(font,text_size,"Navigate")+24*s;
+    const char* captions[3]={"Navigate",g_input_source==InputSource::Keyboard?"Select":"Confirm",building?"Cancel":"Quit"};
+    const std::string keys[3]={g_input_source==InputSource::Gamepad?confirm:hint_label("A"),
+                               confirm,building?back:"Esc"};
+    float x=origin.x+(size.x-(nav_width+230*s))*.5f,y=origin.y+size.y-24*s;
+    dl->AddLine({origin.x+size.x*.08f,y-39*s},{origin.x+size.x*.92f,y-39*s},IM_COL32(207,177,78,100),s);
+    const auto group=[&](const std::string& key,const char* caption) {
+        float w=std::max(34*s,text_width(font,key_size,key.c_str())+12*s);
+        dl->AddRectFilled({x,y-key_h},{x+w,y},IM_COL32(49,79,53,255),5*s);
+        dl->AddRect({x,y-key_h},{x+w,y},IM_COL32(216,188,99,210),5*s,0,s);
+        dl->AddText(font,key_size,{x+(w-text_width(font,key_size,key.c_str()))*.5f,y-key_h+(key_h-key_size)*.5f},gold,key.c_str());
+        x+=w+6*s;
+        dl->AddText(font,text_size,{x,y-key_h+(key_h-text_size)*.5f},IM_COL32(239,225,185,255),caption);
+        x+=text_width(font,text_size,caption)+24*s;
+    };
+    group(g_input_source==InputSource::Gamepad?"D-pad":"Arrows",captions[0]);
+    group(keys[1],captions[1]);
+    group(keys[2],captions[2]);
+}
+
 Action draw(int& selection, float quit_progress, std::string_view update_notice, std::string_view update_url) {
     g_layout_stats={};
     selection = wrap_selection(selection);
@@ -140,7 +172,7 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
     const bool portrait = size.y > size.x;
     const float s = std::max(.25f, std::min(size.x / 1280.f, size.y / 800.f));
     const float x0=origin.x, y0=origin.y, w=size.x, h=size.y;
-    draw_backdrop(dl,origin,size,s);
+    draw_backdrop_impl(dl,origin,size,s);
 
     ImFont* title_font=font_title();
     ImFont* body_font=font_body();

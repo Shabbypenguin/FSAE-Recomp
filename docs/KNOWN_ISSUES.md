@@ -100,9 +100,8 @@ again instead of crashing.
   common case — a payload equal to the superseded one — is rejected.)
 - **Silent peer hold.** Rarely, a peer that stays "heard" but never delivers a required
   set can hold the session until the existing away/timeout logic applies.
-- **Linux AppImage.** Experimental and not boot-tested, and unsupported for now: the
-  read-only AppImage mount conflicts with writing `game/` beside the binary. Windows is
-  the supported package.
+- **Linux packages.** The self-contained portable Linux zips (desktop and handheld) are
+  experimental and not boot-tested here. Windows is the supported, verified package.
 - **Desync detector coverage.** The detector still samples ~507/508 blocks; some
   language/UI blocks are ignored by design.
 
