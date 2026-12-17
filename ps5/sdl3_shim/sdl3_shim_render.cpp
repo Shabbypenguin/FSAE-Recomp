@@ -92,6 +92,9 @@ static EGLDisplay g_egl_display = EGL_NO_DISPLAY;
 static EGLSurface g_egl_surface = EGL_NO_SURFACE;
 static EGLContext g_egl_context = EGL_NO_CONTEXT;
 static bool g_egl_ready = false;
+static int g_surface_w = 1920;
+static int g_surface_h = 1080;
+static bool g_display_logged = false;
 
 static GLuint g_program = 0;
 static GLint g_u_screen = -1;
@@ -323,6 +326,20 @@ static bool egl_bootstrap() {
     }
 
     g_egl_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    // Optional 4K display mode request (ps5-opengl SDK). Best-effort: never fail boot.
+    {
+        typedef EGLBoolean (*set_mode_fn)(EGLDisplay, EGLint, EGLint);
+        typedef EGLBoolean (*set_refresh_fn)(EGLDisplay, EGLint);
+        set_mode_fn set_mode = (set_mode_fn)eglGetProcAddress("eglSetDisplayModePS5");
+        set_refresh_fn set_refresh = (set_refresh_fn)eglGetProcAddress("eglSetDisplayRefreshPS5");
+        if (set_mode && set_refresh) {
+            EGLBoolean ok1 = set_mode(g_egl_display, 3840, 2160);
+            EGLBoolean ok2 = set_refresh(g_egl_display, 60);
+            fprintf(stderr, "[display] request 3840x2160@60 -> %s\n", (ok1 && ok2) ? "ok" : "failed");
+        } else {
+            fprintf(stderr, "[display] eglSetDisplayModePS5 unavailable; staying default\n");
+        }
+    }
     if (g_egl_display == EGL_NO_DISPLAY || !eglInitialize(g_egl_display, nullptr, nullptr)) {
         fprintf(stderr, "sdl3_shim: EGL initialize failed (0x%x)\n", eglGetError());
         egl_teardown_partial();
@@ -418,6 +435,14 @@ SDL_Renderer* SDL_CreateRenderer(SDL_Window* window, const char* name) {
     }
     if (r->output_w <= 0) r->output_w = 1920;
     if (r->output_h <= 0) r->output_h = 1080;
+    g_surface_w = r->output_w;
+    g_surface_h = r->output_h;
+    if (!g_display_logged) {
+        fprintf(stderr, "[display] output %dx%d\n", g_surface_w, g_surface_h);
+        g_display_logged = true;
+    }
+    extern "C" void kq9e_ps5_set_window_size(int, int);
+    kq9e_ps5_set_window_size(g_surface_w, g_surface_h);
     r->viewport.x = 0; r->viewport.y = 0;
     r->viewport.w = r->output_w; r->viewport.h = r->output_h;
     r->sx = 1.0f; r->sy = 1.0f;
@@ -1252,6 +1277,11 @@ bool SDL_GetRenderTextureAddressMode(SDL_Renderer* renderer, SDL_TextureAddressM
     if (v_mode) *v_mode = SDL_TEXTURE_ADDRESS_CLAMP;
     (void)renderer;
     return true;
+}
+
+extern "C" void kq9e_ps5_surface_size(int* w, int* h) {
+    if (w) *w = g_surface_w;
+    if (h) *h = g_surface_h;
 }
 
 } // extern "C"
