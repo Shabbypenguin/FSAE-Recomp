@@ -385,7 +385,9 @@ RomInfo inspect_rom(const std::filesystem::path& rom_source) {
     }
     info.ok = true;
     info.region = region;
-    info.plain_sha1 = ntr::to_hex(ntr::sha1({rom.data(), rom.size()}));
+    std::vector<uint8_t> plain = rom;
+    ntr::vnand::modcrypt_decrypt(plain);
+    info.plain_sha1 = ntr::to_hex(ntr::sha1({plain.data(), plain.size()}));
     return info;
 }
 

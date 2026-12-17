@@ -142,7 +142,7 @@ target_link_libraries(FourSwordsRecomp PRIVATE kq9e_mods kq9e_netplay ntr_recomp
 # Update check (background GitHub release poll; no auto-download).
 target_sources(FourSwordsRecomp PRIVATE update_check.cpp)
 if(WIN32)
-  target_link_libraries(FourSwordsRecomp PRIVATE winhttp)
+  target_link_libraries(FourSwordsRecomp PRIVATE winhttp shell32)
 else()
   find_package(CURL QUIET)
   if(CURL_FOUND)

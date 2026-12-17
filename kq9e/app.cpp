@@ -69,6 +69,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <shellapi.h>
 #include <cstdio>
 #else
 #include <unistd.h>
@@ -514,7 +515,12 @@ public:
         const int win_h = settings.window_h > 0 ? settings.window_h : 768 + 22;
         window = SDL_CreateWindow(kTitle, win_w, win_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (!window) return fail("cannot open the game window");
-        update_checker.start(KQ9E_VERSION_STRING);
+        const char* rl = std::getenv("RECOMPLAUNCHER");
+        if (rl && std::strcmp(rl, "1") == 0) {
+            log("update check skipped: launched by RecompLauncher");
+        } else {
+            update_checker.start(KQ9E_VERSION_STRING);
+        }
         SDL_SetWindowMinimumSize(window, 256, 192 + 22);
         clamp_window_to_display();
         // Application icon (embedded PNG from kq9e/res/icon_png.h, decoded at startup).
@@ -3866,15 +3872,104 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
     }
 }
 
+#ifdef _WIN32
+// Return argc/argv as UTF-8 strings parsed from the Windows command line.
+std::vector<std::string> utf8_arguments() {
+    std::vector<std::string> out;
+    int wargc = 0;
+    LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+    if (!wargv) return out;
+    out.reserve(wargc);
+    for (int i = 0; i < wargc; i++) {
+        const int len = WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, nullptr, 0, nullptr, nullptr);
+        std::string s;
+        if (len > 0) {
+            s.resize(len - 1);
+            WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, s.data(), len, nullptr, nullptr);
+        }
+        out.push_back(std::move(s));
+    }
+    LocalFree(wargv);
+    return out;
+}
+#endif
+
+int run_prepare_mode(App& app, const fs::path& install_dir, const fs::path& data_dir,
+                     const fs::path& game_path, std::optional<uint8_t> requested_language) {
+    std::mutex print_mutex;
+    auto progress_line = [&](const std::string& text) {
+        std::lock_guard<std::mutex> l(print_mutex);
+        setup_output(false, text);
+    };
+    const auto cb_progress = [&](float f, const std::string& step) {
+        char buf[64];
+        std::snprintf(buf, sizeof buf, "%g", (double)f);
+        progress_line(std::string("progress ") + buf + " " + step);
+    };
+    const auto cb_log = [&](const std::string& line) {
+        std::lock_guard<std::mutex> l(print_mutex);
+        setup_output(false, line);
+    };
+
+    if (!game_path.empty()) {
+        const kq9e::setup::RomInfo info = kq9e::setup::inspect_rom(game_path);
+        if (!info.ok) {
+            setup_output(false, "wrong-input game " + info.error);
+            return 1;
+        }
+        const kq9e::setup::Status st = kq9e::setup::check(data_dir);
+        if (st.ready && st.region == info.region->name && st.rom_plain_sha1 == info.plain_sha1) {
+            setup_output(false, "progress 1 Already built");
+            return 0;
+        }
+        app.settings.language = kq9e::resolve_language(
+            *info.region, requested_language.value_or(app.settings.language)).id;
+        if (!kq9e::save_settings(app.settings_path, app.settings)) {
+            setup_output(false, "Cannot save the selected language to settings.ini.");
+            return 1;
+        }
+    } else {
+        const kq9e::setup::Status st = kq9e::setup::check(data_dir);
+        if (st.ready) {
+            setup_output(false, "progress 1 Already built");
+            return 0;
+        }
+        if (!st.rom_kept) {
+            setup_output(false, "Missing: your copy of the game. Pick it again on the game's page.");
+            return 1;
+        }
+    }
+
+    kq9e::setup::Callbacks cb;
+    cb.progress = cb_progress;
+    cb.log = cb_log;
+    const std::string err = kq9e::setup::run(install_dir, data_dir, game_path, cb);
+    if (!err.empty()) {
+        setup_output(false, err);
+        return 1;
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    std::vector<std::string> utf8_args = utf8_arguments();
+    std::vector<char*> utf8_ptrs;
+    if (!utf8_args.empty()) {
+        utf8_ptrs.reserve(utf8_args.size());
+        for (auto& s : utf8_args) utf8_ptrs.push_back(s.data());
+        argc = (int)utf8_ptrs.size();
+        argv = utf8_ptrs.data();
+    }
+#endif
     const char* base_c = SDL_GetBasePath();
     const fs::path base = base_c ? kq9e::path_from_utf8(base_c) : fs::current_path();
-    bool setup_only = false, setup_and_run = false;
+    bool setup_only = false, setup_and_run = false, prepare_mode = false;
     kq9e::setup::ModuleTarget setup_target = kq9e::setup::ModuleTarget::Native;
     std::optional<uint8_t> requested_setup_language;
-    fs::path setup_rom_arg, cli_rom_arg, cli_mods_dir;
+    fs::path setup_rom_arg, cli_rom_arg, cli_mods_dir, game_arg;
     bool has_cli_mods_dir = false;
     fs::path cli_data;
     bool has_cli_data = false;
@@ -3896,6 +3991,16 @@ int main(int argc, char** argv) {
                 setup_output(true, std::string("Unknown setup target: ") + target + " (expected windows or ps5).");
                 return 1;
             }
+        } else if (!std::strcmp(argv[i], "--prepare")) {
+            prepare_mode = true;
+        } else if (!std::strcmp(argv[i], "--game") || !std::strncmp(argv[i], "--game=", 7)) {
+            if (argv[i][6] == '=') {
+                const fs::path v = kq9e::path_from_utf8(argv[i] + 7);
+                if (!v.empty()) game_arg = v;
+            } else if (i + 1 < argc) {
+                const fs::path v = kq9e::path_from_utf8(argv[++i]);
+                if (!v.empty()) game_arg = v;
+            }
         } else if (!std::strcmp(argv[i], "--mods-dir") || !std::strcmp(argv[i], "--mods")) {
             if (i + 1 < argc) {
                 cli_mods_dir = kq9e::path_from_utf8(argv[++i]);
@@ -3912,6 +4017,10 @@ int main(int argc, char** argv) {
         } else if (cli_rom_arg.empty() && argv[i][0] != '-') {
             cli_rom_arg = kq9e::path_from_utf8(argv[i]);
         }
+    }
+    if (prepare_mode && (setup_only || setup_and_run)) {
+        setup_output(true, "--prepare cannot be combined with --setup-only or --setup-and-run.");
+        return 1;
     }
     const char* rl_data = std::getenv("RECOMPLAUNCHER_DATA");
     const fs::path data_dir = kq9e::resolve_data_dir(base, has_cli_data ? &cli_data : nullptr, rl_data ? rl_data : "");
@@ -3947,8 +4056,9 @@ int main(int argc, char** argv) {
             AllocConsole();
     }
 #endif
+    if ((setup_only || setup_and_run) && setup_rom_arg.empty() && !game_arg.empty()) setup_rom_arg = game_arg;
     if ((setup_only || setup_and_run) && setup_rom_arg.empty()) {
-        setup_output(true, "usage: FourSwordsRecomp --setup-only <rom.nds|rom.cia> [--language <id>] [--target windows|ps5]");
+        setup_output(true, "usage: FourSwordsRecomp --setup-only <rom.nds|rom.cia> [--language <id>] [--target windows|ps5]\n       FourSwordsRecomp --prepare [--game=<path>] [--data <dir>]");
         return 1;
     }
     if (setup_and_run && setup_target == kq9e::setup::ModuleTarget::ElfPs5) {
@@ -4007,6 +4117,7 @@ int main(int argc, char** argv) {
     }
     app.console_home = app.settings.console_ui;
     if (!fs::exists(app.settings_path)) kq9e::save_settings(app.settings_path, app.settings);
+    if (prepare_mode) return run_prepare_mode(app, base, data_dir, game_arg, requested_setup_language);
     if (setup_only || setup_and_run) {
         const kq9e::setup::RomInfo info = kq9e::setup::inspect_rom(setup_rom_arg);
         if (!info.ok) {
@@ -4039,6 +4150,7 @@ int main(int argc, char** argv) {
     if (!ui_shot_mode) {
     // The unattended option intentionally performs setup without the interactive confirmation state.
     if (setup_and_run) cli_rom_arg.clear();
+    if (cli_rom_arg.empty() && !game_arg.empty()) cli_rom_arg = game_arg;
     // A ROM path on the command line (or dropped on the program) sets the game up without asking.
     setup_status = kq9e::setup::check(data_dir);
     if (!setup_status.ready) {
