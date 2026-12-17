@@ -441,25 +441,45 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
         check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,17*s,label_at,r.label.c_str());
         const float valw=text_width(body,16*s,r.value.c_str());
         const float vx=row_x+row_w-20*s-valw;
+        const float avail_h=hi.y-lo.y;
         if(r.type==PrefRowType::Slider) {
-            const float bw=std::max(110*s,row_w*.30f), bh=8*s, bx=row_x+row_w-bw-90*s, by=ry+row_h*.5f;
-            dl->AddRectFilled({bx,by-bh*.5f},{bx+bw,by+bh*.5f},IM_COL32(173,157,119,255),4*s);
-            dl->AddRectFilled({bx,by-bh*.5f},{bx+bw*std::clamp(r.percent,0,100)/100.f,by+bh*.5f},IM_COL32(117,133,78,255),4*s);
+            const float bw=std::max(110*s,row_w*.30f), bh=10*s, bx=row_x+row_w-bw-90*s, by=lo.y+avail_h*.5f;
+            dl->AddRectFilled({bx,by-bh*.5f},{bx+bw,by+bh*.5f},IM_COL32(245,235,207,230),bh*.5f);
+            dl->AddRect({bx,by-bh*.5f},{bx+bw,by+bh*.5f},IM_COL32(86,67,37,180),bh*.5f,0,1*s);
+            const float fillw=bw*std::clamp(r.percent,0,100)/100.f;
+            dl->AddRectFilled({bx,by-bh*.5f},{bx+fillw,by+bh*.5f},IM_COL32(201,165,88,255),bh*.5f);
             const std::string percent=std::to_string(std::clamp(r.percent,0,100))+"%";
-            text(dl,body,15*s,{bx+bw+10*s,ry+(row_h-18*s)*.5f},fg,percent.c_str());
+            const ImU32 pct_col=selected?IM_COL32(255,232,165,255):IM_COL32(86,67,37,255);
+            text(dl,body,15*s,{bx+bw+10*s,ry+(row_h-18*s)*.5f},pct_col,percent.c_str());
             check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,15*s,
                        {bx+bw+10*s,ry+(row_h-18*s)*.5f},percent.c_str());
-        } else if(r.type==PrefRowType::Text) {
-            const float fieldw=std::min(row_w*.55f,std::max(130*s,valw+28*s));
-            dl->AddRectFilled({vx-fieldw-10*s,ry+12*s},{vx+valw+8*s,ry+row_h-17*s},IM_COL32(245,235,207,255),4*s);
-            text(dl,body,16*s,{vx,ry+(row_h-18*s)*.5f},fg,r.value.c_str());
+        } else if(r.type==PrefRowType::Text || r.type==PrefRowType::Choice) {
+            const float boxh=30*s;
+            const float boxw=std::max(130*s,valw+24*s);
+            const float boxr=vx+valw+10*s;
+            const float boxl=boxr-boxw;
+            const float boxt=lo.y+(avail_h-boxh)*.5f;
+            const float boxb=boxt+boxh;
+            dl->AddRectFilled({boxl,boxt},{boxr,boxb},IM_COL32(245,235,207,255),4*s);
+            dl->AddRect({boxl,boxt},{boxr,boxb},IM_COL32(173,145,88,210),4*s,0,1*s);
+            if(selected) dl->AddRect({boxl-2*s,boxt-2*s},{boxr+2*s,boxb+2*s},IM_COL32(216,188,99,255),5*s,0,1.5f*s);
+            text(dl,body,16*s,{vx,ry+(row_h-18*s)*.5f},IM_COL32(86,67,37,255),r.value.c_str());
             check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,16*s,
                        {vx,ry+(row_h-18*s)*.5f},r.value.c_str());
+        } else if(r.type==PrefRowType::Toggle) {
+            const float boxh=30*s;
+            const float boxw=valw+28*s;
+            const float boxl=vx-14*s;
+            const float boxr=boxl+boxw;
+            const float boxt=lo.y+(avail_h-boxh)*.5f;
+            const float boxb=boxt+boxh;
+            const float rad=std::min(8*s,boxh*.35f);
+            dl->AddRectFilled({boxl,boxt},{boxr,boxb},IM_COL32(201,176,113,255),rad);
+            dl->AddRect({boxl,boxt},{boxr,boxb},IM_COL32(86,67,37,150),rad,0,1*s);
+            text(dl,body,16*s,{boxl+(boxw-valw)*.5f,ry+(row_h-18*s)*.5f},IM_COL32(86,67,37,255),r.value.c_str());
+            check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,16*s,
+                       {boxl+(boxw-valw)*.5f,ry+(row_h-18*s)*.5f},r.value.c_str());
         } else {
-            if(r.type==PrefRowType::Toggle) {
-                const float ww=std::max(48*s,valw+20*s);
-                dl->AddRectFilled({vx-10*s,ry+12*s},{vx+ww,ry+row_h-17*s},IM_COL32(201,176,113,210),9*s);
-            }
             text(dl,body,16*s,{vx,ry+(row_h-18*s)*.5f},fg,r.value.c_str());
             check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,16*s,
                        {vx,ry+(row_h-18*s)*.5f},r.value.c_str());
@@ -493,8 +513,8 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
         dl->AddRect({fx,fy-26*s},{fx+kw,fy},IM_COL32(216,188,99,220),4*s,0,1*s);
         if(i==1&&g_input_source==InputSource::Gamepad) {
             const float cx=fx+kw*.5f, cy=fy-13*s;
-            dl->AddTriangleFilled({cx-5*s,cy+2*s},{cx,cy-5*s},{cx+5*s,cy+2*s},IM_COL32(240,215,131,255));
-            dl->AddTriangleFilled({cx-5*s,cy+6*s},{cx,cy+13*s},{cx+5*s,cy+6*s},IM_COL32(240,215,131,255));
+            dl->AddTriangleFilled({cx-4.5f*s,cy-2.5f*s},{cx,cy-8*s},{cx+4.5f*s,cy-2.5f*s},IM_COL32(240,215,131,255));
+            dl->AddTriangleFilled({cx-4.5f*s,cy+2.5f*s},{cx,cy+8*s},{cx+4.5f*s,cy+2.5f*s},IM_COL32(240,215,131,255));
         } else {
             text(dl,body,13*s,{fx+6*s,fy-21*s},IM_COL32(240,215,131,255),keys[i].c_str());
             check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,13*s,{fx+6*s,fy-21*s},keys[i].c_str());

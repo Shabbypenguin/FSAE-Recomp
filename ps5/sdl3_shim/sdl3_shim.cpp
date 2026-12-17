@@ -168,8 +168,8 @@ bool SDL_PollEvent(SDL_Event *out) {
             SDL_Event e{}; e.type=(latest.buttons&bit)?SDL_EVENT_GAMEPAD_BUTTON_DOWN:SDL_EVENT_GAMEPAD_BUTTON_UP;
             e.gbutton.which=1; e.gbutton.button=static_cast<Uint8>(b); e.gbutton.down=(latest.buttons&bit)!=0; events.push_back(e);
         }
-        const Sint16 now[]={stick(latest.lx),static_cast<Sint16>(-stick(latest.ly)),stick(latest.rx),static_cast<Sint16>(-stick(latest.ry)),trigger(latest.l2),trigger(latest.r2)};
-        const Sint16 old[]={stick(previous.lx),static_cast<Sint16>(-stick(previous.ly)),stick(previous.rx),static_cast<Sint16>(-stick(previous.ry)),trigger(previous.l2),trigger(previous.r2)};
+        const Sint16 now[]={stick(latest.lx),stick(latest.ly),stick(latest.rx),stick(latest.ry),trigger(latest.l2),trigger(latest.r2)};
+        const Sint16 old[]={stick(previous.lx),stick(previous.ly),stick(previous.rx),stick(previous.ry),trigger(previous.l2),trigger(previous.r2)};
         for(int a=0;a<SDL_GAMEPAD_AXIS_COUNT;a++) if(now[a]!=old[a]) { SDL_Event e{};e.type=SDL_EVENT_GAMEPAD_AXIS_MOTION;e.gaxis.which=1;e.gaxis.axis=static_cast<Uint8>(a);e.gaxis.value=now[a];events.push_back(e); }
         for(int f=0;f<2;f++) {
             bool was=f<previous.touch_count, is=f<latest.touch_count;
@@ -195,7 +195,7 @@ SDL_GamepadType SDL_GetGamepadType(SDL_Gamepad *) { return SDL_GAMEPAD_TYPE_PS5;
 Uint16 SDL_GetGamepadVendor(SDL_Gamepad *) { return 0x054c; }
 Uint16 SDL_GetGamepadProduct(SDL_Gamepad *) { return 0x0ce6; }
 bool SDL_GetGamepadButton(SDL_Gamepad *gamepad,SDL_GamepadButton b) { refresh_pad();if(gamepad!=&pad_object||!pad_object.open||!latest.connected)return false;Uint32 bit=b==SDL_GAMEPAD_BUTTON_TOUCHPAD?0x100000:buttons(b);return bit&&(latest.buttons&bit); }
-Sint16 SDL_GetGamepadAxis(SDL_Gamepad *,SDL_GamepadAxis a) { refresh_pad(); switch(a){case SDL_GAMEPAD_AXIS_LEFTX:return stick(latest.lx);case SDL_GAMEPAD_AXIS_LEFTY:return -stick(latest.ly);case SDL_GAMEPAD_AXIS_RIGHTX:return stick(latest.rx);case SDL_GAMEPAD_AXIS_RIGHTY:return -stick(latest.ry);case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:return trigger(latest.l2);case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:return trigger(latest.r2);default:return 0;} }
+Sint16 SDL_GetGamepadAxis(SDL_Gamepad *,SDL_GamepadAxis a) { refresh_pad(); switch(a){case SDL_GAMEPAD_AXIS_LEFTX:return stick(latest.lx);case SDL_GAMEPAD_AXIS_LEFTY:return stick(latest.ly);case SDL_GAMEPAD_AXIS_RIGHTX:return stick(latest.rx);case SDL_GAMEPAD_AXIS_RIGHTY:return stick(latest.ry);case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:return trigger(latest.l2);case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:return trigger(latest.r2);default:return 0;} }
 int SDL_GetNumGamepadTouchpads(SDL_Gamepad *) { refresh_pad();return latest.connected?1:0; }
 const char *SDL_GetGamepadStringForType(SDL_GamepadType) { return "ps5"; }
 const char *SDL_GetGamepadStringForButton(SDL_GamepadButton b) { static const char *names[]={"a","b","x","y","back","guide","start","leftstick","rightstick","leftshoulder","rightshoulder","dpup","dpdown","dpleft","dpright","misc1","rightpaddle1","leftpaddle1","rightpaddle2","leftpaddle2","touchpad","misc2","misc3","misc4","misc5","misc6"}; return b>=0&&b<SDL_GAMEPAD_BUTTON_COUNT?names[b]:"invalid"; }

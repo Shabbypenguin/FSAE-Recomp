@@ -610,7 +610,7 @@ public:
         kq9e::apply_theme();
         ImGui::GetStyle().ScaleAllSizes(scale);
         kq9e::init_fonts(scale, base);
-        io.FontGlobalScale = 1.f / std::max(1.f, SDL_GetWindowPixelDensity(window));
+        io.FontGlobalScale = (1.f / kq9e::font_supersample()) / std::max(1.f, SDL_GetWindowPixelDensity(window));
         ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
         ImGui_ImplSDLRenderer3_Init(renderer);
         next_frame = SDL_GetTicksNS();
@@ -698,7 +698,7 @@ public:
                     scene == "console-prefs-controls" ? int(kq9e::console_ui::PrefTab::Controls) :
                     int(kq9e::console_ui::PrefTab::General);
                 console_prefs.selection = console_prefs.tab == int(kq9e::console_ui::PrefTab::Audio) ? 1 :
-                    console_prefs.tab == int(kq9e::console_ui::PrefTab::Video) ? 4 :
+                    console_prefs.tab == int(kq9e::console_ui::PrefTab::Video) ? 3 :
                     console_prefs.tab == int(kq9e::console_ui::PrefTab::Controls) ? 15 : 3;
                 console_prefs.scroll = 0;
             }
@@ -957,7 +957,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         kq9e::apply_theme();
         ImGui::GetStyle().ScaleAllSizes(scale);
         kq9e::init_fonts(scale, base);
-        io.FontGlobalScale = 1.f / std::max(1.f, SDL_GetWindowPixelDensity(window));
+        io.FontGlobalScale = (1.f / kq9e::font_supersample()) / std::max(1.f, SDL_GetWindowPixelDensity(window));
         ImGui_ImplSDLRenderer3_CreateDeviceObjects();
         ui_display_scale = scale;
         clamp_window_to_display();
@@ -3013,7 +3013,6 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     rows = {
                         {PrefRowType::Choice, "Screen layout", kq9e::layout_name(settings.layout), 0,
                          "Single screen hides one screen (press L2+R2 in game to switch to the other). Stacked shows both."},
-                        {PrefRowType::Toggle, "Fullscreen", settings.fullscreen ? "On" : "Off", 0, "Toggle fullscreen (F11)"},
                         {PrefRowType::Toggle, "Whole-number scaling only", settings.integer_scale ? "On" : "Off", 0,
                          "Scale by whole-number multiples for the sharpest image."},
                         {PrefRowType::Choice, "Filter", kq9e::filter_name(kq9e::ScreenFilter(filter)), 0,
@@ -3099,9 +3098,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                 int(settings.layout), 1, kq9e::kLayoutCount)));
                             return;
                         }
-                        else if (row == 1) settings.fullscreen = !settings.fullscreen;
                         else if (row == 2) settings.integer_scale = !settings.integer_scale;
-                        else if (row == 5) settings.smooth = !settings.smooth;
+                        else if (row == 4) settings.smooth = !settings.smooth;
                         else return;
                     } else if (console_prefs.tab == int(PrefTab::Controls) && row == 24) {
                         settings.stick_moves = !settings.stick_moves;
@@ -3121,9 +3119,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 const auto change_video = [&](int row, int delta) {
                     if (row == 0) {
                         set_layout(kq9e::Layout(step_prefs_option(int(settings.layout), delta, kq9e::kLayoutCount)));
-                    } else if (row == 3) {
+                    } else if (row == 2) {
                         settings.filter = step_prefs_option(settings.filter, delta, int(kq9e::ScreenFilter::Count));
-                    } else if (row == 4) {
+                    } else if (row == 3) {
                         settings.filter_strength = step_prefs_slider(settings.filter_strength, delta, 0, 100);
                     } else return;
                     change();
@@ -3149,7 +3147,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         console_osk_open = true; console_osk_row = 0; console_osk_col = 0; console_osk_shift = false;
 #endif
                     } else if (console_prefs.tab == int(PrefTab::General) && row == 3) change_choice(1);
-                    else if (console_prefs.tab == int(PrefTab::Video) && row == 3) change_video(row, 1);
+                    else if (console_prefs.tab == int(PrefTab::Video) && row == 2) change_video(row, 1);
                     else if (console_prefs.tab == int(PrefTab::Controls) && row == 25) {
                         settings.reset_keys();
                         change();

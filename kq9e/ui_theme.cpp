@@ -176,8 +176,9 @@ void init_fonts(float ui_scale, const std::filesystem::path& base_dir) {
     // Pass 1: load at the base sizes so we can measure the calibration string
     // against the reference width (217 px at scale 1). ImGui's font size is the
     // line height, so a 13 px font renders smaller than 13 px of CSS.
+    const float ss = kFontSupersample;
     auto load_pass = [&](float factor, bool set_default) {
-        if (ImFont* f = load_font(body_path, std::round(13.f * ui_scale * factor))) {
+        if (ImFont* f = load_font(body_path, std::round(13.f * ui_scale * factor * ss))) {
             g_font_body = f;
             if (set_default) io.FontDefault = f;
         }
@@ -197,25 +198,25 @@ void init_fonts(float ui_scale, const std::filesystem::path& base_dir) {
         g_font_body_small = g_font_body;
         g_font_mono_small = g_font_body;
 
-        if (ImFont* f = load_font(heading_path, std::round(13.f * ui_scale * factor * 0.80f)))
+        if (ImFont* f = load_font(heading_path, std::round(13.f * ui_scale * factor * ss * 0.80f)))
             g_font_heading = f;
-        if (ImFont* f = load_font(heading_path, std::round(13.f * ui_scale * factor * 0.64f)))
+        if (ImFont* f = load_font(heading_path, std::round(13.f * ui_scale * factor * ss * 0.64f)))
             g_font_heading_small = f;
         else
             g_font_heading_small = g_font_heading;
-        if (ImFont* f = load_font(heading_path, std::round(13.f * ui_scale * factor)))
+        if (ImFont* f = load_font(heading_path, std::round(13.f * ui_scale * factor * ss)))
             g_font_title = f;
         else
             g_font_title = g_font_heading;
 
-        if (ImFont* f = load_font(mono_path, std::round(12.f * ui_scale * factor)))
+        if (ImFont* f = load_font(mono_path, std::round(12.f * ui_scale * factor * ss)))
             g_font_mono = f;
-        if (ImFont* f = load_font(mono_path, std::round(12.f * ui_scale * factor * 0.85f)))
+        if (ImFont* f = load_font(mono_path, std::round(12.f * ui_scale * factor * ss * 0.85f)))
             g_font_mono_small = f;
         else
             g_font_mono_small = g_font_mono;
 
-        if (ImFont* f = load_font(body_path, std::round(13.f * ui_scale * factor * 0.92f)))
+        if (ImFont* f = load_font(body_path, std::round(13.f * ui_scale * factor * ss * 0.92f)))
             g_font_body_small = f;
         else
             g_font_body_small = g_font_body;
@@ -236,7 +237,7 @@ void init_fonts(float ui_scale, const std::filesystem::path& base_dir) {
     if (g_font_body) {
         const char* ref_str = "Whole-number scaling only (sharpest)";
         float measured = g_font_body->CalcTextSizeA(g_font_body->FontSize, FLT_MAX, 0.0f, ref_str).x;
-        float target = 217.f * ui_scale;
+        float target = 217.f * ui_scale * ss;
         if (measured > 0.f) {
             factor = target / measured;
             if (factor < 1.15f) factor = 1.15f;
@@ -266,6 +267,7 @@ ImFont* font_mono() { return g_font_mono ? g_font_mono : font_body(); }
 ImFont* font_body_small() { return g_font_body_small ? g_font_body_small : font_body(); }
 ImFont* font_mono_small() { return g_font_mono_small ? g_font_mono_small : font_mono(); }
 float ui_scale() { return g_ui_scale; }
+float font_supersample() { return kFontSupersample; }
 
 void heading_small_caps(const char* text, bool title) {
     if (!text) return;

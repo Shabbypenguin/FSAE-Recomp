@@ -20,6 +20,10 @@ void apply_theme();
 void init_fonts(float ui_scale, const std::filesystem::path& base_dir);
 float ui_scale();
 
+// Supersample factor for the font atlas (bake glyphs at 2x, display at 1x).
+constexpr float kFontSupersample = 2.0f;
+float font_supersample();
+
 // Accessors for the loaded fonts (never null: fall back to the default font).
 ImFont* font_body();
 ImFont* font_heading();
