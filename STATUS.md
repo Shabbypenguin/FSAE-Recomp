@@ -1,6 +1,6 @@
 # Status
 
-Version **1.0.1** (`VERSION`). Release assets (named from `VERSION`): `FourSwordsRecomp-<ver>-windows-x64.zip`,
+Version **1.0.2** (`VERSION`). Release assets (named from `VERSION`): `FourSwordsRecomp-<ver>-windows-x64.zip`,
 `FourSwordsModkit-<ver>-windows-x64.exe` (also inside the Windows zip),
 `FourSwordsRecomp-<ver>-linux-x64.tar.gz` and `FourSwordsRecomp-<ver>-linux-x64.AppImage` (one Linux build,
 shipped twice), and `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (PS5 FPKG). Every build starts in the
@@ -68,8 +68,8 @@ contain no game data and no keys; the player supplies their own dump.
 - Redesigned Four Swords-era UI with bundled fonts; Preferences is fixed-size with only the
   tab content scrolling. The setup screen fits the default 514 px window and the Online play
   dialogs keep a fixed width. The app shows its version in Help > About (with the
-  clickable project link https://github.com/Shabbypenguin/FSAE-Recomp) and in the start-up log line as 1.0.1,
-  and in executable properties as 1.0.1.0.
+  clickable project link https://github.com/Shabbypenguin/FSAE-Recomp) and in the start-up log line as 1.0.2,
+  and in executable properties as 1.0.2.0.
 - Setup: choosing a dump (file dialog, drag-and-drop or command line) shows a
   **Ready to build** confirmation with the detected dump and the languages it supports;
   pressing **Build** starts the recompile. Unattended:
