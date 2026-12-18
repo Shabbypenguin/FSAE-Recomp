@@ -51,6 +51,13 @@ for Europe, plus shared block 8489) and the sprite-attribute (OAM) shadow tail. 
 over the public relay with USA/Europe pairs and an EU four-player en/fr/de/it session
 (0 differing desync regions).
 
+The program's own interface has a separate setting: **Preferences > General > UI language**
+(English, Français, Deutsch, Italiano, Español). It starts from your system language, is saved
+as `ui_language` in `settings.ini`, and applies immediately - the game keeps its own language.
+`KQ9E_UI_LANGUAGE=en|fr|de|it|es` (or `1`..`5`) picks it for one run without saving, for
+screenshots and tests. The interface is being translated screen by screen: the console UI
+(home, Preferences, online rooms) is translated, and anything not yet translated stays English.
+
 If your dump fails these checks it is not one of the supported regional DSiWare releases,
 or it is encrypted in a form where its header cannot be read.
 
@@ -368,17 +375,20 @@ ctest --test-dir build/release --output-on-failure
 
 Run this in the same shell used for the build above, so `ctest` is on `PATH`.
 
-Eighteen tests are configured in the full Windows build (counted on Windows; the
-Linux build configures 17, without the Windows-only `ui_smoke`), and thirteen in the
+Twenty tests are configured in the full Windows build (counted on Windows; the
+Linux build configures 19, without the Windows-only `ui_smoke`), and fourteen in the
 reduced `KQ9E_BUILD_GAME=OFF` build (which omits tests that depend on the game/runtime/SDL
 targets, including `tcc`). Every configured test is ROM-free (no game data):
 
 `tcc`, `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`,
-`game_language`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`, plus
-`ui_smoke` (Windows) and the `melonds_patch` guard
+`game_language`, `i18n`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`,
+`relays`, plus `ui_smoke` (Windows) and the `melonds_patch` guard
 
 `mods` covers the mod loader, BLZ/LZ11 codecs and NitroFS patching; `kq9e_layout` pins
 the on-disk layout above; `protocol` covers the relay wire format and the mod hash.
+`i18n` covers the interface translations: lookup and language switching, and a pass over every
+registered table that fails on an empty translation, a mismatched `printf` specifier or a
+duplicate key.
 
 The `ui_smoke` test (Windows only) runs `FourSwordsRecomp` under SDL's dummy video and audio drivers, with no ROM and no display, and checks that it starts and completes SDL/ImGui initialisation (renderer created, start-up log line and `settings.ini` written) without crashing. It does not verify that the setup screen was reached, and it does not exercise gameplay.
 

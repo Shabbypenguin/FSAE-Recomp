@@ -80,9 +80,16 @@ add_executable(test_game_language test_game_language.cpp)
 target_include_directories(test_game_language PRIVATE ${PROJECT_SOURCE_DIR}/kq9e)
 add_test(NAME game_language COMMAND test_game_language)
 
+# UI translations: lookup, language switching, and a sanity pass over every registered table.
+add_executable(test_i18n test_i18n.cpp ${PROJECT_SOURCE_DIR}/kq9e/i18n.cpp)
+target_include_directories(test_i18n PRIVATE ${PROJECT_SOURCE_DIR}/kq9e)
+add_test(NAME i18n COMMAND test_i18n)
+
 # Settings save/load round-trip and filter-index clamp (needs SDL for key/gamepad name helpers).
+# app_settings.cpp translates the Controls/Video labels, so it needs i18n.cpp.
 if(TARGET SDL3::SDL3-static)
-    add_executable(test_settings test_settings.cpp ${PROJECT_SOURCE_DIR}/kq9e/app_settings.cpp)
+    add_executable(test_settings test_settings.cpp ${PROJECT_SOURCE_DIR}/kq9e/app_settings.cpp
+                   ${PROJECT_SOURCE_DIR}/kq9e/i18n.cpp)
     target_include_directories(test_settings PRIVATE ${PROJECT_SOURCE_DIR}/kq9e ${PROJECT_SOURCE_DIR}/runtime/include)
     target_link_libraries(test_settings PRIVATE SDL3::SDL3-static ntr_common)
     add_test(NAME settings COMMAND test_settings)
@@ -140,7 +147,8 @@ add_test(NAME update_check COMMAND test_update_check)
 # Relay list: parsing/validation, the on-disk cache, and the official/user merge (no network).
 if(TARGET SDL3::SDL3-static)
     add_executable(test_relays test_relays.cpp ${PROJECT_SOURCE_DIR}/kq9e/relay_directory.cpp
-                   ${PROJECT_SOURCE_DIR}/kq9e/http_client.cpp ${PROJECT_SOURCE_DIR}/kq9e/app_settings.cpp)
+                   ${PROJECT_SOURCE_DIR}/kq9e/http_client.cpp ${PROJECT_SOURCE_DIR}/kq9e/app_settings.cpp
+                   ${PROJECT_SOURCE_DIR}/kq9e/i18n.cpp)
     target_include_directories(test_relays PRIVATE ${PROJECT_SOURCE_DIR}/kq9e ${PROJECT_SOURCE_DIR}/runtime/include)
     # The relays.json published at the repo root must parse against this build's protocol version.
     target_compile_definitions(test_relays PRIVATE KQ9E_SHIPPED_RELAYS_JSON="${PROJECT_SOURCE_DIR}/relays.json")

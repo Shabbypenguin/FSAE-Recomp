@@ -180,7 +180,7 @@ grep -Fq "__attribute__((weak)) const size_t ps5_opengl_heap_size = ${heap_bytes
 # Do NOT copy headless.cpp or netplay/relay_main.cpp (they define their own main()).
 mkdir -p "$app/src/kq9e/netplay" "$app/src/kq9e/res"
 kq9e_cpp=(
-  app.cpp app_settings.cpp paths.cpp online_ui.cpp screen_filter.cpp setup.cpp cia.cpp
+  app.cpp app_settings.cpp i18n.cpp paths.cpp online_ui.cpp screen_filter.cpp setup.cpp cia.cpp
   ui_shot.cpp ui_theme.cpp console_ui.cpp rom_server.cpp kq9e_hooks.cpp module_loader.cpp update_check.cpp
   http_client.cpp relay_directory.cpp
   mods.cpp archive_patch.cpp

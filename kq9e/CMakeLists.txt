@@ -132,7 +132,7 @@ target_include_directories(kq9e_imgui PUBLIC ${KQ9E_IMGUI})
 target_compile_definitions(kq9e_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_link_libraries(kq9e_imgui PUBLIC SDL3::SDL3-static)
 
-add_executable(FourSwordsRecomp WIN32 app.cpp app_settings.cpp paths.cpp online_ui.cpp screen_filter.cpp setup.cpp cia.cpp ui_shot.cpp ui_theme.cpp console_ui.cpp rom_server.cpp kq9e_hooks.cpp module_loader.cpp
+add_executable(FourSwordsRecomp WIN32 app.cpp app_settings.cpp i18n.cpp paths.cpp online_ui.cpp screen_filter.cpp setup.cpp cia.cpp ui_shot.cpp ui_theme.cpp console_ui.cpp rom_server.cpp kq9e_hooks.cpp module_loader.cpp
                 ${KQ9E_ASSETS})
 target_compile_definitions(FourSwordsRecomp PRIVATE KQ9E_CONSOLE_UI_DEFAULT=$<BOOL:${KQ9E_CONSOLE_UI_DEFAULT}>)
 if(WIN32)

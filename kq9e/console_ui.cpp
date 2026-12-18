@@ -1,6 +1,8 @@
 #include "console_ui.hpp"
 
 #include "console_ui_logic.hpp"
+#include "i18n_common.hpp"
+#include "i18n_console.hpp"
 #include "imgui.h"
 #include <SDL3/SDL.h>
 #include "kq9e_version.h"
@@ -20,14 +22,26 @@ namespace kq9e::console_ui {
 namespace {
 constexpr float kPi=3.14159265358979323846f;
 constexpr ImU32 gold = IM_COL32(255, 226, 140, 255);
-constexpr std::array<const char*, 4> names{"PLAY", "ONLINE", "PREFERENCES", "QUIT"};
-constexpr std::array<const char*, 4> subtitles{
+// English keys, translated at draw time (the language can change while the app runs).
+constexpr std::array<const char*, 4> name_keys{"PLAY", "ONLINE", "PREFERENCES", "QUIT"};
+constexpr std::array<const char*, 4> subtitle_keys{
     "Begin your quest", "Rooms, relays and chat", "Video, audio, controls", "Leave the game"};
 LayoutStats g_layout_stats;
 InputSource g_input_source=InputSource::Keyboard;
 ControllerFamily g_controller_family=ControllerFamily::Generic;
 std::array<std::string,kq9e::BtnCount> g_keyboard_keys{};
 
+// Fills the single %s of a translated sentence. The specifier is part of the key, so every
+// translation keeps it in whatever position that language needs.
+std::string format_one(const char* fmt, std::string_view value) {
+    std::string out(fmt ? fmt : "");
+    const size_t at = out.find("%s");
+    if (at != std::string::npos) out.replace(at, 2, value);
+    return out;
+}
+
+// `key` names a DS button (also a settings.ini key) and stays English; only the labels shown on the
+// pill are translated: the PlayStation face symbols and the PS5 touchpad.
 std::string hint_label(const char* key) {
     const int slot = std::strcmp(key,"A")==0 ? kq9e::BtnA :
         std::strcmp(key,"B")==0 ? kq9e::BtnB : std::strcmp(key,"X")==0 ? kq9e::BtnX :
@@ -36,17 +50,18 @@ std::string hint_label(const char* key) {
         std::strcmp(key,"R")==0 ? kq9e::BtnR : -1;
     if(g_input_source!=InputSource::Gamepad && slot>=0 && !g_keyboard_keys[size_t(slot)].empty())
         return g_keyboard_keys[size_t(slot)];
-    if(slot==kq9e::BtnA) return std::string(button_label(g_controller_family,ConsoleButton::Confirm));
-    if(slot==kq9e::BtnB) return std::string(button_label(g_controller_family,ConsoleButton::Back));
-    if(slot==kq9e::BtnX) return std::string(button_label(g_controller_family,ConsoleButton::X));
-    if(slot==kq9e::BtnY) return std::string(button_label(g_controller_family,ConsoleButton::Y));
+    // button_label() returns literals ("Cross", "A", ...), so .data() is null-terminated.
+    if(slot==kq9e::BtnA) return tr(button_label(g_controller_family,ConsoleButton::Confirm).data());
+    if(slot==kq9e::BtnB) return tr(button_label(g_controller_family,ConsoleButton::Back).data());
+    if(slot==kq9e::BtnX) return tr(button_label(g_controller_family,ConsoleButton::X).data());
+    if(slot==kq9e::BtnY) return tr(button_label(g_controller_family,ConsoleButton::Y).data());
     if(slot==kq9e::BtnL) return g_controller_family==ControllerFamily::Xbox?"LB":
         g_controller_family==ControllerFamily::PlayStation?"L1":"L";
     if(slot==kq9e::BtnR) return g_controller_family==ControllerFamily::Xbox?"RB":
         g_controller_family==ControllerFamily::PlayStation?"R1":"R";
 #ifdef __PROSPERO__
     if(slot==kq9e::BtnSelect && g_input_source==InputSource::Gamepad &&
-       g_controller_family==ControllerFamily::PlayStation) return "Touchpad";
+       g_controller_family==ControllerFamily::PlayStation) return tr("Touchpad");
 #endif
     return key;
 }
@@ -150,10 +165,12 @@ void draw_setup_hints(ImDrawList* dl, ImVec2 origin, ImVec2 size, float s, bool 
     const std::string confirm=hint_label("A"), back=hint_label("B");
     const std::string left=g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnLeft];
     const std::string right=g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnRight];
+    const char* captions[3]={tr("Navigate"),
+        g_input_source==InputSource::Keyboard?tr("Select"):tr("Confirm"),
+        building?tr("Cancel"):tr("Quit")};
     const float nav_width=std::max(30*s,text_width(font,key_size,left.c_str()))+
         std::max(30*s,text_width(font,key_size,right.c_str()))+12*s+
-        text_width(font,text_size,"Navigate")+24*s;
-    const char* captions[3]={"Navigate",g_input_source==InputSource::Keyboard?"Select":"Confirm",building?"Cancel":"Quit"};
+        text_width(font,text_size,captions[0])+24*s;
     const std::string keys[3]={g_input_source==InputSource::Gamepad?confirm:hint_label("A"),
                                confirm,building?back:"Esc"};
     float x=origin.x+(size.x-(nav_width+230*s))*.5f,y=origin.y+size.y-std::max(24*s,size.y*0.05f);
@@ -167,7 +184,7 @@ void draw_setup_hints(ImDrawList* dl, ImVec2 origin, ImVec2 size, float s, bool 
         dl->AddText(font,text_size,{x,y-key_h+(key_h-text_size)*.5f},IM_COL32(239,225,185,255),caption);
         x+=text_width(font,text_size,caption)+24*s;
     };
-    group(g_input_source==InputSource::Gamepad?"D-pad":"Arrows",captions[0]);
+    group(g_input_source==InputSource::Gamepad?"D-pad":tr("Arrows"),captions[0]);
     group(keys[1],captions[1]);
     group(keys[2],captions[2]);
 }
@@ -198,9 +215,9 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
         const ImVec2 version_at(version_x,y0+56*s);
         const float available = std::max(0.f, version_x - (x0 + 300*s) - 8*s);
         if (portrait)
-            notice = "Update: " + notice.substr(notice.find_last_of(' ') + 1);
+            notice = format_one(tr("Update: %s"), notice.substr(notice.find_last_of(' ') + 1));
         else if (text_width(body_font, small_size, notice.c_str()) > available)
-            notice = "Update: " + notice.substr(notice.find_last_of(' ') + 1);
+            notice = format_one(tr("Update: %s"), notice.substr(notice.find_last_of(' ') + 1));
         const ImVec2 notice_at(std::max(x0+300*s,version_x-text_width(body_font,small_size,notice.c_str())-8*s),y0+56*s);
         check_text(g_layout_stats,origin,vp_max,body_font,small_size,notice_at,notice.c_str());
         text(dl,body_font,small_size,notice_at,IM_COL32(240,215,131,255),notice.c_str());
@@ -286,15 +303,17 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
             dl->AddPolyline(card_edge,8,IM_COL32(112,91,51,165),ImDrawFlags_Closed,1*s);
         }
         const ImU32 label=selected?gold:dark_text;
-        const ImVec2 title_pos=centered(ImVec2(cx,cy+17*s),cw,48*s,names[i],title_font,label_size);
-        check_text(g_layout_stats,origin,vp_max,title_font,label_size,title_pos,names[i]);
-        text(dl,title_font,label_size,title_pos,label,names[i]);
+        const char* card_name=tr(name_keys[size_t(i)]);
+        const char* card_subtitle=tr(subtitle_keys[size_t(i)]);
+        const ImVec2 title_pos=centered(ImVec2(cx,cy+17*s),cw,48*s,card_name,title_font,label_size);
+        check_text(g_layout_stats,origin,vp_max,title_font,label_size,title_pos,card_name);
+        text(dl,title_font,label_size,title_pos,label,card_name);
         line_icon(dl,i,ImVec2(cx+cw*.5f,cy+card_h*.64f),s,selected?gold:dark_text);
-        const float sub_w=text_width(body_font,subtitle_size,subtitles[i]);
+        const float sub_w=text_width(body_font,subtitle_size,card_subtitle);
         const ImVec2 subtitle_at(cx+(cw-sub_w)*.5f,cy+card_h-37*s);
-        check_text(g_layout_stats,origin,vp_max,body_font,subtitle_size,subtitle_at,subtitles[i]);
+        check_text(g_layout_stats,origin,vp_max,body_font,subtitle_size,subtitle_at,card_subtitle);
         text(dl,body_font,subtitle_size,subtitle_at,
-             selected?gold:dark_text,subtitles[i]);
+             selected?gold:dark_text,card_subtitle);
         if(selected && i==int(Item::Quit) && shown_quit_progress>0.f) {
             const float radius=43*s;
             dl->PathClear();
@@ -308,8 +327,9 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
 #ifdef __PROSPERO__
     touchpad_select = g_input_source==InputSource::Gamepad&&g_controller_family==ControllerFamily::PlayStation;
 #endif
-    const std::string chord="In game: R3 Online · Press L2+R2 Switch screen · Hold Start+"+
-        std::string(touchpad_select ? "Touchpad" : "Select")+" Back here";
+    const std::string chord=format_one(
+        tr("In game: R3 Online · Press L2+R2 Switch screen · Hold Start+%s Back here"),
+        touchpad_select ? tr("Touchpad") : "Select");
     const float chord_size=15*s, chord_w=text_width(body_font,chord_size,chord.c_str());
     const ImVec2 chord_at(x0+(w-chord_w)*.5f,y0+h-121*s);
     check_text(g_layout_stats,origin,vp_max,body_font,chord_size,chord_at,chord.c_str());
@@ -320,7 +340,7 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
     const std::string right_key=g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnRight];
     const std::string confirm=hint_label("A"),back=hint_label("B");
     const auto kw=[&](const std::string& value){return std::max(30*s,text_width(body_font,keysize,value.c_str())+12*s);};
-    const char* captions[]={"Navigate","Select","Back"};
+    const char* captions[]={tr("Navigate"),tr("Select"),tr("Back")};
     const float label_gap=5*s;
     const float group=(kw(left_key)+kw(right_key)+2*label_gap+text_width(body_font,textsize,captions[0])+28*s)+
         (kw(confirm)+label_gap+text_width(body_font,textsize,captions[1])+28*s)+
@@ -394,8 +414,9 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
     const ImU32 dark=IM_COL32(76,58,34,255), parchment=IM_COL32(226,208,166,255);
     draw_backdrop(dl,o,z,s);
     draw_compass_emblem(dl,{o.x+75*s,o.y+74*s},42*s);
-    text(dl,title,25*s,{o.x+119*s,o.y+58*s},IM_COL32(240,215,131,255),"PREFERENCES");
-    check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},title,25*s,{o.x+119*s,o.y+58*s},"PREFERENCES");
+    const char* heading=tr("PREFERENCES");
+    text(dl,title,25*s,{o.x+119*s,o.y+58*s},IM_COL32(240,215,131,255),heading);
+    check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},title,25*s,{o.x+119*s,o.y+58*s},heading);
     const float version_x=o.x+z.x-100*s;
     text(dl,body,14*s,{version_x,o.y+57*s},IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
     check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,14*s,{version_x,o.y+57*s},KQ9E_VERSION_STRING);
@@ -412,7 +433,7 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
                 SDL_OpenURL(std::string(update_url).c_str());
         }
     }
-    const char* tabs[]={"VIDEO","AUDIO","CONTROLS","GENERAL"};
+    const char* tabs[]={tr("VIDEO"),tr("AUDIO"),tr("CONTROLS"),tr("GENERAL")};
     const float tab_y=o.y+112*s, tab_h=38*s, gap=10*s;
     const float tab_ws[]={132*s,132*s,170*s,150*s};
     float total=0; for(float w:tab_ws) total+=w; total+=3*gap;
@@ -441,7 +462,7 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
     const ImVec2 md=ImGui::GetIO().MouseDelta;
     const bool moved=std::abs(md.x)>.1f||std::abs(md.y)>.1f;
     std::vector<ImVec4> row_bounds;
-    if(rows.empty()) text(dl,body,18*s,{px+34*s,py+35*s},dark,"No settings");
+    if(rows.empty()) text(dl,body,18*s,{px+34*s,py+35*s},dark,tr("No settings"));
     for(int i=state.scroll;i<row_end;++i) {
         const float ry=py+18*s+float(i-state.scroll)*row_h;
         const ImVec2 lo(row_x,ry),hi(row_x+row_w,ry+row_h-5*s);
@@ -524,7 +545,7 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
                    {px+28*s,py+ph-39*s},rows[selected_index].help.c_str());
     // Compact device-labelled footer hints.
     const std::string tab_l=hint_label("L"),tab_r=hint_label("R"),a=hint_label("A"),b=hint_label("B");
-    const char* captions[]={"Tabs","Navigate","Change","Back"};
+    const char* captions[]={tr("Tabs"),tr("Navigate"),tr("Change"),tr("Back")};
     const std::string keys[]={tab_l+"/"+tab_r,g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnUp]+"/"+g_keyboard_keys[kq9e::BtnDown],a,b};
     float fx=o.x+std::max(45*s,z.x*0.05f), fy=o.y+z.y-43*s;
     for(int i=0;i<4;++i) {
@@ -580,7 +601,7 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     ImDrawList* dl=ImGui::GetBackgroundDrawList();
     draw_backdrop(dl,origin,vp,s);
     draw_compass_emblem(dl,{origin.x+75*s,origin.y+74*s},42*s);
-    dl->AddText(font_title(),22*s,{origin.x+125*s,origin.y+58*s},IM_COL32(240,215,131,255),"ONLINE PLAY");
+    dl->AddText(font_title(),22*s,{origin.x+125*s,origin.y+58*s},IM_COL32(240,215,131,255),tr("ONLINE PLAY"));
     dl->AddText(font_body(),14*s,{origin.x+vp.x-90*s,origin.y+55*s},IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
     ImGui::SetNextWindowPos({origin.x+36*s,origin.y+112*s},ImGuiCond_Always);
     ImGui::SetNextWindowSize({vp.x-72*s,vp.y-bottom_inset-origin.y-112*s-16*s},ImGuiCond_Always);
@@ -595,7 +616,9 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     ImGui::Begin("##console-room",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoBackground);
     ImGui::SetWindowFontScale(widget_font_scale(s));
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(239,225,185,255));
-    ImGui::Text("%s    %s%s",snapshot.room_name.c_str(),snapshot.is_host?"Host  ·  ":"",snapshot.group_started?"In game":"Waiting for players");
+    const std::string host_tag=snapshot.is_host?std::string(tr("Host"))+"  ·  ":std::string();
+    ImGui::Text("%s    %s%s",snapshot.room_name.c_str(),host_tag.c_str(),
+                snapshot.group_started?tr("In game"):tr("Waiting for players"));
     ImGui::Separator(); const float half=(ImGui::GetContentRegionAvail().x-10*s)/2;
     const float panel_h=std::max(150*s,ImGui::GetContentRegionAvail().y-76*s);
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(76,58,34,255));
@@ -607,7 +630,7 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
       const float barh=lh+8*s;
       ImGui::GetWindowDrawList()->AddRectFilled({p.x,p.y},{p.x+ImGui::GetContentRegionAvail().x,p.y+barh},IM_COL32(201,176,113,150));
       ImGui::GetWindowDrawList()->AddText(font_body(),ImGui::GetFontSize(),
-          ImVec2(p.x+8*s,p.y+(barh-lh)*.5f),IM_COL32(140,102,30,255),"SEATS");
+          ImVec2(p.x+8*s,p.y+(barh-lh)*.5f),IM_COL32(140,102,30,255),tr("SEATS"));
       ImGui::Dummy(ImVec2(0,barh)); }
     ImGui::Separator();
     int seat_row=0;
@@ -624,7 +647,10 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
                  7*s,IM_COL32(c.r,c.g,c.b,255));
         ImGui::SameLine();
         const std::string ping=seat.ping_ms<0?"—":std::to_string(seat.ping_ms)+" ms";
-        ImGui::Text("%s%s%s  ·  %s  ·  %s",seat.name.c_str(),seat.is_you?" (You)":"",seat.host?" [Host]":"",ping.c_str(),seat.link==2?"direct":"relay");
+        const std::string you=seat.is_you?" ("+std::string(tr("You"))+")":std::string();
+        const std::string host_mark=seat.host?" ["+std::string(tr("Host"))+"]":std::string();
+        ImGui::Text("%s%s%s  ·  %s  ·  %s",seat.name.c_str(),you.c_str(),host_mark.c_str(),ping.c_str(),
+                    seat.link==2?tr("direct"):tr("relay"));
     }
     ImGui::PopStyleColor(2); ImGui::EndChild(); ImGui::PopStyleColor(); if(portrait) ImGui::Spacing(); else ImGui::SameLine();
     ImGui::BeginChild("##chat",portrait?ImVec2(0,panel_h):ImVec2(half,panel_h),true);
@@ -636,7 +662,7 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
       const float barh=lh+8*s;
       ImGui::GetWindowDrawList()->AddRectFilled({p.x,p.y},{p.x+ImGui::GetContentRegionAvail().x,p.y+barh},IM_COL32(201,176,113,150));
       ImGui::GetWindowDrawList()->AddText(font_body(),ImGui::GetFontSize(),
-          ImVec2(p.x+8*s,p.y+(barh-lh)*.5f),IM_COL32(140,102,30,255),"CHAT");
+          ImVec2(p.x+8*s,p.y+(barh-lh)*.5f),IM_COL32(140,102,30,255),tr("CHAT"));
       ImGui::Dummy(ImVec2(0,barh)); }
     ImGui::Separator();
     ImGui::BeginChild("##chat-lines",ImVec2(0,-ImGui::GetFrameHeightWithSpacing()-4*s),false);
@@ -675,25 +701,28 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
         ImDrawList* draw=ImGui::GetWindowDrawList();
         draw->AddRectFilled(min,max,IM_COL32(238,224,186,255),4*s);
         draw->AddRect(min,max,IM_COL32(186,145,55,255),4*s,0,1*s);
-        const std::string prompt="Press "+hint_label("X")+" to chat";
+        const std::string prompt=format_one(tr("Press %s to chat"),hint_label("X"));
         draw->AddText(ImVec2(min.x+10*s,min.y+(max.y-min.y-ImGui::GetTextLineHeight())*.5f),
                       IM_COL32(76,58,34,255),prompt.c_str());
     }
     ImGui::PopStyleVar(); ImGui::PopStyleColor(3); ImGui::EndChild(); ImGui::PopStyleColor();
     ImGui::Separator(); ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(194,181,139,255));
-    ImGui::TextDisabled("In game: use the game's multiplayer menu to create or join a group.");
+    ImGui::TextDisabled("%s",tr("In game: use the game's multiplayer menu to create or join a group."));
     ImGui::PopStyleColor();
+    // key: the DS button (English, also a settings.ini key); label: the English caption key.
     struct RoomHint { const char* key; const char* label; };
     const RoomHint hints[]={{"A","Launch game"},{"X","Chat"},{"Y","Leave room"},{"B","Home"},{"Prefs","Prefs"}};
+    std::array<const char*,5> captions{};
     const float hint_h=30*s,key_size=15*s,label_size=17*s,gap=6*s,group_gap=22*s;
     float total_w=0.f;
     std::array<float,5> pill_widths{},label_widths{};
     std::array<std::string,5> labels{};
     for(size_t i=0;i<std::size(hints);++i) {
         labels[i]=std::strcmp(hints[i].key,"Prefs")==0 ? prefs_hint_label() : hint_label(hints[i].key);
+        captions[i]=tr(hints[i].label);
         const ImVec2 measured=font_body()->CalcTextSizeA(key_size,FLT_MAX,0.f,labels[i].c_str());
         pill_widths[i]=std::max(28.f*s,measured.x+12*s);
-        label_widths[i]=text_width(font_body(),label_size,hints[i].label);
+        label_widths[i]=text_width(font_body(),label_size,captions[i]);
         total_w+=pill_widths[i]+gap+label_widths[i]+(i+1<std::size(hints)?group_gap:0.f);
     }
     const ImVec2 footer_at=ImGui::GetCursorScreenPos();
@@ -710,7 +739,7 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
                     IM_COL32(240,215,131,255),labels[i].c_str());
         dl->AddText(font_body(),label_size,
                     {at.x+pill.x+gap,at.y+(pill.y-label_size)*.5f},
-                    IM_COL32(239,225,185,255),hints[i].label);
+                    IM_COL32(239,225,185,255),captions[i]);
         hint_x+=pill.x+gap+label_widths[i]+group_gap;
     }
     ImGui::Dummy(ImVec2(footer_w,hint_h));
@@ -784,21 +813,23 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
             ++stats.text_outside;
         bounds.emplace_back(lo,hi);
     };
-    const char* heading = state.dialog == OnlineDialog::LeaveRoom ? "LEAVE ROOM?" :
+    const char* heading = tr(state.dialog == OnlineDialog::LeaveRoom ? "LEAVE ROOM?" :
         state.dialog == OnlineDialog::Relays ? "RELAYS" :
         state.dialog == OnlineDialog::RelayForm ? (state.edit_index<0 ? "ADD RELAY" : "EDIT RELAY") :
         state.dialog == OnlineDialog::CreateRoom ? "CREATE ROOM" :
-        state.dialog == OnlineDialog::DeleteRelay ? "DELETE RELAY?" : "PASSWORD";
+        state.dialog == OnlineDialog::DeleteRelay ? "DELETE RELAY?" : "PASSWORD");
     ImGui::TextColored(ImVec4(.39f,.29f,.12f,1.f), "%s", heading); record();
     ImGui::Separator(); record();
+    // key: the DS button (English); label: the English caption key, translated here.
     const auto footer_key = [&](const char* key, const char* label) {
         ImGui::SameLine(0,8.f*scale);
         const ImVec2 at=ImGui::GetCursorScreenPos();
         const std::string shown=hint_label(key);
+        const char* caption=tr(label);
         const float key_size=12.f*scale;
         const float caption_size=13.f*scale;
         const ImVec2 ts=font_body()->CalcTextSizeA(key_size,FLT_MAX,0.f,shown.c_str());
-        const ImVec2 cap_ts=font_body()->CalcTextSizeA(caption_size,FLT_MAX,0.f,label);
+        const ImVec2 cap_ts=font_body()->CalcTextSizeA(caption_size,FLT_MAX,0.f,caption);
         const ImVec2 size(std::max(28.f*scale,ts.x+12.f*scale),24.f*scale);
         ImDrawList* draw=ImGui::GetWindowDrawList();
         draw->AddRectFilled(at,ImVec2(at.x+size.x,at.y+size.y),IM_COL32(49,79,53,255),4.f*scale);
@@ -810,7 +841,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         ImGui::SameLine(0,6.f*scale);
         const ImVec2 cap_at=ImGui::GetCursorScreenPos();
         draw->AddText(font_body(),caption_size,ImVec2(cap_at.x,cap_at.y+(size.y-cap_ts.y)*.5f),
-                      IM_COL32(239,225,185,255),label);
+                      IM_COL32(239,225,185,255),caption);
         ImGui::Dummy(ImVec2(cap_ts.x,size.y));
         record();
     };
@@ -826,58 +857,61 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
             const auto& relay=snapshot.relays[i];
             const bool selected=int(i)==state.selection;
             const std::string label=(selected?"> ":"  ")+relay.name+"    "+relay.host+":"+std::to_string(relay.port)+
-                (int(i)==snapshot.relay_index?"   Default":"")+(relay.official?"   Official":"");
+                (int(i)==snapshot.relay_index?"   "+std::string(tr("Default")):std::string())+
+                (relay.official?"   "+std::string(tr("Official")):std::string());
             ImGui::PushStyleColor(ImGuiCol_Text,selected?IM_COL32(255,232,165,255):IM_COL32(76,58,34,255));
             if(ImGui::Selectable(label.c_str(),selected,0,ImVec2(0,34.f*scale))) state.selection=int(i);
             ImGui::PopStyleColor();
             record();
         }
-        if(snapshot.relays.empty()) { ImGui::TextDisabled("No saved relays."); record(); }
+        if(snapshot.relays.empty()) { ImGui::TextDisabled("%s",tr("No saved relays.")); record(); }
         ImGui::PopStyleColor(3);
         ImGui::EndChild();
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
         footer_key("A","Use"); footer_key("X","Add"); footer_key("Y","Edit");
         footer_key("Start","Delete"); footer_key("B","Back");
     } else if(state.dialog == OnlineDialog::RelayForm) {
-        ImGui::TextUnformatted("Name"); record();
+        ImGui::TextUnformatted(tr("Name")); record();
         if(state.focus==0&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1); ImGui::InputText("##relay-name",state.relay_name.data(),state.relay_name.size()); record(); state.field_active|=ImGui::IsItemActive();
-        ImGui::TextUnformatted("Address"); record();
+        ImGui::TextUnformatted(tr("Address")); record();
         if(state.focus==1&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1); ImGui::InputText("##relay-address",state.relay_host.data(),state.relay_host.size()); record(); state.field_active|=ImGui::IsItemActive();
-        ImGui::TextUnformatted("Port"); record();
+        ImGui::TextUnformatted(tr("Port")); record();
         if(state.focus==2&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1); ImGui::InputText("##relay-port",state.relay_port.data(),state.relay_port.size(),ImGuiInputTextFlags_CharsDecimal); record(); state.field_active|=ImGui::IsItemActive();
         state.applied_focus=state.focus;
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
-        ImGui::Text("Tab / Up-Down: field"); record(); footer_key("A","Save"); footer_key("B","Cancel");
+        ImGui::Text("%s",tr("Tab / Up-Down: field")); record(); footer_key("A","Save"); footer_key("B","Cancel");
     } else if(state.dialog == OnlineDialog::LeaveRoom) {
-        ImGui::TextUnformatted("Leave this room?"); record();
+        ImGui::TextUnformatted(tr("Leave this room?")); record();
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing(); footer_key("A","Leave"); footer_key("B","Cancel");
     } else if(state.dialog == OnlineDialog::DeleteRelay) {
         const std::string relay_name=state.selection>=0&&state.selection<int(snapshot.relays.size())
-            ? snapshot.relays[size_t(state.selection)].name : std::string("this relay");
-        ImGui::Text("Delete \"%s\"?",relay_name.c_str()); record();
+            ? snapshot.relays[size_t(state.selection)].name : std::string(tr("this relay"));
+        ImGui::Text(tr("Delete \"%s\"?"),relay_name.c_str()); record();
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing(); footer_key("A","Delete"); footer_key("B","Cancel");
     } else if(state.dialog == OnlineDialog::CreateRoom) {
-        ImGui::TextUnformatted("Room name"); record();
+        ImGui::TextUnformatted(tr("Room name")); record();
         if(state.focus==0&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1); ImGui::InputText("##room-name",state.room_name.data(),state.room_name.size()); record(); state.field_active|=ImGui::IsItemActive();
-        ImGui::TextUnformatted("Password (blank = open)"); record();
+        ImGui::TextUnformatted(tr("Password (blank = open)")); record();
         if(state.focus==1&&state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1); ImGui::InputText("##room-password",state.password.data(),state.password.size(),ImGuiInputTextFlags_Password); record(); state.field_active|=ImGui::IsItemActive();
         state.applied_focus=state.focus;
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
         footer_key("A","Create"); footer_key("B","Cancel");
     } else {
-        ImGui::TextUnformatted("Password"); record();
+        ImGui::TextUnformatted(tr("Password")); record();
         if(state.applied_focus!=state.focus) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1); ImGui::InputText("##join-password",state.password.data(),state.password.size(),ImGuiInputTextFlags_Password); record(); state.field_active|=ImGui::IsItemActive();
         state.applied_focus=state.focus;
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
         footer_key("A","Join"); footer_key("B","Cancel");
     }
-    if(!state.error.empty()) { ImGui::TextColored(ImVec4(.55f,.18f,.12f,1.f),"%s",state.error.c_str()); record(); }
+    // Notices arrive as finished sentences from the caller: looked up by their English text here, so
+    // the module that produces one only has to add its key to a translation table.
+    if(!state.error.empty()) { ImGui::TextColored(ImVec4(.55f,.18f,.12f,1.f),"%s",tr(state.error.c_str())); record(); }
     for(size_t i=0;i<bounds.size();++i) for(size_t j=i+1;j<bounds.size();++j) {
         const auto& a=bounds[i]; const auto& b=bounds[j];
         if(a.first.x<b.second.x&&a.second.x>b.first.x&&a.first.y<b.second.y&&a.second.y>b.first.y) ++stats.overlaps;
@@ -896,16 +930,16 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     draw_backdrop(dl,o,z,s);
     draw_compass_emblem(dl,ImVec2(o.x+75*s,o.y+74*s),42*s);
     ImFont* title=font_title(); ImFont* body=font_body();
-    text(dl,title,25*s,ImVec2(o.x+119*s,o.y+58*s),IM_COL32(240,215,131,255),"ONLINE PLAY");
+    text(dl,title,25*s,ImVec2(o.x+119*s,o.y+58*s),IM_COL32(240,215,131,255),tr("ONLINE PLAY"));
     text(dl,body,14*s,ImVec2(o.x+z.x-90*s,o.y+57*s),IM_COL32(220,198,125,255),KQ9E_VERSION_STRING);
     dl->AddLine(ImVec2(o.x+70*s,o.y+116*s),ImVec2(o.x+z.x-70*s,o.y+116*s),IM_COL32(211,180,85,85),s);
     const std::string relay=snapshot.relay_name+" ("+snapshot.relay_addr+")";
     text(dl,body,18*s,ImVec2(o.x+90*s,o.y+145*s),IM_COL32(244,224,174,255),relay.c_str());
     const RelayState relay_status=relay_state(snapshot.relay_ok,snapshot.relay_failed,
                                               snapshot.relay_heard,snapshot.relay_silent_ms);
-    const char* state=relay_status==RelayState::Connected?"Connected":
-        relay_status==RelayState::Connecting?"Connecting…":
-        snapshot.relay_failed&&!snapshot.relay_error.empty()?snapshot.relay_error.c_str():"Unreachable";
+    const char* state=relay_status==RelayState::Connected?tr("Connected"):
+        relay_status==RelayState::Connecting?tr("Connecting…"):
+        snapshot.relay_failed&&!snapshot.relay_error.empty()?tr(snapshot.relay_error.c_str()):tr("Unreachable");
     text(dl,body,16*s,ImVec2(o.x+z.x-220*s,o.y+147*s),
          relay_status==RelayState::Unreachable?IM_COL32(230,130,110,255):IM_COL32(190,205,155,255),state);
     const float x=o.x+80*s, width=z.x-160*s, top=o.y+215*s;
@@ -914,7 +948,7 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
     dl->AddRectFilled({x+1*s,top+1*s},{x+width-1*s,top+header_h},IM_COL32(174,151,99,255),8*s);
     dl->AddLine({x+8*s,top+header_h},{x+width-8*s,top+header_h},IM_COL32(112,91,51,210),1.5f*s);
     const float cols[] = {x+20*s, x+width*.40f, x+width*.60f, x+width*.74f};
-    const char* headers[] = {"Room", "Host", "Players", "Status"};
+    const char* headers[] = {tr("Room"), tr("Host"), tr("Players"), tr("Status")};
     for (int i=0;i<4;++i) text(dl,body,15*s,ImVec2(cols[i],top+14*s),IM_COL32(86,67,37,255),headers[i]);
     const float rh=56*s;
     for(size_t i=0;i<snapshot.rooms.size();++i) {
@@ -931,16 +965,17 @@ void draw_online(const OnlineSnapshot& snapshot, int& selection) {
         text(dl,body,15*s,ImVec2(cols[1],y+15*s),IM_COL32(86,67,37,255),r.host.c_str());
         const std::string players=std::to_string(r.players)+"/"+std::to_string(r.max_players);
         text(dl,body,15*s,ImVec2(cols[2],y+15*s),IM_COL32(86,67,37,255),players.c_str());
-        const char* status=r.playing?"In game":r.locked?"Locked":"Open";
+        const char* status=r.playing?tr("In game"):r.locked?tr("Locked"):tr("Open");
         text(dl,body,15*s,ImVec2(cols[3],y+15*s),IM_COL32(86,67,37,255),status);
     }
     if(snapshot.rooms.empty())
-        text(dl,body,18*s,ImVec2(x+26*s,top+70*s),IM_COL32(86,67,37,255),"No rooms yet: create one.");
+        text(dl,body,18*s,ImVec2(x+26*s,top+70*s),IM_COL32(86,67,37,255),tr("No rooms yet: create one."));
+    // Notices arrive as finished sentences from the caller: looked up by their English text here.
     const std::string message=!snapshot.notice.empty()?snapshot.notice:snapshot.relay_error;
     if(!message.empty()) text(dl,body,14*s,ImVec2(x,top+width*.0f+std::min(440*s,float(snapshot.rooms.size())*rh+65*s)),
-                               IM_COL32(177,166,112,255),message.c_str());
+                               IM_COL32(177,166,112,255),tr(message.c_str()));
     const float keyh=28*s,text_size=15*s;
-    const char* labels[]={"Join","Back","Refresh","Relays","Create","Prefs"};
+    const char* labels[]={tr("Join"),tr("Back"),tr("Refresh"),tr("Relays"),tr("Create"),tr("Prefs")};
     const std::string keys[]={hint_label("A"),hint_label("B"),
         hint_label(std::string(refresh_hint(g_input_source)).c_str()),
         hint_label("X"),hint_label("Y"),prefs_hint_label()};

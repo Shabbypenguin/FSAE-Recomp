@@ -197,6 +197,42 @@ int main() {
         CHECK(kq9e::load_settings(path).language == expected);
     }
 
+    // The interface language: its own key, its own default, and the same 1..5 clamp.
+    CHECK(defaults.ui_language == 1);
+    {
+        kq9e::Settings s;
+        s.language = 2;
+        s.ui_language = 4;
+        CHECK(kq9e::save_settings(path, s));
+        const kq9e::Settings loaded = kq9e::load_settings(path);
+        CHECK(loaded.language == 2);
+        CHECK(loaded.ui_language == 4);
+    }
+    write_text(path, "[general]\npause_in_menus = 1\n");
+    CHECK(kq9e::load_settings(path).ui_language == 1);
+    CHECK(kq9e::load_settings(path, 1, 3).ui_language == 3);
+    CHECK(kq9e::load_settings(path, 1, 9).ui_language == 1);   // out of range -> English
+    CHECK(kq9e::load_settings(path, 5).language == 5);         // the game language is independent
+    CHECK(kq9e::load_settings(path, 5).ui_language == 1);
+    for (const auto& [value, expected] : {std::pair{-1, 1}, std::pair{0, 1},
+                                          std::pair{6, 5}, std::pair{999, 5}}) {
+        write_text(path, "[general]\nui_language = " + std::to_string(value) + "\n");
+        CHECK(kq9e::load_settings(path).ui_language == expected);
+    }
+
+    // KQ9E_UI_LANGUAGE: language tags and firmware ids, anything else ignored.
+    CHECK(kq9e::parse_ui_language_env(nullptr) == std::nullopt);
+    CHECK(kq9e::parse_ui_language_env("") == std::nullopt);
+    CHECK(kq9e::parse_ui_language_env("ja") == std::nullopt);
+    CHECK(kq9e::parse_ui_language_env("6") == std::nullopt);
+    CHECK(kq9e::parse_ui_language_env("en") == 1);
+    CHECK(kq9e::parse_ui_language_env("FR") == 2);
+    CHECK(kq9e::parse_ui_language_env(" de ") == 3);
+    CHECK(kq9e::parse_ui_language_env("it") == 4);
+    CHECK(kq9e::parse_ui_language_env("es") == 5);
+    for (uint8_t id = 1; id <= 5; ++id)
+        CHECK(kq9e::parse_ui_language_env(std::to_string(id).c_str()) == id);
+
     std::error_code ec;
     fs::remove_all(dir, ec);
 

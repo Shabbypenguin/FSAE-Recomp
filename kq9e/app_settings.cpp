@@ -4,6 +4,7 @@
 #include <fstream>
 #include <map>
 
+#include "i18n_common.hpp"  // also registers the shared table whose keys this file translates
 #include "ntr/runtime.hpp"
 #include "screen_filter.hpp"
 
@@ -91,10 +92,10 @@ const ButtonInfo& button_info(int b) { return kButtons[b]; }
 
 const char* layout_name(Layout l) {
     switch (l) {
-    case Layout::SideBySide: return "Side by side";
-    case Layout::Single: return "Single screen";
-    case Layout::LargeSmall: return "Large + small";
-    default: return "Stacked";
+    case Layout::SideBySide: return tr("Side by side");
+    case Layout::Single: return tr("Single screen");
+    case Layout::LargeSmall: return tr("Large + small");
+    default: return tr("Stacked");
     }
 }
 
@@ -140,6 +141,7 @@ PadFamily pad_family(SDL_GamepadType t) {
     }
 }
 
+// Brand names, also used in a diagnostic log line: not translated.
 const char* pad_family_name(PadFamily f) {
     switch (f) {
     case PadFamily::Xbox: return "Xbox";
@@ -191,34 +193,38 @@ constexpr FamilyNames kNames[] = {
 
 }  // namespace
 
+// Shown on the Controls page, so translated at use time. Names printed on the hardware (Start,
+// Options, View, Menu, Share, Capture, LB, L1, ZL, Home, PS button, ...) have no table entry and come
+// back unchanged; the descriptive ones (triggers, stick presses, face positions, D-pad) are in
+// i18n_common.hpp. pad_input_name() is an SDL settings.ini token and stays English.
 std::string pad_input_label(PadInput p, PadFamily f) {
     const FamilyNames& n = kNames[int(f)];
-    if (p.kind == PadInput::Trigger) return p.index == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? n.lt : n.rt;
-    if (p.kind != PadInput::Button) return "(none)";
+    if (p.kind == PadInput::Trigger) return tr(p.index == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? n.lt : n.rt);
+    if (p.kind != PadInput::Button) return tr("(none)");
     switch (p.index) {
     case SDL_GAMEPAD_BUTTON_SOUTH:
     case SDL_GAMEPAD_BUTTON_EAST:
     case SDL_GAMEPAD_BUTTON_WEST:
     case SDL_GAMEPAD_BUTTON_NORTH:
         if (f != PadFamily::Generic)
-            if (const char* l = face_label(f, p.index)) return l;
-        return p.index == SDL_GAMEPAD_BUTTON_SOUTH  ? "Bottom face button"
-               : p.index == SDL_GAMEPAD_BUTTON_EAST ? "Right face button"
-               : p.index == SDL_GAMEPAD_BUTTON_WEST ? "Left face button"
-                                                    : "Top face button";
-    case SDL_GAMEPAD_BUTTON_BACK: return n.back;
-    case SDL_GAMEPAD_BUTTON_GUIDE: return n.guide;
-    case SDL_GAMEPAD_BUTTON_START: return n.start;
-    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return n.ls;
-    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return n.rs;
-    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return n.lb;
-    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return n.rb;
-    case SDL_GAMEPAD_BUTTON_MISC1: return n.misc1;
-    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return n.touchpad;
-    case SDL_GAMEPAD_BUTTON_DPAD_UP: return "D-pad Up";
-    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return "D-pad Down";
-    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "D-pad Left";
-    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "D-pad Right";
+            if (const char* l = face_label(f, p.index)) return tr(l);
+        return tr(p.index == SDL_GAMEPAD_BUTTON_SOUTH  ? "Bottom face button"
+                  : p.index == SDL_GAMEPAD_BUTTON_EAST ? "Right face button"
+                  : p.index == SDL_GAMEPAD_BUTTON_WEST ? "Left face button"
+                                                       : "Top face button");
+    case SDL_GAMEPAD_BUTTON_BACK: return tr(n.back);
+    case SDL_GAMEPAD_BUTTON_GUIDE: return n.guide;  // Guide / Xbox button / PS button / Home
+    case SDL_GAMEPAD_BUTTON_START: return tr(n.start);
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return tr(n.ls);
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return tr(n.rs);
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return tr(n.lb);
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return tr(n.rb);
+    case SDL_GAMEPAD_BUTTON_MISC1: return tr(n.misc1);
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return tr(n.touchpad);
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return tr("D-pad Up");
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return tr("D-pad Down");
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return tr("D-pad Left");
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return tr("D-pad Right");
     default: return pad_input_name(p);
     }
 }
@@ -244,9 +250,11 @@ void Settings::reset_pad() {
     swap_pad = {PadInput::Button, SDL_GAMEPAD_BUTTON_RIGHT_STICK};
 }
 
-Settings load_settings(const std::filesystem::path& path, uint8_t default_language) {
+Settings load_settings(const std::filesystem::path& path, uint8_t default_language,
+                       uint8_t default_ui_language) {
     Settings s;
     s.language = default_language >= 1 && default_language <= 5 ? default_language : 1;
+    s.ui_language = default_ui_language >= 1 && default_ui_language <= 5 ? default_ui_language : 1;
     bool relays_read = false;  // the file's relay list replaces the defaults
     std::ifstream in(path);
     std::string line, section;
@@ -303,6 +311,7 @@ Settings load_settings(const std::filesystem::path& path, uint8_t default_langua
             if (key == "pause_in_menus") s.pause_in_menus = to_bool(val, s.pause_in_menus);
             else if (key == "console_ui") s.console_ui = to_bool(val, s.console_ui);
             else if (key == "language") s.language = uint8_t(to_int(val, s.language, 1, 5));
+            else if (key == "ui_language") s.ui_language = uint8_t(to_int(val, s.ui_language, 1, 5));
         } else if (section == "online") {
             // relay = name | host | port   (one line per saved relay)
             if (key == "name" && valid_utf8(val)) s.player_name = truncate_utf8(val, 16);
@@ -346,7 +355,7 @@ bool save_settings(const std::filesystem::path& path, const Settings& s) {
         if (!out) return false;
         out << "# Four Swords Recomp preferences (also editable in the program: Preferences menu)\n\n";
         out << "[general]\npause_in_menus = " << s.pause_in_menus << "\nconsole_ui = " << s.console_ui
-            << "\nlanguage = " << int(s.language) << "\n\n";
+            << "\nlanguage = " << int(s.language) << "\nui_language = " << int(s.ui_language) << "\n\n";
         // Official relays (from the project's relay list) are written first and read back read-only;
         // relay_index counts through the file's entries in that order.
         std::vector<const Settings::Relay*> ordered;
@@ -394,6 +403,18 @@ std::optional<bool> parse_console_ui_env(const char* value) {
     const std::string v = trim(value);
     if (v == "1" || v == "true" || v == "on") return true;
     if (v == "0" || v == "false" || v == "off") return false;
+    return std::nullopt;
+}
+
+std::optional<uint8_t> parse_ui_language_env(const char* value) {
+    if (!value) return std::nullopt;
+    std::string v = trim(value);
+    for (char& c : v) c = char(c | 0x20);  // ASCII tags only
+    if (v == "en" || v == "1") return uint8_t(1);
+    if (v == "fr" || v == "2") return uint8_t(2);
+    if (v == "de" || v == "3") return uint8_t(3);
+    if (v == "it" || v == "4") return uint8_t(4);
+    if (v == "es" || v == "5") return uint8_t(5);
     return std::nullopt;
 }
 
