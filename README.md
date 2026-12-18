@@ -15,15 +15,6 @@ and compiled on your PC, not emulated.
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-## Starting a DS/DSi recompilation? Start here
-
-If you're an AI coding agent or an experienced engineer looking for a worked example of
-recompilation for a DSiWare title, this repository is worth reading as a starting point: both
-the ARM9 and the ARM7 are recompiled, with the recompiled ARM7 running alongside the ARM9.
-[docs/RECOMP_FORKING.md](docs/RECOMP_FORKING.md) covers where this project came from, the
-pitfalls that cost time here, what is specific to Four Swords, what transfers to other DS/DSi
-recompilation projects, and where to start.
-
 ## You need your own copy of the game
 
 This repository contains **no** game code, no game data and no keys. The program asks
@@ -61,6 +52,31 @@ without saving, for screenshots and tests. The interface is fully translated: co
 
 If your dump fails these checks it is not one of the supported regional DSiWare releases,
 or it is encrypted in a form where its header cannot be read.
+
+## PS5 (beta)
+
+Title `PPSA98002` ("Four Swords Recomp"). `ps5/build-title.sh` assembles the title inside the
+`pokemmo-ps5-buildenv` image (uses SDL3 3.4.18 headers; runs `ps5/gen_sources.py` to
+reproduce CMake-generated files without cmake; builds the frontend, engine, melonDS and
+TinyCC for the PS5 toolchain). Output: `build/ps5/PPSA98002/dist/PPSA98002/`
+(`eboot.bin`, `sce_module/libc.prx`, `sce_sys/param.json|icon0.png|pic0.dds|pic1.dds|keystone`),
+packaged as an FPKG with `fpkg-cli` (`fpkg-cli build --source build/ps5/PPSA98002/dist/PPSA98002 --output <dir>`).
+`ps5/sdl3_shim/` provides the PS5 SDL3 compatibility layer (core/window/timers/events/gamepad
+via scePad/DualSense touchpad, GL-backed SDL_Renderer on ps5-opengl EGL/GL 3.3 core, audio
+stream over sceAudioOut, and libc compatibility shims). `ps5/branding/keystone` is a
+generated placeholder (not a Sony key).
+
+On-console flow: you upload your own ROM through a small HTTP page served by the app on the
+LAN (port 8099: `/` upload page, `PUT /upload/<name>`, `/log`, `/debug`; module
+`kq9e/rom_server.*`). The setup screen (console-UI styled in console mode) validates the
+ROM, recompiles it on the console, and compiles the generated C in memory with vendored
+TinyCC (`third_party/tinycc`); no PC toolchain is needed. On FPKG installs the app's
+writable folder is `/download0/root/fsaerecomp/` (no directory listing available there;
+logs/uploads use fixed file names and a `latest.txt` manifest).
+
+The title builds, installs and runs on a PS5 (fw 13.60, kstuff), boots into gameplay,
+and has verified online rooms (create/join, chat) and a PC joining the PS5's room for a
+two-player session over the relay. It is a beta port, not a final release.
 
 ## How to play
 
@@ -108,31 +124,6 @@ rebuilds it once from the kept ROM copy (`game/rom.nds`), with no need to choose
 again. If that copy is missing, run Setup with your dump again — `--setup-only` (below)
 is the unattended path. A startup mismatch is reported as a message, not a crash.
 
-## PS5 (beta)
-
-Title `PPSA98002` ("Four Swords Recomp"). `ps5/build-title.sh` assembles the title inside the
-`pokemmo-ps5-buildenv` image (uses SDL3 3.4.18 headers; runs `ps5/gen_sources.py` to
-reproduce CMake-generated files without cmake; builds the frontend, engine, melonDS and
-TinyCC for the PS5 toolchain). Output: `build/ps5/PPSA98002/dist/PPSA98002/`
-(`eboot.bin`, `sce_module/libc.prx`, `sce_sys/param.json|icon0.png|pic0.dds|pic1.dds|keystone`),
-packaged as an FPKG with `fpkg-cli` (`fpkg-cli build --source build/ps5/PPSA98002/dist/PPSA98002 --output <dir>`).
-`ps5/sdl3_shim/` provides the PS5 SDL3 compatibility layer (core/window/timers/events/gamepad
-via scePad/DualSense touchpad, GL-backed SDL_Renderer on ps5-opengl EGL/GL 3.3 core, audio
-stream over sceAudioOut, and libc compatibility shims). `ps5/branding/keystone` is a
-generated placeholder (not a Sony key).
-
-On-console flow: you upload your own ROM through a small HTTP page served by the app on the
-LAN (port 8099: `/` upload page, `PUT /upload/<name>`, `/log`, `/debug`; module
-`kq9e/rom_server.*`). The setup screen (console-UI styled in console mode) validates the
-ROM, recompiles it on the console, and compiles the generated C in memory with vendored
-TinyCC (`third_party/tinycc`); no PC toolchain is needed. On FPKG installs the app's
-writable folder is `/download0/root/fsaerecomp/` (no directory listing available there;
-logs/uploads use fixed file names and a `latest.txt` manifest).
-
-The title builds, installs and runs on a PS5 (fw 13.60, kstuff), boots into gameplay,
-and has verified online rooms (create/join, chat) and a PC joining the PS5's room for a
-two-player session over the relay. It is a beta port, not a final release.
-
 ## Controls
 
 Keyboard and gamepad are both supported, and every binding can be changed in the
@@ -154,96 +145,59 @@ console Online page, pressing `L2`+`R2` switches between the two screens (persis
 cleanly, so peers are told). `Select` and `Start` on their own stay game buttons. Opening the
 launcher while joined in game holds the other players until you close it.
 
-## Interface
+## RetroAchievements
 
-The UI uses a redesigned Four Swords-era theme (original art only) and an embedded PNG window
-icon. Preferences has Video, Audio, Controls and General tabs in a fixed-size window; only the
-tab content scrolls. General starts with a **Netplay name** field (16 characters, applied to online sessions immediately). The Online play window is restyled to match. Preferences → Audio groups
-volume by kind — Volume (master), Music (including fanfares and jingles), Sound effects,
-Low-health warning and Mute. The setup screen fits the default 514 px window, the Online play
-dialogs keep a fixed width, and the app shows its version in Help > About (with the
-clickable project link https://github.com/Shabbypenguin/FSAE-Recomp) and in the start-up log
-line as 1.0.0, and in executable properties as 1.0.0.0.
+Four Swords Recomp supports RetroAchievements in casual (softcore) mode. Sign in with your
+retroachievements.org account under Preferences -> General (desktop) or the console UI
+General tab. Only a sign-in token is stored, in the game data folder as `retroachievements.json`;
+your password is never saved. Unlocks are sent directly to retroachievements.org and work with or
+without RecompLauncher. Gameplay mods put RetroAchievements on hold. The achievement set currently
+lists the Europe (KQ9V) hash, so USA (KQ9E) copies show "No achievement set for this copy of the game"
+until RetroAchievements adds them.
 
-Fonts: Selawik for body text, TeX Gyre Pagella Bold for headings and Inconsolata for
-monospace. The fonts are bundled, so the UI does not read Windows fonts; see
-`assets/fonts/SOURCES.md` for their sources and [NOTICE.md](NOTICE.md) for their licences.
+Powered by RetroAchievements (retroachievements.org)
 
-Video filters (Preferences → Video → Filter): None, Sharp pixels, Smooth edges, CRT,
-Scanlines (240p), LCD Grid (DSi Subpixel), Handheld Color (GBA LUT), LCD Grid + Handheld
-Color, CRT Plus, Edge Smoothing and DS Colour. Scanlines and CRT place the dark band in the
-lower part of each source row, so they show at exactly 2x window scale.
+## Mods
 
-**Console UI (the default).** A controller-first, full-screen home screen in the original
-storybook style, with four same-sized cards - **PLAY**, **ONLINE**, **PREFERENCES** and **QUIT**
-(centered play triangle, globe, gear and exit door with arrow tip). Selection shows only in colour, gold and the gem: the
-selected card takes its Link colour (Play green, Online red, Preferences blue, Quit violet).
-Left/right moves the selection; the confirm/back buttons follow the last input device and the
-controller family (South confirms and East goes back, swapped on Nintendo pads; PlayStation
-labels are Cross/Circle/Square/Triangle), and keyboard/mouse use shows the bound keys (arrows,
-default `X` select, `Z` back). With the mouse, click a card to choose it and hover (mouse moved)
-to select it. Quit needs a hold: keep the confirm button (or the mouse button) held on the Quit
-card for about 1.2 s while a ring fills. It is on by default on every platform. Turn it off for
-the windowed desktop UI with the **Console UI** checkbox in Preferences > General, `console_ui = 0`
-in `settings.ini`, or the environment variable `KQ9E_CONSOLE_UI=0` (`1` turns it back on; the value
-is persisted to `settings.ini`). Building with `KQ9E_CONSOLE_UI_DEFAULT=OFF` makes a
-windowed-by-default program instead. When console UI is on, the first-run Setup/ROM screen uses the same console UI
-style (shared backdrop, panels, device-aware footer hints); the desktop keeps the existing
-layout. When it is
-enabled, the layout defaults to **Single screen** (top screen, main) — startup promotes
-on a brand-new install with Console UI on, the Stacked default is promoted to Single screen and saved; an existing user's saved Stacked layout is kept;
-Preferences → Video →
-Screen layout offers Stacked / Side by side / Single screen / Large + small (two-screen parts
-such as the DS file select can use Stacked to show both). The pad shortcuts above apply: `R3`
-toggles the console Online page, pressing `L2`+`R2` switches between the two screens (persistent
-toggle, Single screen layout only), and holding `Start`+`Select` for about 0.5 s returns to the home screen,
-leaving any joined online room cleanly so peers are told. **PREFERENCES** (and `Start`/`F1` from
-the Online rooms page or room view) opens a full-screen console Preferences screen - tabs Video,
-Audio, Controls, General (shoulder buttons or bound L/R cycle tabs, D-pad selects, Left/Right
-adjusts, A changes, B backs, mouse click) - and the desktop Preferences popup is used only when
-`console_ui` is off. When Console UI is on, the launcher (home screen, and Online pages opened
-from home) suspends the game and pauses audio - even while joined to a room and regardless of the
-desktop 'Pause the game while menus are open' setting. Opening the Online overlay in game with R3
-does not pause, so an active game/group keeps running. With `console_ui` off the desktop app is
-unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
+Mods override files inside the game's NitroFS, or individual entries inside the large
+archives, so several mods can apply at once. A 64-bit hash of the active mod set is
+announced in online rooms, and players whose mods differ cannot join the same group.
+USA (`KQ9E`) and Europe (`KQ9V`) dumps also use separate rooms.
 
-**Online in Console UI mode.** The **ONLINE** card (or `R3` in game) opens a full-screen
-console Online page in the same storybook style, replacing the desktop Online play window in
-console mode only (the desktop window is unchanged when `console_ui` is off). All console screens share the home backdrop (gradient, light sweep, gold frame with corner ticks). It shows the
-selected relay (Name (host:port), and Connecting / Connected / Unreachable state - Connected only after the relay answers a room-list request; relays are changed only via the Relays dialog (X)) and a parchment rooms list (Room / Host / Players / Status): up/down
-selects, confirm joins an open room, a locked room opens a password prompt, and the list refreshes
-on open and about every 2 s (`No rooms yet: create one.` when empty). Rooms refresh with Select (controller) or R (keyboard). Footer pills (labelled for
-the last input device, as on the home screen) are Join / Back / Refresh / Relays / Create / Prefs; Start/F1 opens the console Preferences screen (General tab). The parchment dialogs are a Relays manager (Use, Add, Edit,
-Delete, Back; the add/edit form takes Name / Address / Port with validation), Create room (Room
-name, Password - blank means open), and the locked-room Password prompt. Back/`Esc` cancels a
-dialog first and only backs out of the page when no dialog is open; leaving the page clears dialog
-state, and up/down move between form fields in the pressed direction. Create/join reports
-`Not connected to a relay.`, the relay error, or `No response from relay.` after about 3 s, and
-stays retryable. Text fields use SDL text input (an on-screen keyboard where the platform
-provides one).
+See [docs/MODS.md](docs/MODS.md) for the complete guide: the `mods/` directory layout, the asset tools in `tools/`, and a step-by-step walkthrough for editing in-game images and loading them.
 
-Once joined, the room view shows the room name with Host / Waiting / In game status, a SEATS
-panel (each player's gem in their Link colour, name with You and Host markers, ping, and
-relay/direct link type) and a CHAT panel (wrapped log; player lines are tinted in the speaker's
-seat Link colour, system lines dim, `PageUp`/`PageDown` scroll, a hint naming the device's chat button (e.g. `Press Square to chat` on PlayStation, the bound key on keyboard): the chat
-button starts typing, `Enter`/confirm sends, back/`Esc` cancels). The room view's text and
-footer scale with the window. Footer keys (device-labelled as above) are Launch game, Chat,
-Leave room, Home and Start/F1 = Prefs (opens the console Preferences screen on the General tab; console
-input is paused while Preferences is open and `B`/`Esc` closes it). Launch game closes the
-console UI and shows the game immediately while staying in the room (`R3` in game reopens the
-room view), `B` returns to the home screen keeping the room joined, and `Y` opens a Leave room
-confirmation. A dim guidance line reminds players to use the game's own multiplayer menu in game
-to create or join a group.
+The easiest route is the modkit workspace tool: double-click `FourSwordsModkit.exe` for a small window, or run `FourSwordsModkit.exe dump <rom.nds> <workspace>` to turn a dump into editable files, edit under `<workspace>/edit/`, then `FourSwordsModkit.exe build <workspace> mods/<name>` to produce a per-entry mod. "dump"/"extract" only copies and converts your ROM's files into the workspace and never modifies the ROM. The Windows release package ships `FourSwordsModkit.exe` next to the game exe (built with pinned PyInstaller); from a source tree use `python tools/modkit.py` or `tools/build_modkit_exe.ps1`.
 
-**Update notices.** At launch the app makes one background check of the GitHub releases API
-(`api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest`, a plain HTTPS GET with a
-~4 s timeout, off the UI thread, once per run, sending nothing from the game or settings).
-If a newer stable release exists, a gold **Update: vX** notice shows at the right of the
-desktop menu bar, and **Update available: vX** shows at the top right of the console home
-screen beside the version; clicking either opens the release page in your browser. Nothing is
-downloaded. Offline or failed checks are silent, and prereleases and drafts are ignored.
-Windows uses WinHTTP; Linux uses libcurl when it is available at build time, otherwise the
-check is disabled.
+## Online play
+
+Online play replaces the game's wireless layer rather than the game. Each player runs
+their own copy; a small relay forwards the game's per-frame data sharing between them.
+
+Open **Multiplayer** from the menu bar. The project's public relay is preconfigured, so
+choose it, then create a room or join one by name. Everyone in a room must run the same
+build, but players may use different game languages. USA and Europe players still cannot
+share a room — the game's own wireless layer filters by a game ID that differs between
+regions — so cross-region play is impossible for now.
+
+The public relay list comes from this repository's [`relays.json`](relays.json), fetched once
+on each start and cached beside `settings.ini`. Those entries are marked **(official)** and are
+read-only in the program: they are replaced whenever the published list changes. When the fetch
+fails the cached list is used, and with no cache at all the built-in `shabbyflix.xyz:27400`.
+A list published for another protocol version is ignored. Relays you add yourself are never
+touched by any of this.
+
+To host your own relay instead, run `kq9e-relay.exe --port 27400` and add `127.0.0.1` in
+the same window; the relay list is saved to `settings.ini`.
+
+Online play in this release is delay-based lockstep. Rollback netcode exists in the engine
+but is disabled in this release and its Preferences control has been removed; it is enabled
+only for headless tests (`KQ9E_NET_ROLLBACK=1`, or `tools/netplay-test.ps1 -Rollback`). An
+existing `rollback = auto` value in `settings.ini` is ignored (the saver writes
+`rollback = off`). The relay and the clients must speak the same protocol version
+(currently 5, `kProtocol` in `kq9e/netplay/protocol.hpp`); a mismatch is refused silently, so
+if joining fails with no error, check versions first.
+
+See [docs/NETPLAY.md](docs/NETPLAY.md) and [docs/ROLLBACK.md](docs/ROLLBACK.md).
 
 ## Building from source
 
@@ -373,31 +327,6 @@ Run `ctest` in the same shell you configured in, so `ctest` is on `PATH`.
 one self-contained build made in Docker and shipped as a portable tar.gz and an AppImage;
 both are experimental and not boot-tested here. Windows is the supported, verified package.
 
-## Testing
-
-```bat
-ctest --test-dir build/release --output-on-failure
-```
-
-Run this in the same shell used for the build above, so `ctest` is on `PATH`.
-
-The full suite is 22 tests on Windows (21 on Linux, without the Windows-only
-`ui_smoke`); the reduced `KQ9E_BUILD_GAME=OFF` build runs fewer (it omits tests that
-depend on the game/runtime/SDL targets, including `tcc`). Every configured test is
-ROM-free (no game data):
-
-`tcc`, `common`, `log_redaction`, `cia`, `zip`, `ra`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`,
-`game_language`, `i18n`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`,
-`relays`, plus `ui_smoke` (Windows) and the `melonds_patch` guard
-
-`mods` covers the mod loader, BLZ/LZ11 codecs and NitroFS patching; `kq9e_layout` pins
-the on-disk layout above; `protocol` covers the relay wire format and the mod hash.
-`i18n` covers the interface translations: lookup and language switching, and a pass over every
-registered table that fails on an empty translation, a mismatched `printf` specifier or a
-duplicate key.
-
-The `ui_smoke` test (Windows only) runs `FourSwordsRecomp` under SDL's dummy video and audio drivers, with no ROM and no display, and checks that it starts and completes SDL/ImGui initialisation (renderer created, start-up log line and `settings.ini` written) without crashing. It does not verify that the setup screen was reached, and it does not exercise gameplay.
-
 ## Packaging
 
 Release assets (named from `VERSION`, `<ver>`):
@@ -443,47 +372,130 @@ Before committing anything, run the copyright guard:
 python tools/check_no_game_data.py
 ```
 
-## Online play
+## Starting a DS/DSi recompilation? Start here
 
-Online play replaces the game's wireless layer rather than the game. Each player runs
-their own copy; a small relay forwards the game's per-frame data sharing between them.
+If you're an AI coding agent or an experienced engineer looking for a worked example of
+recompilation for a DSiWare title, this repository is worth reading as a starting point: both
+the ARM9 and the ARM7 are recompiled, with the recompiled ARM7 running alongside the ARM9.
+[docs/RECOMP_FORKING.md](docs/RECOMP_FORKING.md) covers where this project came from, the
+pitfalls that cost time here, what is specific to Four Swords, what transfers to other DS/DSi
+recompilation projects, and where to start.
 
-Open **Multiplayer** from the menu bar. The project's public relay is preconfigured, so
-choose it, then create a room or join one by name. Everyone in a room must run the same
-build, but players may use different game languages. USA and Europe players still cannot
-share a room — the game's own wireless layer filters by a game ID that differs between
-regions — so cross-region play is impossible for now.
+## Testing
 
-The public relay list comes from this repository's [`relays.json`](relays.json), fetched once
-on each start and cached beside `settings.ini`. Those entries are marked **(official)** and are
-read-only in the program: they are replaced whenever the published list changes. When the fetch
-fails the cached list is used, and with no cache at all the built-in `shabbyflix.xyz:27400`.
-A list published for another protocol version is ignored. Relays you add yourself are never
-touched by any of this.
+```bat
+ctest --test-dir build/release --output-on-failure
+```
 
-To host your own relay instead, run `kq9e-relay.exe --port 27400` and add `127.0.0.1` in
-the same window; the relay list is saved to `settings.ini`.
+Run this in the same shell used for the build above, so `ctest` is on `PATH`.
 
-Online play in this release is delay-based lockstep. Rollback netcode exists in the engine
-but is disabled in this release and its Preferences control has been removed; it is enabled
-only for headless tests (`KQ9E_NET_ROLLBACK=1`, or `tools/netplay-test.ps1 -Rollback`). An
-existing `rollback = auto` value in `settings.ini` is ignored (the saver writes
-`rollback = off`). The relay and the clients must speak the same protocol version
-(currently 5, `kProtocol` in `kq9e/netplay/protocol.hpp`); a mismatch is refused silently, so
-if joining fails with no error, check versions first.
+The full suite is 22 tests on Windows (21 on Linux, without the Windows-only
+`ui_smoke`); the reduced `KQ9E_BUILD_GAME=OFF` build runs fewer (it omits tests that
+depend on the game/runtime/SDL targets, including `tcc`). Every configured test is
+ROM-free (no game data):
 
-See [docs/NETPLAY.md](docs/NETPLAY.md) and [docs/ROLLBACK.md](docs/ROLLBACK.md).
+`tcc`, `common`, `log_redaction`, `cia`, `zip`, `ra`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`,
+`game_language`, `i18n`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`,
+`relays`, plus `ui_smoke` (Windows) and the `melonds_patch` guard
 
-## Mods
+`mods` covers the mod loader, BLZ/LZ11 codecs and NitroFS patching; `kq9e_layout` pins
+the on-disk layout above; `protocol` covers the relay wire format and the mod hash.
+`i18n` covers the interface translations: lookup and language switching, and a pass over every
+registered table that fails on an empty translation, a mismatched `printf` specifier or a
+duplicate key.
 
-Mods override files inside the game's NitroFS, or individual entries inside the large
-archives, so several mods can apply at once. A 64-bit hash of the active mod set is
-announced in online rooms, and players whose mods differ cannot join the same group.
-USA (`KQ9E`) and Europe (`KQ9V`) dumps also use separate rooms.
+The `ui_smoke` test (Windows only) runs `FourSwordsRecomp` under SDL's dummy video and audio drivers, with no ROM and no display, and checks that it starts and completes SDL/ImGui initialisation (renderer created, start-up log line and `settings.ini` written) without crashing. It does not verify that the setup screen was reached, and it does not exercise gameplay.
 
-See [docs/MODS.md](docs/MODS.md) for the complete guide: the `mods/` directory layout, the asset tools in `tools/`, and a step-by-step walkthrough for editing in-game images and loading them.
+## Interface
 
-The easiest route is the modkit workspace tool: double-click `FourSwordsModkit.exe` for a small window, or run `FourSwordsModkit.exe dump <rom.nds> <workspace>` to turn a dump into editable files, edit under `<workspace>/edit/`, then `FourSwordsModkit.exe build <workspace> mods/<name>` to produce a per-entry mod. "dump"/"extract" only copies and converts your ROM's files into the workspace and never modifies the ROM. The Windows release package ships `FourSwordsModkit.exe` next to the game exe (built with pinned PyInstaller); from a source tree use `python tools/modkit.py` or `tools/build_modkit_exe.ps1`.
+The UI uses a redesigned Four Swords-era theme (original art only) and an embedded PNG window
+icon. Preferences has Video, Audio, Controls and General tabs in a fixed-size window; only the
+tab content scrolls. General starts with a **Netplay name** field (16 characters, applied to online sessions immediately). The Online play window is restyled to match. Preferences → Audio groups
+volume by kind — Volume (master), Music (including fanfares and jingles), Sound effects,
+Low-health warning and Mute. The setup screen fits the default 514 px window, the Online play
+dialogs keep a fixed width, and the app shows its version in Help > About (with the
+clickable project link https://github.com/Shabbypenguin/FSAE-Recomp) and in the start-up log
+line as 1.0.0, and in executable properties as 1.0.0.0.
+
+Fonts: Selawik for body text, TeX Gyre Pagella Bold for headings and Inconsolata for
+monospace. The fonts are bundled, so the UI does not read Windows fonts; see
+`assets/fonts/SOURCES.md` for their sources and [NOTICE.md](NOTICE.md) for their licences.
+
+Video filters (Preferences → Video → Filter): None, Sharp pixels, Smooth edges, CRT,
+Scanlines (240p), LCD Grid (DSi Subpixel), Handheld Color (GBA LUT), LCD Grid + Handheld
+Color, CRT Plus, Edge Smoothing and DS Colour. Scanlines and CRT place the dark band in the
+lower part of each source row, so they show at exactly 2x window scale.
+
+**Console UI (the default).** A controller-first, full-screen home screen in the original
+storybook style, with four same-sized cards - **PLAY**, **ONLINE**, **PREFERENCES** and **QUIT**
+(centered play triangle, globe, gear and exit door with arrow tip). Selection shows only in colour, gold and the gem: the
+selected card takes its Link colour (Play green, Online red, Preferences blue, Quit violet).
+Left/right moves the selection; the confirm/back buttons follow the last input device and the
+controller family (South confirms and East goes back, swapped on Nintendo pads; PlayStation
+labels are Cross/Circle/Square/Triangle), and keyboard/mouse use shows the bound keys (arrows,
+default `X` select, `Z` back). With the mouse, click a card to choose it and hover (mouse moved)
+to select it. Quit needs a hold: keep the confirm button (or the mouse button) held on the Quit
+card for about 1.2 s while a ring fills. It is on by default on every platform. Turn it off for
+the windowed desktop UI with the **Console UI** checkbox in Preferences > General, `console_ui = 0`
+in `settings.ini`, or the environment variable `KQ9E_CONSOLE_UI=0` (`1` turns it back on; the value
+is persisted to `settings.ini`). Building with `KQ9E_CONSOLE_UI_DEFAULT=OFF` makes a
+windowed-by-default program instead. When console UI is on, the first-run Setup/ROM screen uses the same console UI
+style (shared backdrop, panels, device-aware footer hints); the desktop keeps the existing
+layout. When it is
+enabled, the layout defaults to **Single screen** (top screen, main) — startup promotes
+on a brand-new install with Console UI on, the Stacked default is promoted to Single screen and saved; an existing user's saved Stacked layout is kept;
+Preferences → Video →
+Screen layout offers Stacked / Side by side / Single screen / Large + small (two-screen parts
+such as the DS file select can use Stacked to show both). The pad shortcuts above apply: `R3`
+toggles the console Online page, pressing `L2`+`R2` switches between the two screens (persistent
+toggle, Single screen layout only), and holding `Start`+`Select` for about 0.5 s returns to the home screen,
+leaving any joined online room cleanly so peers are told. **PREFERENCES** (and `Start`/`F1` from
+the Online rooms page or room view) opens a full-screen console Preferences screen - tabs Video,
+Audio, Controls, General (shoulder buttons or bound L/R cycle tabs, D-pad selects, Left/Right
+adjusts, A changes, B backs, mouse click) - and the desktop Preferences popup is used only when
+`console_ui` is off. When Console UI is on, the launcher (home screen, and Online pages opened
+from home) suspends the game and pauses audio - even while joined to a room and regardless of the
+desktop 'Pause the game while menus are open' setting. Opening the Online overlay in game with R3
+does not pause, so an active game/group keeps running. With `console_ui` off the desktop app is
+unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
+
+**Online in Console UI mode.** The **ONLINE** card (or `R3` in game) opens a full-screen
+console Online page in the same storybook style, replacing the desktop Online play window in
+console mode only (the desktop window is unchanged when `console_ui` is off). All console screens share the home backdrop (gradient, light sweep, gold frame with corner ticks). It shows the
+selected relay (Name (host:port), and Connecting / Connected / Unreachable state - Connected only after the relay answers a room-list request; relays are changed only via the Relays dialog (X)) and a parchment rooms list (Room / Host / Players / Status): up/down
+selects, confirm joins an open room, a locked room opens a password prompt, and the list refreshes
+on open and about every 2 s (`No rooms yet: create one.` when empty). Rooms refresh with Select (controller) or R (keyboard). Footer pills (labelled for
+the last input device, as on the home screen) are Join / Back / Refresh / Relays / Create / Prefs; Start/F1 opens the console Preferences screen (General tab). The parchment dialogs are a Relays manager (Use, Add, Edit,
+Delete, Back; the add/edit form takes Name / Address / Port with validation), Create room (Room
+name, Password - blank means open), and the locked-room Password prompt. Back/`Esc` cancels a
+dialog first and only backs out of the page when no dialog is open; leaving the page clears dialog
+state, and up/down move between form fields in the pressed direction. Create/join reports
+`Not connected to a relay.`, the relay error, or `No response from relay.` after about 3 s, and
+stays retryable. Text fields use SDL text input (an on-screen keyboard where the platform
+provides one).
+
+Once joined, the room view shows the room name with Host / Waiting / In game status, a SEATS
+panel (each player's gem in their Link colour, name with You and Host markers, ping, and
+relay/direct link type) and a CHAT panel (wrapped log; player lines are tinted in the speaker's
+seat Link colour, system lines dim, `PageUp`/`PageDown` scroll, a hint naming the device's chat button (e.g. `Press Square to chat` on PlayStation, the bound key on keyboard): the chat
+button starts typing, `Enter`/confirm sends, back/`Esc` cancels). The room view's text and
+footer scale with the window. Footer keys (device-labelled as above) are Launch game, Chat,
+Leave room, Home and Start/F1 = Prefs (opens the console Preferences screen on the General tab; console
+input is paused while Preferences is open and `B`/`Esc` closes it). Launch game closes the
+console UI and shows the game immediately while staying in the room (`R3` in game reopens the
+room view), `B` returns to the home screen keeping the room joined, and `Y` opens a Leave room
+confirmation. A dim guidance line reminds players to use the game's own multiplayer menu in game
+to create or join a group.
+
+**Update notices.** At launch the app makes one background check of the GitHub releases API
+(`api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest`, a plain HTTPS GET with a
+~4 s timeout, off the UI thread, once per run, sending nothing from the game or settings).
+If a newer stable release exists, a gold **Update: vX** notice shows at the right of the
+desktop menu bar, and **Update available: vX** shows at the top right of the console home
+screen beside the version; clicking either opens the release page in your browser. Nothing is
+downloaded. Offline or failed checks are silent, and prereleases and drafts are ignored.
+Windows uses WinHTTP; Linux uses libcurl when it is available at build time, otherwise the
+check is disabled.
 
 ## Where things are
 
@@ -508,18 +520,6 @@ The easiest route is the modkit workspace tool: double-click `FourSwordsModkit.e
 - Run `python tools/check_no_game_data.py` before handing work over. It must report clean.
 - Run `python tools/check_docs_links.py` after changing any documentation. It must report every link OK.
 - Preserve the `[ARM7-WIN]` and `[MODS]` tags where they already exist.
-
-## RetroAchievements
-
-Four Swords Recomp supports RetroAchievements in casual (softcore) mode. Sign in with your
-retroachievements.org account under Preferences -> General (desktop) or the console UI
-General tab. Only a sign-in token is stored, in the game data folder as `retroachievements.json`;
-your password is never saved. Unlocks are sent directly to retroachievements.org and work with or
-without RecompLauncher. Gameplay mods put RetroAchievements on hold. The achievement set currently
-lists the Europe (KQ9V) hash, so USA (KQ9E) copies show "No achievement set for this copy of the game"
-until RetroAchievements adds them.
-
-Powered by RetroAchievements (retroachievements.org)
 
 ## Credits
 
