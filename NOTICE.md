@@ -16,6 +16,7 @@ sponsored or endorsed by Nintendo.
 | TinyCC (source included at `third_party/tinycc/`) | In-process compiler for recompiled modules | LGPL-2.1; relinkable library and corresponding source are included |
 | melonDS | DS hardware model: video, audio, DMA, timers, cartridge, Wi-Fi | GPL-3.0-or-later |
 | blip-buf (vendored at `third_party/blip-buf/` and built from there; a direct dependency of this project, not built from melonDS's copy) | Band-limited resampling of the audio mixer's output to the host's sample rate | LGPL-2.1-or-later |
+| puff (Mark Adler, vendored at `third_party/puff/`, inlined into `kq9e/zip_file.cpp`) | inflate (deflate decompression) for reading zipped game dumps | zlib (see `licenses/puff-Mark-Adler-zlib.txt`) |
 | teakra (bundled with melonDS) | DSP emulation | MIT |
 | libslirp (bundled with melonDS) | User-mode networking for online play | BSD-3-Clause |
 | glad (bundled with melonDS) | Generated OpenGL function loader; the generated files in-tree carry no copyright or licence statement, and the Khronos headers beside them carry the Khronos notice reproduced in `licenses/glad-khronos.txt` (khrplatform.h MIT-style permission; eglplatform.h SPDX Apache-2.0) | See `licenses/glad-khronos.txt` |

@@ -7,8 +7,8 @@
     {
       "id": "game",
       "label": "Your Four Swords Anniversary Edition dump: USA (KQ9E) or Europe (KQ9V)",
-      "help": "A .nds, .srl, .dsi or .cia file dumped from your own copy. Extract zipped dumps first; an encrypted .cia must be decrypted with your own tools.",
-      "formats": [{ "type": "file", "extensions": ["nds", "srl", "dsi", "cia"] }],
+      "help": "A .nds, .srl, .dsi or .cia file dumped from your own copy, or a .zip containing it. Extract .7z and other archives first; an encrypted .cia must be decrypted with your own tools.",
+      "formats": [{ "type": "file", "extensions": ["nds", "srl", "dsi", "cia", "zip"] }],
       "check": { "ids": ["KQ9E", "KQ9V", "000480044B513945", "000480044B513956"] }
     }
   ],

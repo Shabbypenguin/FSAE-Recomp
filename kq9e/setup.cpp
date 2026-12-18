@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +28,7 @@
 
 #include "dsi_swi.hpp"
 #include "cia.hpp"
+#include "zip_file.hpp"
 #include "ntr/recomp.h"
 #include "ntr/rom.hpp"
 #include "ntr/process.hpp"
@@ -334,6 +336,50 @@ std::string build_module(const Toolchain& tc, const fs::path& gen, const fs::pat
     return {};
 }
 
+std::string lower_ext(const fs::path& p) {
+    std::string e = p.extension().string();
+    std::transform(e.begin(), e.end(), e.begin(), [](unsigned char c){ return (char)std::tolower(c); });
+    return e;
+}
+
+bool supported_dump(const std::vector<uint8_t>& bytes) {
+    std::vector<uint8_t> extracted;
+    if (const std::string err = cia_extract_rom(bytes, extracted, kRomRegions[0].rom_size, kRomRegions[1].rom_size); !err.empty()) return false;
+    const RomRegion* r = region_for_code(extracted.data(), extracted.size());
+    if (!r) return false;
+    return identity_matches(extracted, *r);
+}
+
+std::vector<uint8_t> read_rom_source(const fs::path& rom_source, std::string& error) {
+    error.clear();
+    std::vector<uint8_t> data = read_all(rom_source);
+    if (data.empty()) { error = "Cannot read " + path_to_utf8(rom_source) + "."; return {}; }
+    std::string ext = lower_ext(rom_source);
+    if (ext != ".zip") return data;
+    std::vector<kq9e::ZipEntry> entries;
+    if (const std::string zerr = kq9e::zip_extract_all(data, entries); !zerr.empty()) { error = zerr; return {}; }
+    std::vector<size_t> cands;
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (entries[i].is_dir) continue;
+        std::string e = lower_ext(fs::path(entries[i].name));
+        if (e != ".nds" && e != ".srl" && e != ".dsi" && e != ".cia") continue;
+        std::string base = fs::path(entries[i].name).filename().string();
+        if (base.empty() || base[0] == '.') continue;
+        if (entries[i].name.find("__MACOSX") != std::string::npos) continue;
+        cands.push_back(i);
+    }
+    if (cands.empty()) { error = "No supported Four Swords Anniversary Edition dump found in " + path_to_utf8(rom_source) + "."; return {}; }
+    size_t chosen = cands[0];
+    if (cands.size() > 1) {
+        bool found = false;
+        for (size_t idx : cands) {
+            if (supported_dump(entries[idx].data)) { chosen = idx; found = true; break; }
+        }
+        if (!found) { error = "No supported Four Swords Anniversary Edition dump found in " + path_to_utf8(rom_source) + "."; return {}; }
+    }
+    return entries[chosen].data;
+}
+
 }  // namespace
 
 Toolchain find_toolchain(const fs::path& base) {
@@ -366,9 +412,10 @@ Toolchain find_toolchain(const fs::path& base) {
 
 RomInfo inspect_rom(const std::filesystem::path& rom_source) {
     RomInfo info;
-    std::vector<uint8_t> rom = read_all(rom_source);
+    std::string rerr;
+    std::vector<uint8_t> rom = read_rom_source(rom_source, rerr);
     if (rom.empty()) {
-        info.error = "Cannot read " + path_to_utf8(rom_source) + ".";
+        info.error = rerr.empty() ? ("Cannot read " + path_to_utf8(rom_source) + ".") : rerr;
         return info;
     }
     std::vector<uint8_t> extracted;
@@ -379,7 +426,7 @@ RomInfo inspect_rom(const std::filesystem::path& rom_source) {
     rom.swap(extracted);
     const RomRegion* region = region_for_code(rom.data(), rom.size());
     if (!region) {
-        info.error = "Use a supported Four Swords Anniversary Edition dump: USA (KQ9E) or Europe (KQ9V). Archives (.zip, .7z) need to be extracted first; CIA files are supported.";
+        info.error = "Use a supported Four Swords Anniversary Edition dump: USA (KQ9E) or Europe (KQ9V). A .zip containing the dump is supported; extract .7z and other archives first. CIA files are supported.";
         return info;
     }
     info.was_plain = arm9i_plain(rom);
@@ -461,14 +508,15 @@ std::string run(const fs::path& install_dir, const fs::path& data_dir, const fs:
         // 1. The ROM: check it, and normalise it to the console's form (modcrypt on) for the runtime copy.
         progress(0.0f, std::string(kq9e::tr("Checking your ROM")));
         const fs::path src = rom_source.empty() ? dir / "rom.nds" : rom_source;
-        std::vector<uint8_t> rom = read_all(src);
-        if (rom.empty()) return "Cannot read " + path_to_utf8(src) + ".";
+        std::string rerr;
+        std::vector<uint8_t> rom = read_rom_source(src, rerr);
+        if (rom.empty()) return rerr.empty() ? ("Cannot read " + path_to_utf8(src) + ".") : rerr;
         std::vector<uint8_t> extracted;
         if (const std::string err = cia_extract_rom(rom, extracted, kRomRegions[0].rom_size, kRomRegions[1].rom_size); !err.empty()) return err;
         rom.swap(extracted);
         const Region* region = region_for_code(rom.data(), rom.size());
         if (!region)
-            return "Use a supported Four Swords Anniversary Edition dump: USA (KQ9E) or Europe (KQ9V). Archives (.zip, .7z) need to be extracted first; CIA files are supported.";
+            return "Use a supported Four Swords Anniversary Edition dump: USA (KQ9E) or Europe (KQ9V). A .zip containing the dump is supported; extract .7z and other archives first. CIA files are supported.";
         if (cb.region) cb.region(region->game_code);
         const bool was_plain = arm9i_plain(rom);
         if (was_plain) ntr::vnand::modcrypt_decrypt(rom);  // CTR: the same operation encrypts again

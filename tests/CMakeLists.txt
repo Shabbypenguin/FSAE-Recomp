@@ -20,6 +20,12 @@ target_include_directories(test_cia PRIVATE ${PROJECT_SOURCE_DIR}/kq9e)
 target_link_libraries(test_cia PRIVATE ntr_common)
 add_test(NAME cia COMMAND test_cia)
 
+# ZIP extraction validates synthetic archives (stored + deflate entries).
+add_executable(test_zip test_zip.cpp ${PROJECT_SOURCE_DIR}/kq9e/zip_file.cpp)
+target_include_directories(test_zip PRIVATE ${PROJECT_SOURCE_DIR}/kq9e)
+target_link_libraries(test_zip PRIVATE ntr_common)
+add_test(NAME zip COMMAND test_zip)
+
 # AES, against the published test vectors (no game data).
 add_executable(test_aes test_aes.cpp)
 target_link_libraries(test_aes PRIVATE ntr_common)

@@ -31,10 +31,11 @@ for your own dump on first launch, checks it, and builds everything it needs loc
 on your machine.
 
 You need a USA or Europe Four Swords Anniversary Edition dump (`KQ9E` or `KQ9V`), as a
-`.nds`, `.srl` or `.dsi` file, or as a `.cia`. A plain dump works, and so does one whose
-modcrypt or secure area has already been removed - setup normalises the dump to the console
-form before checking it. Only unencrypted CIAs are accepted: an encrypted CIA gets a message
-asking you to decrypt it with your own tools first. No keys are ever handled.
+`.nds`, `.srl` or `.dsi` file, as a `.cia`, or as a `.zip` containing one of those. A plain
+dump works, and so does one whose modcrypt or secure area has already been removed - setup
+normalises the dump to the console form before checking it. Only unencrypted CIAs are accepted:
+an encrypted CIA gets a message asking you to decrypt it with your own tools first. `.7z` and
+other archives must be extracted first. No keys are ever handled.
 
 The setup identifies a dump by:
 
@@ -309,10 +310,11 @@ Adjust the `18\Community` segment to your Visual Studio edition and version if i
 differs (for example `2022\BuildTools`). If a command is reported as not found,
 the matching directory above is not on `PATH` in this shell yet.
 
-On first run, choose or drop your own supported `.nds`, `.srl`, `.dsi`, or
-unencrypted `.cia` dump, confirm the detected dump and language on the
-**Ready to build** screen, then press **Build**. CIA content is extracted and stored as
-`game/rom.nds`; encrypted CIA content must be decrypted with your own tools first.
+On first run, choose or drop your own supported `.nds`, `.srl`, `.dsi`, unencrypted
+`.cia`, or `.zip` (containing one of those) dump, confirm the detected dump and language on the
+**Ready to build** screen, then press **Build**. CIA and ZIP content is extracted and stored as
+`game/rom.nds`; encrypted CIA content must be decrypted with your own tools first. `.7z` and
+other archives must be extracted first.
 
 Unattended setup builds the game module without the confirmation screen:
 
