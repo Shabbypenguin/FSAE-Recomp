@@ -163,7 +163,7 @@ volume by kind — Volume (master), Music (including fanfares and jingles), Soun
 Low-health warning and Mute. The setup screen fits the default 514 px window, the Online play
 dialogs keep a fixed width, and the app shows its version in Help > About (with the
 clickable project link https://github.com/Shabbypenguin/FSAE-Recomp) and in the start-up log
-line as 0.6.0, and in executable properties as 0.6.0.0.
+line as 1.0.0, and in executable properties as 1.0.0.0.
 
 Fonts: Selawik for body text, TeX Gyre Pagella Bold for headings and Inconsolata for
 monospace. The fonts are bundled, so the UI does not read Windows fonts; see
