@@ -92,8 +92,6 @@ void refresh_pad() {
 extern "C" {
 bool SDL_Init(SDL_InitFlags) {
     std::call_once(pad_once,init_pad);
-    static bool announced=false;
-    if (!announced) { SDL_Event e{}; e.type=SDL_EVENT_GAMEPAD_ADDED; e.gdevice.which=1; std::lock_guard<std::mutex> l(event_mutex); events.push_back(e); announced=true; }
     return true;
 }
 void SDL_Quit(void) {
@@ -186,6 +184,11 @@ bool SDL_PollEvent(SDL_Event *out) {
     refresh_pad();
     std::lock_guard<std::mutex> l(event_mutex);
     static PadData previous{};
+    if (!previous.connected && latest.connected) {
+        SDL_Event e{}; e.type=SDL_EVENT_GAMEPAD_ADDED; e.gdevice.which=1; events.push_back(e);
+    } else if (previous.connected && !latest.connected) {
+        SDL_Event e{}; e.type=SDL_EVENT_GAMEPAD_REMOVED; e.gdevice.which=1; events.push_back(e);
+    }
     if (latest.connected) {
         for (int b=0;b<SDL_GAMEPAD_BUTTON_COUNT;b++) {
             Uint32 bit=buttons(static_cast<SDL_GamepadButton>(b));
