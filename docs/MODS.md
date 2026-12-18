@@ -46,13 +46,31 @@ mods/
 
 The fastest way to make a mod is to let `modkit` unpack your own dump into an editable
 workspace, edit only the files you want, and build a per-entry mod folder from the diff.
-The Windows release package ships `FourSwordsModkit.exe` next to `FourSwordsRecomp.exe` (built
-with PyInstaller, pinned version in `tools/package.py`); it needs no Python install.
-Double-clicking `FourSwordsModkit.exe` (no arguments) — or, from a source tree,
-`python tools/modkit.py gui` — opens a small window that walks through the same steps:
-extract your ROM into a workspace, open the `edit/` folder, and build a mod. The commands
-below are the scripting/CLI form and stay available unchanged.
 
+**GUI (start here).** Double-click `FourSwordsModkit.exe` in the Windows release package
+(next to `FourSwordsRecomp.exe`; PyInstaller build, pinned version in `tools/package.py`, no
+Python needed) — or, from a source tree, run `python tools/modkit.py gui`. The window
+("Four Swords Recomp – Modkit") calls the same `dump`/`build` pipeline as the CLI:
+
+1. **Step 1 – Extract your ROM into an editable workspace:** choose "ROM file (.nds)" and a
+   "Workspace folder" (defaults to `<rom folder>/<rom stem>_modkit`), then **Extract ROM to
+   workspace** ("This takes about 3 minutes"; "Your own legal dump is required. The ROM file
+   is never modified."). A missing/invalid ROM or empty workspace gets an error dialog, and
+   an existing `manifest.json` prompts "Re-extract?" before overwriting.
+2. **Step 2 – Edit your files:** **Open edit folder** / **Open workspace folder** open the
+   folders in Explorer (both disabled until they exist). Edit under `<workspace>/edit/`.
+3. **Step 3 – Build a mod from your edits:** set "Mod name:" (default `My Mod`) and
+   "Author:" (default `Modder`); "Mod folder:" defaults to `<workspace parent>/mods/<name>`
+   (sanitised) and follows the name/workspace until you edit or browse to your own. **Build
+   mod** validates the workspace, its `manifest.json`, the name and the mod folder first.
+   Copy the resulting folder into the game's `mods/` folder (or use the in-game Mods menu →
+   Open mods folder).
+
+While a step runs, the status bar reads "Working...", the buttons are disabled, and output
+streams into the **Log** panel at the bottom. Success shows "Finished successfully." and
+"Done"; a failed step shows "Error", puts its message in the Log, and pops an error dialog.
+
+**Command line (same steps).** The CLI form is unchanged and stays available for scripting.
 From a source tree, use `python tools/modkit.py` (or build the exe with
 `tools/build_modkit_exe.ps1`).
 
