@@ -555,8 +555,9 @@ public:
 
     bool init() {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) return fail("SDL_Init failed");
-        const int win_w = settings.window_w > 0 ? settings.window_w : 512;
-        const int win_h = settings.window_h > 0 ? settings.window_h : 768 + 22;
+        const bool console_ui = settings.console_ui;
+        const int win_w = settings.window_w > 0 ? settings.window_w : (console_ui ? 1280 : 512);
+        const int win_h = settings.window_h > 0 ? settings.window_h : (console_ui ? 720 : 768 + 22);
         window = SDL_CreateWindow(kTitle, win_w, win_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (!window) return fail("cannot open the game window");
         const char* rl = std::getenv("RECOMPLAUNCHER");
