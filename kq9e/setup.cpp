@@ -35,6 +35,8 @@
 #include "ui_assets.hpp"
 #include "vnand.hpp"
 #include "paths.hpp"
+#include "i18n.hpp"
+#include "i18n_app.hpp"
 #ifdef __PROSPERO__
 #include "libtcc.h"
 #endif
@@ -116,8 +118,11 @@ std::string build_module_memory(const fs::path& gen, const fs::path& include, co
         log("tcc compiling " + sources[i].filename().string());
         if (tcc_add_file(st, path_to_utf8(sources[i]).c_str()) < 0)
             return fail("TinyCC failed compiling " + sources[i].filename().string());
-        if (cb.progress) cb.progress(from + (to - from) * float(i + 1) / float(sources.size()),
-                                     "Building the game (" + std::to_string(i + 1) + " of 65)");
+        if (cb.progress) {
+            char buf[128];
+            std::snprintf(buf, sizeof buf, kq9e::tr("Building the game (%d of %d)"), i + 1, 65);
+            cb.progress(from + (to - from) * float(i + 1) / float(sources.size()), std::string(buf));
+        }
     }
     log("tcc compiled 65/65");
     log("tcc relocate");
@@ -301,15 +306,17 @@ std::string build_module(const Toolchain& tc, const fs::path& gen, const fs::pat
                     return;
                 }
                 const size_t d = ++done;
-                if (cb.progress)
-                    cb.progress(from + (to - from) * 0.95f * float(d) / float(sources.size()),
-                                "Building the game (" + std::to_string(d) + " of " + std::to_string(sources.size()) + ")");
+                if (cb.progress) {
+                    char buf[128];
+                    std::snprintf(buf, sizeof buf, kq9e::tr("Building the game (%d of %d)"), (int)d, (int)sources.size());
+                    cb.progress(from + (to - from) * 0.95f * float(d) / float(sources.size()), std::string(buf));
+                }
             }
         });
     for (std::thread& t : workers) t.join();
     if (failed) return error;
     if (cb.cancel && *cb.cancel) return "cancelled";
-    if (cb.progress) cb.progress(from + (to - from) * 0.97f, "Linking the game");
+    if (cb.progress) cb.progress(from + (to - from) * 0.97f, std::string(kq9e::tr("Linking the game")));
     std::vector<std::string> link;
 #ifdef _WIN32
     if (target == ModuleTarget::ElfPs5) link = {"-shared", "-o", path_to_utf8(out_module)};
@@ -452,7 +459,7 @@ std::string run(const fs::path& install_dir, const fs::path& data_dir, const fs:
 #endif
 
         // 1. The ROM: check it, and normalise it to the console's form (modcrypt on) for the runtime copy.
-        progress(0.0f, "Checking your ROM");
+        progress(0.0f, std::string(kq9e::tr("Checking your ROM")));
         const fs::path src = rom_source.empty() ? dir / "rom.nds" : rom_source;
         std::vector<uint8_t> rom = read_all(src);
         if (rom.empty()) return "Cannot read " + path_to_utf8(src) + ".";
@@ -504,7 +511,7 @@ std::string run(const fs::path& install_dir, const fs::path& data_dir, const fs:
         plain.shrink_to_fit();
 
         // 3. Recompile.
-        progress(0.08f, "Translating the game");
+        progress(0.08f, std::string(kq9e::tr("Translating the game")));
         {
             ntr::Rom r = ntr::Rom::open(work / "rom_plain.nds");
             // [ARM7-WIN] Load ARM7 modules when arm7.txt is present (matches recompiler/src/main.cpp; otherwise
@@ -513,9 +520,9 @@ std::string run(const fs::path& install_dir, const fs::path& data_dir, const fs:
             recomp::Program program = recomp::load_program(r, arm7);
             recomp::load_regions(program, config);
             program.config = recomp::load_config(program, config);
-            progress(0.12f, "Analysing the game");
+            progress(0.12f, std::string(kq9e::tr("Analysing the game")));
             recomp::Analysis analysis = recomp::analyze(program);
-            progress(0.22f, "Writing the game's code");
+            progress(0.22f, std::string(kq9e::tr("Writing the game's code")));
             recomp::EmitOptions emit_options;
             emit_options.rom_sha1 = plain_sha1;
             emit_options.config_id = config.filename().string();
@@ -542,7 +549,7 @@ std::string run(const fs::path& install_dir, const fs::path& data_dir, const fs:
         if (!replace_file(fresh, module, ec)) return "Cannot put the built game in place: " + ec.message();
 
         // 5. Record it.
-        progress(0.99f, "Finishing");
+        progress(0.99f, std::string(kq9e::tr("Finishing")));
         std::ostringstream m;
         m << "# Written by setup. Delete this file to run setup again.\nformat = " << kManifestFormat
           << "\ngenerator = " << generator_id(*region) << "\nregion = " << region->name
@@ -554,7 +561,7 @@ std::string run(const fs::path& install_dir, const fs::path& data_dir, const fs:
 #ifndef __PROSPERO__
         if (!keep_work || !*keep_work || std::strcmp(keep_work, "0") == 0) fs::remove_all(work, ec);
 #endif
-        progress(1.0f, "Done");
+        progress(1.0f, std::string(kq9e::tr("Done")));
         return {};
     } catch (const std::exception& e) {
         return std::string("Setup failed: ") + e.what();

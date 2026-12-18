@@ -51,7 +51,9 @@
 #include "kq9e_version.h"
 #include "update_check.hpp"
 #include "game_language.hpp"
+#include "i18n.hpp"
 #include "i18n_common.hpp"
+#include "i18n_app.hpp"
 #include "log_redaction.hpp"
 #include "log_retention.hpp"
 #include "paths.hpp"
@@ -291,7 +293,7 @@ bool game_language_combo(uint8_t& language, std::span<const kq9e::GameLanguage> 
         if (options[i].id == language) selected = int(i);
     }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.f);
-    if (!ImGui::Combo("Game language", &selected, labels.data(), int(labels.size()))) return false;
+    if (!ImGui::Combo(kq9e::tr("Game language"), &selected, labels.data(), int(labels.size()))) return false;
     language = options[size_t(selected)].id;
     return true;
 }
@@ -1005,7 +1007,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
     void settings_changed() {
         apply_settings();
-        if (!kq9e::save_settings(settings_path, settings)) notify("Could not write settings.ini");
+        if (!kq9e::save_settings(settings_path, settings)) notify(kq9e::tr("Could not write settings.ini"));
     }
 
     void set_layout(kq9e::Layout l) {
@@ -1063,17 +1065,17 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if (path.empty()) return;  // cancelled
         std::error_code ec;
         if (kind == DlgExport) {
-            if (!fs::exists(save_path, ec)) return notify("There is no save yet.");
+            if (!fs::exists(save_path, ec)) return notify(kq9e::tr("There is no save yet."));
             fs::path out = kq9e::path_from_utf8(path);
             if (out.extension().empty()) out += ".sav";
             fs::copy_file(save_path, out, fs::copy_options::overwrite_existing, ec);
-            notify(ec ? "Export failed: " + ec.message() : "Save exported to " + kq9e::path_to_utf8(out.filename()));
+            notify(ec ? (std::string(kq9e::tr("Export failed: ")) + ec.message()) : (std::string(kq9e::tr("Save exported to ")) + kq9e::path_to_utf8(out.filename())));
         } else if (kind == DlgImport) {
             const fs::path selected = kq9e::path_from_utf8(path);
             const auto size = fs::file_size(selected, ec);
             const auto cur = fs::exists(save_path) ? fs::file_size(save_path, ec) : 0;
-            if (ec || size == 0) return notify("That file could not be read.");
-            if (cur && size != cur) return notify("That is not a Four Swords save (wrong size).");
+            if (ec || size == 0) return notify(kq9e::tr("That file could not be read."));
+            if (cur && size != cur) return notify(kq9e::tr("That is not a Four Swords save (wrong size)."));
             import_path = selected;
             confirm = Confirm::Import;
         }
@@ -1084,7 +1086,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if (what == Confirm::Import) {
             backup_save("before-import");
             const std::vector<uint8_t> data = read_file(import_path);
-            if (data.empty() || !write_file(save_path, data)) return notify("Import failed.");
+            if (data.empty() || !write_file(save_path, data)) return notify(kq9e::tr("Import failed."));
         } else if (what == Confirm::Delete) {
             backup_save("before-delete");
             std::error_code ec;
@@ -1816,7 +1818,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
     void bind_key(SDL_Keycode k) {
         if (kq9e::is_reserved_global_key(k)) {
-            notify("That key is reserved for a global shortcut.");
+            notify(kq9e::tr("That key is reserved for a global shortcut."));
             return;
         }
         const int b = capture_key;
@@ -1829,7 +1831,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
     void bind_pad(kq9e::PadInput in) {
         if (kq9e::is_reserved_global_pad(in)) {
-            notify("The gamepad touchpad is reserved for touch input.");
+            notify(kq9e::tr("The gamepad touchpad is reserved for touch input."));
             return;
         }
         const int b = capture_pad;
@@ -1907,11 +1909,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
             const char* name = SDL_GetGamepadName(p);
             if (SDL_GetGamepadType(p) == SDL_GAMEPAD_TYPE_PS5 || SDL_GetGamepadType(p) == SDL_GAMEPAD_TYPE_PS4) {
                 if (SDL_GetNumGamepadTouchpads(p) == 0)
-                    notify(std::string(name ? name : "Controller") +
-                           ": touchpad not available (Steam Input or DS4Windows may be taking it)");
+                    { char _b[256]; std::snprintf(_b, sizeof _b, kq9e::tr("%s: touchpad not available (Steam Input or DS4Windows may be taking it)"), name ? name : "Controller"); notify(_b); }
                 else
-                    notify(std::string(name ? name : "Controller") +
-                           ": touchpad ready (slide to aim, press to touch)");
+                    { char _b[256]; std::snprintf(_b, sizeof _b, kq9e::tr("%s: touchpad ready (slide to aim, press to touch)"), name ? name : "Controller"); notify(_b); }
             }
         }
     }
@@ -2155,19 +2155,19 @@ kq9e::ui_shot::write_png(renderer, out_path);
         menu_height_px = 0;
         if (!menu_visible()) return;
         if (!ImGui::BeginMainMenuBar()) return;
-        if (ImGui::BeginMenu("File")) {
+        if (ImGui::BeginMenu(kq9e::tr("File"))) {
             const bool have_save = fs::exists(save_path);
-            if (ImGui::MenuItem("Export save...", nullptr, false, have_save && game_started)) start_export_dialog();
-            if (ImGui::MenuItem("Import save...", nullptr, false, game_started)) start_import_dialog();
-            if (ImGui::MenuItem("Delete save...", nullptr, false, have_save && game_started)) confirm = Confirm::Delete;
-            if (ImGui::MenuItem("Open saves folder")) {
+            if (ImGui::MenuItem(kq9e::tr("Export save..."), nullptr, false, have_save && game_started)) start_export_dialog();
+            if (ImGui::MenuItem(kq9e::tr("Import save..."), nullptr, false, game_started)) start_import_dialog();
+            if (ImGui::MenuItem(kq9e::tr("Delete save..."), nullptr, false, have_save && game_started)) confirm = Confirm::Delete;
+            if (ImGui::MenuItem(kq9e::tr("Open saves folder"))) {
                 std::error_code ec;
                 fs::create_directories(save_path.parent_path(), ec);
                 SDL_OpenURL(("file:///" + save_path.parent_path().generic_string()).c_str());
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Restart game", nullptr, false, game_started)) confirm = Confirm::Restart;
-            if (ImGui::MenuItem("Exit")) quit = true;
+            if (ImGui::MenuItem(kq9e::tr("Restart game"), nullptr, false, game_started)) confirm = Confirm::Restart;
+            if (ImGui::MenuItem(kq9e::tr("Exit"))) quit = true;
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Multiplayer")) {
@@ -2175,12 +2175,12 @@ kq9e::ui_shot::write_png(renderer, out_path);
             ImGui::EndMenu();
         }
         // [MODS] Mods menu for inspecting active hash, toggling mods, or opening mods/.
-        if (ImGui::BeginMenu("Mods")) {
-            if (ImGui::MenuItem("Manage mods...", nullptr, false, game_started)) {
+        if (ImGui::BeginMenu(kq9e::tr("Mods"))) {
+            if (ImGui::MenuItem(kq9e::tr("Manage mods..."), nullptr, false, game_started)) {
                 mod_ui_set = kq9e::mods::scan_mods(mods_dir, true);
                 show_mods = true;
             }
-            if (ImGui::MenuItem("Open mods folder")) {
+            if (ImGui::MenuItem(kq9e::tr("Open mods folder"))) {
                 std::error_code ec;
                 const fs::path dir = mods_dir.empty() ? (data_dir / "mods") : mods_dir;
                 fs::create_directories(dir, ec);
@@ -2188,30 +2188,31 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Preferences")) {
-            if (ImGui::MenuItem("Settings...", "F1")) show_prefs = true;
+        if (ImGui::BeginMenu(kq9e::tr("Preferences"))) {
+            if (ImGui::MenuItem(kq9e::tr("Settings..."), "F1")) show_prefs = true;
             ImGui::Separator();
-            if (ImGui::BeginMenu("Screen layout")) {
+            if (ImGui::BeginMenu(kq9e::tr("Screen layout"))) {
                 for (int i = 0; i < kq9e::kLayoutCount; i++)
                     if (ImGui::MenuItem(kq9e::layout_name(kq9e::Layout(i)), i == 0 ? "F2 cycles" : nullptr, int(settings.layout) == i))
                         set_layout(kq9e::Layout(i));
                 ImGui::EndMenu();
             }
-            if (ImGui::MenuItem("Swap screens", swap_hint().c_str())) swap_screens();
-            if (ImGui::MenuItem("Fullscreen", "F11", &settings.fullscreen)) settings_changed();
-            if (ImGui::MenuItem("Mute", nullptr, &settings.mute)) settings_changed();
+            if (ImGui::MenuItem(kq9e::tr("Swap screens"), swap_hint().c_str())) swap_screens();
+            if (ImGui::MenuItem(kq9e::tr("Fullscreen"), "F11", &settings.fullscreen)) settings_changed();
+            if (ImGui::MenuItem(kq9e::tr("Mute"), nullptr, &settings.mute)) settings_changed();
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Help")) {
-            if (ImGui::MenuItem("Controls and hotkeys")) {
+        if (ImGui::BeginMenu(kq9e::tr("Help"))) {
+            if (ImGui::MenuItem(kq9e::tr("Controls and hotkeys"))) {
                 show_prefs = true;
                 open_tab = TabControls;
             }
-            if (ImGui::MenuItem("About")) show_about = true;
+            if (ImGui::MenuItem(kq9e::tr("About"))) show_about = true;
             ImGui::EndMenu();
         }
         if (update_result.state == kq9e::UpdateState::Available) {
-            const std::string label = "Update: " + update_result.latest_tag;
+            char _ul[256]; std::snprintf(_ul, sizeof _ul, kq9e::tr("Update: %s"), update_result.latest_tag.c_str());
+            const std::string label = _ul;
             const float width = ImGui::CalcTextSize(label.c_str()).x;
             ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - width - 12.f));
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, .82f, .42f, 1.f));
@@ -2350,7 +2351,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             float card_w = ImGui::GetContentRegionAvail().x;
                             float card_h = em * 2.6f;
                             if (ImGui::InvisibleButton("##card", ImVec2(card_w, card_h))) set_layout(kq9e::Layout(i));
-                            if (i == 2 && ImGui::IsItemHovered()) ImGui::SetTooltip("Single screen (focused only)");
+                            if (i == 2 && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kq9e::tr("Single screen (focused only)"));
                             ImVec2 cmin = ImGui::GetItemRectMin();
                             ImVec2 cmax = ImGui::GetItemRectMax();
                             bool sel = settings.layout == static_cast<kq9e::Layout>(i);
@@ -2401,7 +2402,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         }
                         ImGui::EndTable();
                     }
-                    if (ImGui::Checkbox("Bottom screen first / focused", &settings.swap_screens)) changed = true;
+                    if (ImGui::Checkbox(kq9e::tr("Bottom screen first / focused"), &settings.swap_screens)) changed = true;
                     record_item("Bottom screen first / focused");
                     ImGui::SameLine();
                     ImGui::TextDisabled("(%s)", swap_hint().c_str());
@@ -2418,7 +2419,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         float t2 = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - slider_group_w;
                         if (t2 > ImGui::GetCursorPosX() + em) { ImGui::SetCursorPosX(t2); }
                     }
-                    ImGui::TextUnformatted("Gap between screens");
+                    ImGui::TextUnformatted(kq9e::tr("Gap between screens"));
                     record_item("Gap label");
                     ImGui::SameLine(0.f, em * 0.8f);
                     ImGui::SetNextItemWidth(em * 10);
@@ -2435,7 +2436,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.f * ui, 6.f * ui));
                 if (ImGui::BeginChild("##ws", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
                     kq9e::heading_small_caps("Window & Scaling");
-                    changed |= ImGui::Checkbox("Fullscreen (F11)", &settings.fullscreen);
+                    changed |= ImGui::Checkbox(kq9e::tr("Fullscreen (F11)"), &settings.fullscreen);
                     float _fs_w = ImGui::CalcTextSize("Fullscreen (F11)").x + ImGui::GetStyle().FramePadding.x * 2.f + 28.f * ui +
                                   ImGui::CalcTextSize("Whole-number scaling only (sharpest)").x + ImGui::GetStyle().FramePadding.x * 2.f;
                     if (_fs_w <= ImGui::GetContentRegionAvail().x + ImGui::CalcTextSize("Fullscreen (F11)").x) {
@@ -2443,7 +2444,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     } else {
                         ImGui::NewLine();
                     }
-                    changed |= ImGui::Checkbox("Whole-number scaling only (sharpest)", &settings.integer_scale);
+                    changed |= ImGui::Checkbox(kq9e::tr("Whole-number scaling only (sharpest)"), &settings.integer_scale);
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleVar(2);
@@ -2466,7 +2467,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             ImGui::EndCombo();
                         }
                         ImGui::SameLine(0, 8.f * ui);
-                        ImGui::TextUnformatted("Filter");
+                        ImGui::TextUnformatted(kq9e::tr("Filter"));
                         if (settings.filter != int(kq9e::ScreenFilter::None) && settings.filter != int(kq9e::ScreenFilter::Sharp)) {
                             float strength_group_w = em * 10.f + ImGui::CalcTextSize("Filter strength").x + em * 0.8f;
                             float strength_x = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - strength_group_w;
@@ -2482,12 +2483,12 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                                         ImGuiSliderFlags_AlwaysClamp);
                             ImGui::PopFont();
                             ImGui::SameLine(0, 8.f * ui);
-                            ImGui::TextUnformatted("Filter strength");
+                            ImGui::TextUnformatted(kq9e::tr("Filter strength"));
                         }
                         ImGui::TextDisabled("%s", kq9e::filter_help(kq9e::ScreenFilter(settings.filter)));
                         ImGui::Separator();
                         if (true) {
-                            if (ImGui::Checkbox("Smooth pixels (filtered)", &settings.smooth)) changed = true;
+                            if (ImGui::Checkbox(kq9e::tr("Smooth pixels (filtered)"), &settings.smooth)) changed = true;
                             record_item("Smooth pixels checkbox");
                             float help_w = ImGui::CalcTextSize("Applies plain linear texture filtering when Filter is set to None.").x;
                             float help_x = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - help_w;
@@ -2500,14 +2501,14 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                 ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x, next_y));
                             }
                             ImGui::PushTextWrapPos(ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x);
-                            ImGui::TextWrapped("Applies plain linear texture filtering when Filter is set to None.");
+                            ImGui::TextWrapped("%s", kq9e::tr("Applies plain linear texture filtering when Filter is set to None."));
                             ImGui::PopTextWrapPos();
                             record_item("Smooth pixels helper");
                         }
                     } else {
-                        ImGui::TextDisabled("Screen filters need a Vulkan graphics driver (not found).");
+                        ImGui::TextDisabled("%s", kq9e::tr("Screen filters need a Vulkan graphics driver (not found)."));
                         if (!filters.available() || settings.filter == 0)
-                            changed |= ImGui::Checkbox("Smooth pixels (filtered)", &settings.smooth);
+                            changed |= ImGui::Checkbox(kq9e::tr("Smooth pixels (filtered)"), &settings.smooth);
                     }
                 }
                 ImGui::EndChild();
@@ -2539,10 +2540,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         gain_row("Low-health warning", "##low_health", settings.low_health_volume);
                         ImGui::EndTable();
                     }
-                    ImGui::TextWrapped("The repeating beep when your hearts are low.");
-                    changed |= ImGui::Checkbox("Mute", &settings.mute);
+                    ImGui::TextWrapped("%s", kq9e::tr("The repeating beep when your hearts are low."));
+                    changed |= ImGui::Checkbox(kq9e::tr("Mute"), &settings.mute);
                     ImGui::Separator();
-                    ImGui::TextWrapped("Music includes fanfares and jingles. Master volume and mute apply to all audio.");
+                    ImGui::TextWrapped("%s", kq9e::tr("Music includes fanfares and jingles. Master volume and mute apply to all audio."));
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleVar(2);
@@ -2566,7 +2567,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         netplay_name_loaded_value=settings.player_name;
                         netplay_name_loaded=true;
                     }
-                    ImGui::TextUnformatted("Netplay name");
+                    ImGui::TextUnformatted(kq9e::tr("Netplay name"));
                     record_item("Netplay name label");
                     ImGui::SetNextItemWidth(std::min(320.f*ui,ImGui::GetContentRegionAvail().x));
                     if (ImGui::InputTextWithHint("##netplay-name","Player",netplay_name_buf.data(),
@@ -2580,12 +2581,12 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     record_item("Netplay name field");
                     ImGui::Dummy(ImVec2(0,8.f*ui));
                     kq9e::heading_small_caps("Menu Behaviour");
-                    changed |= ImGui::Checkbox("Pause the game while menus are open", &settings.pause_in_menus);
+                    changed |= ImGui::Checkbox(kq9e::tr("Pause the game while menus are open"), &settings.pause_in_menus);
                     ImGui::PushTextWrapPos(0.f);
-                    ImGui::TextDisabled("While a window, dropdown or file dialog is open, the game waits (not online).");
+                    ImGui::TextDisabled("%s", kq9e::tr("While a window, dropdown or file dialog is open, the game waits (not online)."));
                     ImGui::PopTextWrapPos();
                     record_text("text: menu pause note");
-                    if (ImGui::Checkbox("Console UI", &settings.console_ui)) {
+                    if (ImGui::Checkbox(kq9e::tr("Console UI"), &settings.console_ui)) {
                         if (settings.console_ui && settings.layout == kq9e::Layout::Stacked) {
                             settings.layout = kq9e::Layout::Single;
                             settings.swap_screens = false;
@@ -2596,22 +2597,20 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         changed = true;
                     }
                     ImGui::PushTextWrapPos(0.f);
-                    ImGui::TextDisabled("Controller-first home screen and shortcuts: Play, Online, Preferences, Quit; "
-                                        "default single screen; in game R3 Online, press L2+R2 switches screens, "
-                                        "hold Start+Select returns here.");
+                    ImGui::TextDisabled("%s", kq9e::tr("Controller-first home screen and shortcuts: Play, Online, Preferences, Quit; default single screen; in game R3 Online, press L2+R2 switches screens, hold Start+Select returns here."));
                     ImGui::PopTextWrapPos();
                     record_text("text: console UI help");
                     record_item("Console UI checkbox");
                     ImGui::Dummy(ImVec2(0, 10.f * ui));
-                    kq9e::heading_small_caps("Game Language");
+                    kq9e::heading_small_caps(kq9e::tr("Game Language"));
                     const auto languages = game_region ? kq9e::languages_for_region(*game_region)
                                                        : std::span<const kq9e::GameLanguage>(kq9e::kAllGameLanguages);
                     if (game_language_combo(settings.language, languages)) changed = true;
                     record_item("Game language combo");
-                    ImGui::TextDisabled("Takes effect the next time the game starts.");
+                    ImGui::TextDisabled("%s", kq9e::tr("Takes effect the next time the game starts."));
                     record_text("text: language restart note");
                     if (settings.language != boot_language) {
-                        if (ImGui::Button("Restart now")) confirm = Confirm::Restart;
+                        if (ImGui::Button(kq9e::tr("Restart now"))) confirm = Confirm::Restart;
                         record_item("Restart now button");
                     }
                     ImGui::Dummy(ImVec2(0, 6.f * ui));
@@ -2622,21 +2621,17 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     ImGui::Dummy(ImVec2(0, 10.f * ui));
                     kq9e::heading_small_caps("Online Play");
                     {
-                        if (ImGui::Checkbox("Allow direct connections", &settings.direct)) {
+                        if (ImGui::Checkbox(kq9e::tr("Allow direct connections"), &settings.direct)) {
                             kq9e::net::set_direct(settings.direct);
                             changed = true;
                         }
                         ImGui::PushTextWrapPos(0.f);
-                        ImGui::TextDisabled("Off: all game traffic goes through the relay, and other players never see your IP\n"
-                                            "address. On: your IP address (and your address on your home network) is shared\n"
-                                            "with the others in the room who also turned this on, and game data goes straight\n"
-                                            "between you where your routers allow it: a little less lag, less load on the relay.\n"
-                                            "Only turn it on when playing with people you trust.");
+                        ImGui::TextDisabled("%s", kq9e::tr("Off: all game traffic goes through the relay, and other players never see your IP\naddress. On: your IP address (and your address on your home network) is shared\nwith the others in the room who also turned this on, and game data goes straight\nbetween you where your routers allow it: a little less lag, less load on the relay.\nOnly turn it on when playing with people you trust."));
                         ImGui::PopTextWrapPos();
                         record_text("text: direct connection help");
                     }
                     ImGui::Separator();
-                    ImGui::TextDisabled("Settings are saved in settings.ini, beside the program by default.");
+                    ImGui::TextDisabled("%s", kq9e::tr("Settings are saved in settings.ini, beside the program by default."));
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleVar(2);
@@ -2651,7 +2646,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
     void draw_controls_page(bool& changed) {
         const float em = ImGui::GetFontSize();
-        ImGui::TextWrapped("Click a binding, then press the key or gamepad button for it. Esc cancels, Backspace clears.");
+        ImGui::TextWrapped("%s", kq9e::tr("Click a binding, then press the key or gamepad button for it. Esc cancels, Backspace clears."));
         if (ImGui::BeginTable("binds", 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg)) {
             ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, em * 6.5f);
             ImGui::TableSetupColumn("Keyboard", ImGuiTableColumnFlags_WidthStretch);
@@ -2689,23 +2684,23 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
             ImGui::EndTable();
         }
-        changed |= ImGui::Checkbox("Left stick also moves", &settings.stick_moves);
-        if (ImGui::Button("Reset keyboard")) {
+        changed |= ImGui::Checkbox(kq9e::tr("Left stick also moves"), &settings.stick_moves);
+        if (ImGui::Button(kq9e::tr("Reset keyboard"))) {
             settings.reset_keys();
             changed = true;
         }
         ImGui::SameLine();
-        if (ImGui::Button("Reset gamepad")) {
+        if (ImGui::Button(kq9e::tr("Reset gamepad"))) {
             settings.reset_pad();
             changed = true;
         }
-        if (pads.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]); ImGui::TextWrapped("No gamepad connected. Button names are shown by position."); ImGui::PopStyleColor(); }
+        if (pads.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]); ImGui::TextWrapped("%s", kq9e::tr("No gamepad connected. Button names are shown by position.")); ImGui::PopStyleColor(); }
         for (SDL_Gamepad* p : pads) {
             const char* name = SDL_GetGamepadName(p);
             ImGui::TextDisabled("%s (%s layout)", name ? name : "Gamepad",
                                 kq9e::pad_family_name(kq9e::pad_family(SDL_GetGamepadType(p))));
         }
-        { ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]); ImGui::TextWrapped("Touch screen: the mouse on the bottom screen, or a PS4/PS5 touchpad (slide to aim, press to touch)."); ImGui::PopStyleColor(); }
+        { ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]); ImGui::TextWrapped("%s", kq9e::tr("Touch screen: the mouse on the bottom screen, or a PS4/PS5 touchpad (slide to aim, press to touch).")); ImGui::PopStyleColor(); }
         kq9e::heading_small_caps("Hotkeys");
         if (ImGui::BeginTable("hotkeys", 2)) {
             ImGui::TableSetupColumn("key", ImGuiTableColumnFlags_WidthFixed, em * 6);
@@ -2740,15 +2735,14 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 if (std::getenv("KQ9E_UI_SHOT"))
                     g_debug_items.emplace_back("text:About title",
                                                DebugRect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
-                ImGui::TextDisabled("Version %s", KQ9E_VERSION_STRING);
+                ImGui::TextDisabled(kq9e::tr("Version %s"), KQ9E_VERSION_STRING);
                 ImGui::Spacing();
-                ImGui::TextWrapped("A static recompilation of The Legend of Zelda: Four Swords Anniversary Edition (DSiWare), "
-                                   "built on this PC from your own ROM. Not affiliated with Nintendo.");
+                ImGui::TextWrapped("%s", kq9e::tr("A static recompilation of The Legend of Zelda: Four Swords Anniversary Edition (DSiWare), built on this PC from your own ROM. Not affiliated with Nintendo."));
                 ImGui::Spacing();
-                ImGui::TextWrapped("Uses melonDS (GPLv3), FreeBIOS, SDL3 and Dear ImGui.");
+                ImGui::TextWrapped("%s", kq9e::tr("Uses melonDS (GPLv3), FreeBIOS, SDL3 and Dear ImGui."));
                 ImGui::Spacing();
                 const char* url = "https://github.com/Shabbypenguin/FSAE-Recomp";
-                if (ImGui::TextLink(url) && !SDL_OpenURL(url)) notify(std::string("Could not open project link: ") + SDL_GetError());
+                if (ImGui::TextLink(url) && !SDL_OpenURL(url)) notify(std::string(kq9e::tr("Could not open project link: ")) + SDL_GetError());
                 if (std::getenv("KQ9E_UI_SHOT"))
                     g_debug_items.emplace_back("text:Project link",
                                                DebugRect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
@@ -2762,25 +2756,25 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if (!show_mods) return;
         const float em = ImGui::GetFontSize();
         center_next(em * 34, em * 24);
-        if (!ImGui::Begin("Mods", &show_mods, ImGuiWindowFlags_NoCollapse)) {
+        if (!ImGui::Begin(kq9e::tr("Mods"), &show_mods, ImGuiWindowFlags_NoCollapse)) {
             ImGui::End();
             return;
         }
-        ImGui::Text("Active: %s (hash %s)", kq9e::net::local_mod_summary().c_str(),
+        ImGui::Text(kq9e::tr("Active: %s (hash %s)"), kq9e::net::local_mod_summary().c_str(),
                     kq9e::mods::format_hash(kq9e::net::local_mod_hash()).c_str());
         ImGui::SameLine();
-        if (ImGui::Button("Rescan")) mod_ui_set = kq9e::mods::scan_mods(mods_dir, true);
+        if (ImGui::Button(kq9e::tr("Rescan"))) mod_ui_set = kq9e::mods::scan_mods(mods_dir, true);
         ImGui::SameLine();
-        if (ImGui::Button("Open folder")) {
+        if (ImGui::Button(kq9e::tr("Open folder"))) {
             std::error_code ec;
             fs::create_directories(mods_dir, ec);
             SDL_OpenURL(("file:///" + mods_dir.generic_string()).c_str());
         }
         if (mods_restart_needed) {
             ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f),
-                               "Mod selection changed. Restart the game for changes to take effect.");
+                               "%s", kq9e::tr("Mod selection changed. Restart the game for changes to take effect."));
             ImGui::SameLine();
-            if (ImGui::SmallButton("Restart now")) {
+            if (ImGui::SmallButton(kq9e::tr("Restart now"))) {
                 confirm = Confirm::Restart;
                 show_mods = false;
             }
@@ -2788,14 +2782,14 @@ kq9e::ui_shot::write_png(renderer, out_path);
         ImGui::Separator();
         if (mod_ui_set.mods.empty()) {
             const std::string mods_display = kq9e::path_to_utf8(mods_dir);
-            ImGui::TextDisabled("No mods found in %s", mods_display.c_str());
-            ImGui::TextWrapped("Place mod folders inside mods/<mod_name>/rom/ or mods/<mod_name>/entries/.");
+            ImGui::TextDisabled(kq9e::tr("No mods found in %s"), mods_display.c_str());
+            ImGui::TextWrapped("%s", kq9e::tr("Place mod folders inside mods/<mod_name>/rom/ or mods/<mod_name>/entries/."));
         } else if (ImGui::BeginTable("mods_tbl", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY,
                                      ImVec2(0, em * 15))) {
-            ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed, em * 2.5f);
-            ImGui::TableSetupColumn("Mod", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Pri", ImGuiTableColumnFlags_WidthFixed, em * 3.0f);
-            ImGui::TableSetupColumn("Overrides", ImGuiTableColumnFlags_WidthFixed, em * 5.5f);
+            ImGui::TableSetupColumn(kq9e::tr("On"), ImGuiTableColumnFlags_WidthFixed, em * 2.5f);
+            ImGui::TableSetupColumn(kq9e::tr("Mod"), ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn(kq9e::tr("Pri"), ImGuiTableColumnFlags_WidthFixed, em * 3.0f);
+            ImGui::TableSetupColumn(kq9e::tr("Overrides"), ImGuiTableColumnFlags_WidthFixed, em * 5.5f);
             ImGui::TableHeadersRow();
             for (size_t i = 0; i < mod_ui_set.mods.size(); i++) {
                 auto& m = mod_ui_set.mods[i];
@@ -2805,7 +2799,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 bool on = m.enabled;
                 if (ImGui::Checkbox("##on", &on)) {
                     if (kq9e::mods::set_mod_enabled(m, on)) mods_restart_needed = true;
-                    else notify("Could not save the mod setting for " + m.name + ".");
+                    else { char _b[256]; std::snprintf(_b, sizeof _b, kq9e::tr("Could not save the mod setting for %s."), m.name.c_str()); notify(_b); }
                 }
                 ImGui::TableNextColumn();
                 std::string label = m.name;
@@ -2818,7 +2812,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 size_t entries_cnt = 0;
                 for (const auto& [_, vec] : m.entry_files) entries_cnt += vec.size();
                 ImGui::Text("%zu / %zu", m.nitro_files.size(), entries_cnt);
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Whole NitroFS files / Stage C entry files");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kq9e::tr("Whole NitroFS files / Stage C entry files"));
                 ImGui::PopID();
             }
             ImGui::EndTable();
@@ -2863,7 +2857,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 do_confirmed(what);
             }
             ImGui::SameLine();
-            if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            if (ImGui::Button(kq9e::tr("Cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 confirm = Confirm::None;
                 ImGui::CloseCurrentPopup();
             }
@@ -2891,7 +2885,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         ImGui::Begin("##save-write-warning", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                                        ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
                                                        ImGuiWindowFlags_NoNav);
-        ImGui::TextColored(ImVec4(1.f, .45f, .38f, 1.f), "Save write failed — retrying; do not quit yet.");
+        ImGui::TextColored(ImVec4(1.f, .45f, .38f, 1.f), "%s", kq9e::tr("Save write failed — retrying; do not quit yet."));
         ImGui::End();
     }
 
@@ -3000,7 +2994,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             }
             ImGui::Spacing();
         }
-        static const char* row4[4] = { "SHIFT", "SPACE", "DEL", "DONE" };
+        const char* row4[4] = { kq9e::tr("SHIFT"), kq9e::tr("SPACE"), kq9e::tr("DEL"), kq9e::tr("DONE") };
         float widths[4] = { keyW, keyW * 3.f + gap * 2.f, keyW, keyW };
         for (int c = 0; c < 4; c++) {
             bool sel = (console_osk_row == 4 && console_osk_col == c);
@@ -3017,7 +3011,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         }
         ImGui::Spacing();
         ImGui::TextColored(ImVec4(0.85f, 0.85f, 0.7f, 1.f),
-            "Cross Type   Circle Close   Square Delete   Triangle Space   Start Done");
+            kq9e::tr("Cross Type   Circle Close   Square Delete   Triangle Space   Start Done"));
         ImGui::End();
     }
 #endif
@@ -3088,57 +3082,57 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 const std::string language_name = language_it == languages.end() ? "English" : language_it->name;
                 if (console_prefs.tab == int(PrefTab::General)) {
                     rows = {
-                        {PrefRowType::Text, "Netplay name", console_prefs_name_editing ? settings.player_name :
-                            (settings.player_name.empty() ? "Player" : settings.player_name), 0,
-                            console_prefs_name_editing ? "Type your name; Enter to finish" : "Press A to edit your name in online rooms"},
-                        {PrefRowType::Toggle, "Pause the game while menus are open", settings.pause_in_menus ? "On" : "Off", 0, "While a menu is open, the game waits."},
-                        {PrefRowType::Toggle, "Console UI", settings.console_ui ? "On" : "Off", 0, "Controller-first home screen and menus"},
-                        {PrefRowType::Choice, "Game language", language_name, 0, "Takes effect the next time the game starts"},
+                        {PrefRowType::Text, kq9e::tr("Netplay name"), console_prefs_name_editing ? settings.player_name :
+                            (settings.player_name.empty() ? kq9e::tr("Player") : settings.player_name), 0,
+                            console_prefs_name_editing ? kq9e::tr("Type your name; Enter to finish") : kq9e::tr("Press A to edit your name in online rooms")},
+                        {PrefRowType::Toggle, kq9e::tr("Pause the game while menus are open"), settings.pause_in_menus ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("While a menu is open, the game waits.")},
+                        {PrefRowType::Toggle, kq9e::tr("Console UI"), settings.console_ui ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Controller-first home screen and menus")},
+                        {PrefRowType::Choice, kq9e::tr("Game language"), language_name, 0, kq9e::tr("Takes effect the next time the game starts")},
                         {PrefRowType::Choice, kq9e::tr("UI language"),
                             kq9e::game_language_name(settings.ui_language), 0,
                             kq9e::tr("Interface language (the game has its own language setting)")},
-                        {PrefRowType::Toggle, "Allow direct connections", settings.direct ? "On" : "Off", 0, "Allow direct peer connections"}
+                        {PrefRowType::Toggle, kq9e::tr("Allow direct connections"), settings.direct ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Allow direct peer connections")}
                     };
                 } else if (console_prefs.tab == int(PrefTab::Audio)) {
                     const auto slider = [](const char* label, int value, const char* help) {
                         return PrefRow{PrefRowType::Slider, label, std::to_string(value) + "%", value, help};
                     };
-                    rows = {slider("Master volume", settings.volume, "Overall audio level"),
-                            slider("Music", settings.music_volume, "Music, fanfares and jingles"),
-                            slider("Sound effects", settings.sfx_volume, "Sound effects"),
-                            slider("Low-health beeps", settings.low_health_volume, "Repeating low-health warning"),
-                            {PrefRowType::Toggle, "Mute", settings.mute ? "On" : "Off", 0, "Mute all audio"}};
+                    rows = {slider(kq9e::tr("Master volume"), settings.volume, kq9e::tr("Overall audio level")),
+                            slider(kq9e::tr("Music"), settings.music_volume, kq9e::tr("Music, fanfares and jingles")) ,
+                            slider(kq9e::tr("Sound effects"), settings.sfx_volume, kq9e::tr("Sound effects")) ,
+                            slider(kq9e::tr("Low-health beeps"), settings.low_health_volume, kq9e::tr("Repeating low-health warning")) ,
+                            {PrefRowType::Toggle, kq9e::tr("Mute"), settings.mute ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Mute all audio")}};
                 } else if (console_prefs.tab == int(PrefTab::Video)) {
                     const int filter = std::clamp(settings.filter, 0, int(kq9e::ScreenFilter::Count) - 1);
                     rows = {
-                        {PrefRowType::Choice, "Screen layout", kq9e::layout_name(settings.layout), 0,
-                         "Single screen hides one screen (press L2+R2 in game to switch to the other). Stacked shows both."},
-                        {PrefRowType::Toggle, "Whole-number scaling only", settings.integer_scale ? "On" : "Off", 0,
-                         "Scale by whole-number multiples for the sharpest image."},
-                        {PrefRowType::Choice, "Filter", kq9e::filter_name(kq9e::ScreenFilter(filter)), 0,
+                        {PrefRowType::Choice, kq9e::tr("Screen layout"), kq9e::layout_name(settings.layout), 0,
+                         kq9e::tr("Single screen hides one screen (press L2+R2 in game to switch to the other). Stacked shows both.")},
+                        {PrefRowType::Toggle, kq9e::tr("Whole-number scaling only"), settings.integer_scale ? kq9e::tr("On") : kq9e::tr("Off"), 0,
+                         kq9e::tr("Scale by whole-number multiples for the sharpest image.")},
+                        {PrefRowType::Choice, kq9e::tr("Filter"), kq9e::filter_name(kq9e::ScreenFilter(filter)), 0,
                          kq9e::filter_help(kq9e::ScreenFilter(filter))},
-                        {PrefRowType::Slider, "Filter strength", std::to_string(settings.filter_strength) + "%",
-                         settings.filter_strength, "Adjust the selected filter strength."},
-                        {PrefRowType::Toggle, "Smooth pixels", settings.smooth ? "On" : "Off", 0,
-                         "Applies linear filtering when Filter is None."}
+                        {PrefRowType::Slider, kq9e::tr("Filter strength"), std::to_string(settings.filter_strength) + "%",
+                         settings.filter_strength, kq9e::tr("Adjust the selected filter strength.")},
+                        {PrefRowType::Toggle, kq9e::tr("Smooth pixels"), settings.smooth ? kq9e::tr("On") : kq9e::tr("Off"), 0,
+                         kq9e::tr("Applies linear filtering when Filter is None.")}
                     };
                 } else {
                     for (int b = 0; b < kq9e::BtnCount; ++b) {
                         const std::string name = kq9e::button_info(b).name;
                         const bool capturing = capture_key == b;
-                        std::string help = "Press A, then press the key to bind.";
+                        std::string help = kq9e::tr("Press A, then press the key to bind.");
                         if (capturing) {
-                            help = "Bind: press a key. Hold Esc ~2.5 s to cancel; Backspace clears.";
+                            help = kq9e::tr("Bind: press a key. Hold Esc ~2.5 s to cancel; Backspace clears.");
                             if (console_cancel_hold.down) {
                                 const float progress = console_cancel_hold.progress(SDL_GetTicks());
-                                help = progress >= 0.999f ? "Cancelling..." :
+                                help = progress >= 0.999f ? kq9e::tr("Cancelling...") :
                                     "Hold Esc to cancel: " +
                                     std::to_string(int(std::ceil((1.f - progress) * 2.5f))) + " s...";
                             }
                         }
                         rows.push_back({PrefRowType::Text, name + " key",
-                            capturing ? "Press a key..." :
-                                (settings.keys[b] == SDLK_UNKNOWN ? "None" : SDL_GetKeyName(settings.keys[b])), 0,
+                            capturing ? kq9e::tr("Press a key...") :
+                                (settings.keys[b] == SDLK_UNKNOWN ? kq9e::tr("None") : SDL_GetKeyName(settings.keys[b])), 0,
                             std::move(help)});
                     }
                     for (int b = 0; b < kq9e::BtnCount; ++b) {
@@ -3149,7 +3143,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             help = "Bind: press a button. Hold Back ~2.5 s to cancel.";
                             if (console_cancel_hold.down) {
                                 const float progress = console_cancel_hold.progress(SDL_GetTicks());
-                                help = progress >= 0.999f ? "Cancelling..." :
+                                help = progress >= 0.999f ? kq9e::tr("Cancelling...") :
                                     "Hold Back to cancel: " +
                                     std::to_string(int(std::ceil((1.f - progress) * 2.5f))) + " s...";
                             }
@@ -3956,7 +3950,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                 x += ts.x + spacing;
             }
             ImGui::Dummy(ImVec2(0, tsize + 4.f * ui));
-            const char* sub = "First-Time Sanctuary Setup \xe2\x80\x94 Native Static Recompilation";
+            const char* sub = kq9e::tr("First-Time Sanctuary Setup \xe2\x80\x94 Native Static Recompilation");
             float sw = ImGui::CalcTextSize(sub).x;
             if (sw > ImGui::GetContentRegionAvail().x) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
@@ -3981,7 +3975,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                 if (progress >= 0.97f) stage = 3;
                 else if (progress >= 0.26f) stage = 2;
                 else if (progress >= 0.08f) stage = 1;
-                const char* labels[4] = {"Verify", "Translate", "Compile", "Link"};
+                const char* labels[4] = {kq9e::tr("Verify"), kq9e::tr("Translate"), kq9e::tr("Compile"), kq9e::tr("Link")};
                 const float pill_gap = ImGui::GetStyle().ItemSpacing.x;
                 const float pill_w = (ImGui::GetContentRegionAvail().x - pill_gap * 3.f) / 4.f;
                 for (int i = 0; i < 4; i++) {
@@ -4045,26 +4039,26 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, console_setup ? ImVec4(0x18/255.f,0x2A/255.f,0x1D/255.f,1.f) : ImVec4(0x12 / 255.f, 0x16 / 255.f, 0x1F / 255.f, 1.f));
                 ImGui::PushStyleColor(ImGuiCol_Border, console_setup ? ImVec4(0xD8/255.f,0xBC/255.f,0x63/255.f,1.f) : ImVec4(0x4A / 255.f, 0x41 / 255.f, 0x2A / 255.f, 1.f));
             if (ImGui::BeginChild("##prog", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
-                ImGui::TextWrapped("%s", step.empty() ? "Starting..." : step.c_str());
+                ImGui::TextWrapped("%s", step.empty() ? kq9e::tr("Starting...") : step.c_str());
                 record_setup_text("progress step");
                 char obuf[16];
                 std::snprintf(obuf, sizeof obuf, "%d%%", int(progress * 100.f + 0.5f));
                 ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0x38 / 255.f, 0xA8 / 255.f, 0x56 / 255.f, 1.f));
                 ImGui::ProgressBar(progress, ImVec2(-1, em * 1.2f), obuf);
                 ImGui::PopStyleColor();
-                ImGui::TextDisabled("This takes a minute or two.");
+                ImGui::TextDisabled("%s", kq9e::tr("This takes a minute or two."));
                 record_setup_text("progress hint");
             }
             ImGui::EndChild();
             ImGui::PopStyleColor(2);
             ImGui::Spacing();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("Building native game module from your ROM dump.");
+            ImGui::TextDisabled("%s", kq9e::tr("Building native game module from your ROM dump."));
             record_setup_text("building hint");
             float cancel_w = ImGui::CalcTextSize("Cancel").x + ImGui::GetStyle().FramePadding.x * 2.f;
             ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x -
                             ImGui::GetStyle().ScrollbarSize - cancel_w);
-            if (ImGui::Button("Cancel") && running) stop();
+            if (ImGui::Button(kq9e::tr("Cancel")) && running) stop();
         } else {
             // Amber reason box.
             if (!reason.empty()) {
@@ -4084,10 +4078,10 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                 ImGui::PushStyleColor(ImGuiCol_Border, console_setup ? ImVec4(0x69/255.f,0xB8/255.f,0xA8/255.f,1.f) : ImVec4(0x48 / 255.f, 0x88 / 255.f, 0x9A / 255.f, 1.f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xA8 / 255.f, 0xD8 / 255.f, 0xE8 / 255.f, 1.f));
                 if (ImGui::BeginChild("##rom-upload", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
-                    ImGui::TextUnformatted("Send your game ROM from a browser");
+                    ImGui::TextUnformatted(kq9e::tr("Send your game ROM from a browser"));
                     ImGui::Text("%s/", upload_url.c_str());
-                    ImGui::TextWrapped("Open it on a PC or phone on the same network, upload the ROM (.nds, .srl, .dsi, .cia); it is picked up here automatically.");
-                    ImGui::Text("Log: %s/log", upload_url.c_str());
+                    ImGui::TextWrapped("%s", kq9e::tr("Open it on a PC or phone on the same network, upload the ROM (.nds, .srl, .dsi, .cia); it is picked up here automatically."));
+                    ImGui::Text(kq9e::tr("Log: %s/log"), upload_url.c_str());
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleColor(3);
@@ -4108,14 +4102,13 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             }
             ImGui::Spacing();
             // One-Time Native Build section.
-            kq9e::begin_section("One-Time Native Build");
-            ImGui::TextWrapped("Give the program your Four Swords Anniversary Edition USA (KQ9E) or Europe (KQ9V) DSiWare ROM, once. It is checked, "
-                               "copied next to the program and turned into the game on this PC.");
+            kq9e::begin_section(kq9e::tr("One-Time Native Build"));
+            ImGui::TextWrapped("%s", kq9e::tr("Give the program your Four Swords Anniversary Edition USA (KQ9E) or Europe (KQ9V) DSiWare ROM, once. It is checked, copied next to the program and turned into the game on this PC."));
             record_setup_text("build instructions");
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
             ImGui::PushTextWrapPos(0.f);
-            ImGui::TextWrapped("No game data or Nintendo assets ship with Four Swords Recomp - your own legally dumped ROM builds the game locally.");
+            ImGui::TextWrapped("%s", kq9e::tr("No game data or Nintendo assets ship with Four Swords Recomp - your own legally dumped ROM builds the game locally."));
             record_setup_text("legal note");
             ImGui::PopTextWrapPos();
             ImGui::PopStyleColor();
@@ -4176,10 +4169,10 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0x4A / 255.f, 0x41 / 255.f, 0x2A / 255.f, 1.f));
             if (ImGui::BeginChild("##drop", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
                 if (pending_region) {
-                    ImGui::TextColored(ImVec4(0xE2 / 255.f, 0xC1 / 255.f, 0x63 / 255.f, 1.f), "Ready to build");
+                    ImGui::TextColored(ImVec4(0xE2 / 255.f, 0xC1 / 255.f, 0x63 / 255.f, 1.f), "%s", kq9e::tr("Ready to build"));
                     record_setup_text("ready to build");
                     ImGui::Spacing();
-                    ImGui::TextWrapped("Detected: Four Swords Anniversary Edition (%s)", pending_region->name);
+                    ImGui::TextWrapped(kq9e::tr("Detected: Four Swords Anniversary Edition (%s)"), pending_region->name);
                     record_setup_text("detected rom");
                     ImGui::Spacing();
                     if (first_setup_frame) ImGui::SetKeyboardFocusHere();
@@ -4187,9 +4180,9 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                     if (game_language_combo(app.settings.language, languages)) app.settings_changed();
                     record_setup_text("language");
                     ImGui::Spacing();
-                    if (kq9e::primary_button("Build", ImVec2(-1, em * 2.4f))) start(pending_rom);
+                    if (kq9e::primary_button(kq9e::tr("Build"), ImVec2(-1, em * 2.4f))) start(pending_rom);
                     record_setup_text("build");
-                    if (ImGui::Button("Choose another file", ImVec2(-1, 0))) {
+                    if (ImGui::Button(kq9e::tr("Choose another file"), ImVec2(-1, 0))) {
                         pending_rom.clear();
                         pending_region = nullptr;
                         std::lock_guard<std::mutex> l(sh.m);
@@ -4207,17 +4200,17 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                     if (detected_region) {
                         const auto resolved = kq9e::resolve_language(*detected_region, app.settings.language);
                         if (resolved.fell_back)
-                            ImGui::TextDisabled("This dump has no %s; the game will start in English.",
+                            ImGui::TextDisabled(kq9e::tr("This dump has no %s; the game will start in English."),
                                                 kq9e::game_language_name(app.settings.language));
                     }
                     ImGui::Spacing();
                     ImVec2 btn_pos = ImGui::GetCursorScreenPos();
-                    if (kq9e::primary_button("Choose ROM...", ImVec2(-1, em * 2.4f))) pick();
+                    if (kq9e::primary_button(kq9e::tr("Choose ROM..."), ImVec2(-1, em * 2.4f))) pick();
                     record_setup_text("choose ROM");
                     ImDrawList* bdl = ImGui::GetWindowDrawList();
                     kq9e::draw_gem(bdl, ImVec2(btn_pos.x + 12.f * ui, btn_pos.y + em * 1.2f), 4.f * ui, IM_COL32(0xE0, 0xC0, 0x68, 255));
                     {
-                        const char* hint = "Or drag a ROM or CIA file (.nds, .srl, .dsi, .cia) onto this window.";
+                        const char* hint = kq9e::tr("Or drag a ROM or CIA file (.nds, .srl, .dsi, .cia) onto this window.");
                         float hw = ImGui::CalcTextSize(hint).x;
                         float avail = ImGui::GetContentRegionAvail().x;
                         if (hw <= avail) {
@@ -4254,7 +4247,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                 record_setup_text("output path");
                 ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - quit_w);
             }
-            if (ImGui::Button("Quit")) {
+            if (ImGui::Button(kq9e::tr("Quit"))) {
                 if (running) {
                     quit_requested = true;
                     stop();
@@ -4646,7 +4639,7 @@ int main(int argc, char** argv) {
     {
         std::string mod_err;
         if (!kq9e::mods::apply_mods(rom, mod_set, &mod_err)) {
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kTitle, ("Could not apply mods: " + mod_err).c_str(),
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kTitle, (std::string(kq9e::tr("Could not apply mods: ")) + mod_err).c_str(),
                                      app.window);
             app.shutdown();
             return 1;
@@ -4656,7 +4649,7 @@ int main(int argc, char** argv) {
     }
     ntr::GameCode code;
     if (!kq9e::load_module(module_path, data_dir, code, rom.size() >= 0x10 ? reinterpret_cast<const char*>(rom.data() + 0x0C) : "")) {
-        app.fail("the recompiled game could not be loaded (delete the game folder to run setup again)");
+        app.fail(kq9e::tr("the recompiled game could not be loaded (delete the game folder to run setup again)"));
         return 1;
     }
     app.backup_save("start");

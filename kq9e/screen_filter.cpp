@@ -1,4 +1,6 @@
 #include "screen_filter.hpp"
+#include "i18n.hpp"
+#include "i18n_app.hpp"
 
 #include <cstring>
 #include <cstdio>
@@ -49,34 +51,34 @@ const unsigned char* code(ScreenFilter f, size_t& len) {
 
 const char* filter_name(ScreenFilter f) {
     switch (f) {
-    case ScreenFilter::None: return "None";
-    case ScreenFilter::Sharp: return "Sharp pixels";
-    case ScreenFilter::Smooth: return "Smooth edges";
-    case ScreenFilter::Crt: return "CRT";
-    case ScreenFilter::Scanlines: return "Scanlines (240p)";
-    case ScreenFilter::LcdGrid: return "LCD Grid (DSi Subpixel)";
-    case ScreenFilter::HandheldColor: return "Handheld Color (GBA LUT)";
-    case ScreenFilter::LcdGridHandheldColor: return "LCD Grid + Handheld Color";
-    case ScreenFilter::CrtPlus: return "CRT Plus";
-    case ScreenFilter::EdgeSmoothing: return "Edge Smoothing";
-    case ScreenFilter::DsColour: return "DS Colour";
+    case ScreenFilter::None: return tr("None");
+    case ScreenFilter::Sharp: return tr("Sharp pixels");
+    case ScreenFilter::Smooth: return tr("Smooth edges");
+    case ScreenFilter::Crt: return tr("CRT");
+    case ScreenFilter::Scanlines: return tr("Scanlines (240p)");
+    case ScreenFilter::LcdGrid: return tr("LCD Grid (DSi Subpixel)");
+    case ScreenFilter::HandheldColor: return tr("Handheld Color (GBA LUT)");
+    case ScreenFilter::LcdGridHandheldColor: return tr("LCD Grid + Handheld Color");
+    case ScreenFilter::CrtPlus: return tr("CRT Plus");
+    case ScreenFilter::EdgeSmoothing: return tr("Edge Smoothing");
+    case ScreenFilter::DsColour: return tr("DS Colour");
     default: return "?";
     }
 }
 
 const char* filter_help(ScreenFilter f) {
     switch (f) {
-    case ScreenFilter::None: return "The screens as drawn (or plain bilinear with \"Smooth scaling\").";
-    case ScreenFilter::Sharp: return "Every pixel the same size at any window size, with clean edges.";
-    case ScreenFilter::Smooth: return "Rounds the stair-steps on diagonal edges (xBR-style); flat areas stay as drawn.";
-    case ScreenFilter::Crt: return "Scanlines and a red/green/blue mask, like a tube TV (best at 3x size and up).";
-    case ScreenFilter::Scanlines: return "Clean horizontal scanlines per source pixel row; strength controls line darkness.";
-    case ScreenFilter::LcdGrid: return "A DSi-style LCD subpixel grid with subtle gaps; strength controls grid visibility.";
-    case ScreenFilter::HandheldColor: return "Washed, warm gamma like early-2000s handheld LCDs; strength blends to the curve.";
-    case ScreenFilter::LcdGridHandheldColor: return "The LCD subpixel grid and the handheld colour curve in one pass.";
-    case ScreenFilter::CrtPlus: return "Upgraded CRT: curvature, phosphor mask, beam scanlines, bloom and vignette.";
-    case ScreenFilter::EdgeSmoothing: return "Edge-aware smoothing for pixel art (diagonal-aware; not xBR/ScaleFX).";
-    case ScreenFilter::DsColour: return "Original DS/DSi LCD look: lifted blacks, cool washed gamma.";
+    case ScreenFilter::None: return tr("The screens as drawn (or plain bilinear with \"Smooth scaling\").");
+    case ScreenFilter::Sharp: return tr("Every pixel the same size at any window size, with clean edges.");
+    case ScreenFilter::Smooth: return tr("Rounds the stair-steps on diagonal edges (xBR-style); flat areas stay as drawn.");
+    case ScreenFilter::Crt: return tr("Scanlines and a red/green/blue mask, like a tube TV (best at 3x size and up).");
+    case ScreenFilter::Scanlines: return tr("Clean horizontal scanlines per source pixel row; strength controls line darkness.");
+    case ScreenFilter::LcdGrid: return tr("A DSi-style LCD subpixel grid with subtle gaps; strength controls grid visibility.");
+    case ScreenFilter::HandheldColor: return tr("Washed, warm gamma like early-2000s handheld LCDs; strength blends to the curve.");
+    case ScreenFilter::LcdGridHandheldColor: return tr("The LCD subpixel grid and the handheld colour curve in one pass.");
+    case ScreenFilter::CrtPlus: return tr("Upgraded CRT: curvature, phosphor mask, beam scanlines, bloom and vignette.");
+    case ScreenFilter::EdgeSmoothing: return tr("Edge-aware smoothing for pixel art (diagonal-aware; not xBR/ScaleFX).");
+    case ScreenFilter::DsColour: return tr("Original DS/DSi LCD look: lifted blacks, cool washed gamma.");
     default: return "";
     }
 }
