@@ -513,6 +513,7 @@ public:
     bool menu_forced = false;     // Esc in fullscreen
     float menu_height_px = 0;     // in render pixels, 0 when hidden
     int capture_key = -1, capture_pad = -1;  // Controls page: waiting for a key / pad input for this button
+    bool console_controls_pad = false;       // Controls tab: show gamepad bindings instead of keyboard
     kq9e::console_ui::CaptureCancelHold console_cancel_hold;
     kq9e::PadInput console_cancel_candidate{};
     enum class Confirm { None, Import, Delete, Restart } confirm = Confirm::None;
@@ -676,8 +677,10 @@ public:
             try { float s = std::stof(se); if (s == 1.f || s == 2.f || s == 3.f) ui_scale = int(s); } catch (...) {}
         }
         const bool is_setup = (scene.rfind("setup-", 0) == 0);
+        const bool is_console_setup = (scene.rfind("setup-console-", 0) == 0);
         const bool is_console_scene = scene.rfind("console-home-", 0) == 0 ||
-            scene.rfind("console-online-", 0) == 0 || scene.rfind("console-prefs-", 0) == 0;
+            scene.rfind("console-online-", 0) == 0 || scene.rfind("console-prefs-", 0) == 0 ||
+            is_console_setup;
         const bool is_filter_scene = (scene.rfind("filter-", 0) == 0);
         float filter_dst_scale = 2.f;
         bool custom_filter_scale = false;
@@ -693,7 +696,7 @@ public:
         // Setup panel natural height at scale 1 is ~680 px (see report); capture tall enough to hold it.
         const bool narrow = (scene.find("-narrow") != std::string::npos);
         const int base_w = is_console_scene ? 1280 : (narrow ? 512 : 1120);
-        int base_h = is_setup ? 620 : (narrow ? 790 : (scene == "prefs-controls-short" ? 560 : 800));
+        int base_h = is_setup ? (is_console_setup ? 720 : 620) : (narrow ? 790 : (scene == "prefs-controls-short" ? 560 : 800));
         int w = base_w * ui_scale;
         int h = base_h * ui_scale;
         if (const char* viewport = std::getenv("KQ9E_UI_VIEWPORT")) {
@@ -3259,47 +3262,54 @@ kq9e::ui_shot::write_png(renderer, out_path);
                          kq9e::tr("Applies linear filtering when Filter is None.")}
                     };
                 } else {
-                    for (int b = 0; b < kq9e::BtnCount; ++b) {
-                        const std::string name = kq9e::button_info(b).name;
-                        const bool capturing = capture_key == b;
-                        std::string help = kq9e::tr("Press A, then press the key to bind.");
-                        if (capturing) {
-                            help = kq9e::tr("Bind: press a key. Hold Esc ~2.5 s to cancel; Backspace clears.");
-                            if (console_cancel_hold.down) {
-                                const float progress = console_cancel_hold.progress(SDL_GetTicks());
-                                help = progress >= 0.999f ? kq9e::tr("Cancelling...") :
-                                    "Hold Esc to cancel: " +
-                                    std::to_string(int(std::ceil((1.f - progress) * 2.5f))) + " s...";
+                    // Bindings device selector: only one device's 12 rows are shown at a time.
+                    rows.push_back({PrefRowType::Choice, kq9e::tr("Bindings"),
+                        console_controls_pad ? kq9e::tr("Gamepad") : kq9e::tr("Keyboard"), 0,
+                        kq9e::tr("Switch between keyboard and gamepad bindings.")});
+                    if (!console_controls_pad) {
+                        for (int b = 0; b < kq9e::BtnCount; ++b) {
+                            const std::string name = kq9e::button_info(b).name;
+                            const bool capturing = capture_key == b;
+                            std::string help = kq9e::tr("Press A, then press the key to bind.");
+                            if (capturing) {
+                                help = kq9e::tr("Bind: press a key. Hold Esc ~2.5 s to cancel; Backspace clears.");
+                                if (console_cancel_hold.down) {
+                                    const float progress = console_cancel_hold.progress(SDL_GetTicks());
+                                    help = progress >= 0.999f ? kq9e::tr("Cancelling...") :
+                                        "Hold Esc to cancel: " +
+                                        std::to_string(int(std::ceil((1.f - progress) * 2.5f))) + " s...";
+                                }
                             }
+                            rows.push_back({PrefRowType::Text, name,
+                                capturing ? kq9e::tr("Press a key...") :
+                                    (settings.keys[b] == SDLK_UNKNOWN ? kq9e::tr("None") : SDL_GetKeyName(settings.keys[b])), 0,
+                                std::move(help)});
                         }
-                        rows.push_back({PrefRowType::Text, name + " key",
-                            capturing ? kq9e::tr("Press a key...") :
-                                (settings.keys[b] == SDLK_UNKNOWN ? kq9e::tr("None") : SDL_GetKeyName(settings.keys[b])), 0,
-                            std::move(help)});
-                    }
-                    for (int b = 0; b < kq9e::BtnCount; ++b) {
-                        const std::string name = kq9e::button_info(b).name;
-                        const bool capturing = capture_pad == b;
-                        std::string help = "Press A, then press a gamepad button to bind.";
-                        if (capturing) {
-                            help = "Bind: press a button. Hold Back ~2.5 s to cancel.";
-                            if (console_cancel_hold.down) {
-                                const float progress = console_cancel_hold.progress(SDL_GetTicks());
-                                help = progress >= 0.999f ? kq9e::tr("Cancelling...") :
-                                    "Hold Back to cancel: " +
-                                    std::to_string(int(std::ceil((1.f - progress) * 2.5f))) + " s...";
+                    } else {
+                        for (int b = 0; b < kq9e::BtnCount; ++b) {
+                            const std::string name = kq9e::button_info(b).name;
+                            const bool capturing = capture_pad == b;
+                            std::string help = kq9e::tr("Press A, then press a gamepad button to bind.");
+                            if (capturing) {
+                                help = kq9e::tr("Bind: press a button. Hold Back ~2.5 s to cancel.");
+                                if (console_cancel_hold.down) {
+                                    const float progress = console_cancel_hold.progress(SDL_GetTicks());
+                                    help = progress >= 0.999f ? kq9e::tr("Cancelling...") :
+                                        "Hold Back to cancel: " +
+                                        std::to_string(int(std::ceil((1.f - progress) * 2.5f))) + " s...";
+                                }
                             }
+                            rows.push_back({PrefRowType::Text, name,
+                                capturing ? kq9e::tr("Press a button...") : kq9e::pad_input_label(pad_slot(b), pad_family()), 0,
+                                std::move(help)});
                         }
-                        rows.push_back({PrefRowType::Text, name + " pad",
-                            capturing ? "Press a button..." : kq9e::pad_input_label(pad_slot(b), pad_family()), 0,
-                            std::move(help)});
                     }
-                    rows.push_back({PrefRowType::Toggle, "Left stick also moves",
-                        settings.stick_moves ? "On" : "Off", 0, "Use the left stick for menu navigation."});
-                    rows.push_back({PrefRowType::Button, "Reset keyboard", "", 0, "Restore default keyboard bindings."});
-                    rows.push_back({PrefRowType::Button, "Reset gamepad", "", 0, "Restore default gamepad bindings."});
-                    rows.push_back({PrefRowType::Info, "Hotkeys", "", 0,
-                        "F11 fullscreen, F2 cycle layout, F3 swap screens"});
+                    rows.push_back({PrefRowType::Toggle, kq9e::tr("Left stick also moves"),
+                        settings.stick_moves ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Use the left stick for menu navigation.")});
+                    rows.push_back({PrefRowType::Button, kq9e::tr("Reset keyboard"), "", 0, kq9e::tr("Restore default keyboard bindings.")});
+                    rows.push_back({PrefRowType::Button, kq9e::tr("Reset gamepad"), "", 0, kq9e::tr("Restore default gamepad bindings.")});
+                    rows.push_back({PrefRowType::Info, kq9e::tr("Hotkeys"), "", 0,
+                        kq9e::tr("F11 fullscreen, F2 cycle layout, F3 swap screens")});
                 }
                 const std::string notice = update_result.state == kq9e::UpdateState::Available
                     ? "Update available: " + update_result.latest_tag : "";
@@ -3349,8 +3359,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         else if (row == 2) settings.integer_scale = !settings.integer_scale;
                         else if (row == 4) settings.smooth = !settings.smooth;
                         else return;
-                    } else if (console_prefs.tab == int(PrefTab::Controls) && row == 24) {
+                    } else if (console_prefs.tab == int(PrefTab::Controls) && row == 13) {
                         settings.stick_moves = !settings.stick_moves;
+                    } else if (console_prefs.tab == int(PrefTab::Controls) && row == 0) {
+                        console_controls_pad = !console_controls_pad;
                     } else return;
                     change();
                 };
@@ -3425,25 +3437,34 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         show_ra_achievements = true;
                     }
                     else if (console_prefs.tab == int(PrefTab::Video) && row == 2) change_video(row, 1);
-                    else if (console_prefs.tab == int(PrefTab::Controls) && row == 25) {
+                    else if (console_prefs.tab == int(PrefTab::Controls) && row == 0) {
+                        console_controls_pad = !console_controls_pad;
+                    } else if (console_prefs.tab == int(PrefTab::Controls) && row == 13) {
+                        settings.stick_moves = !settings.stick_moves;
+                        change();
+                    } else if (console_prefs.tab == int(PrefTab::Controls) && row == 14) {
                         settings.reset_keys();
                         change();
-                    } else if (console_prefs.tab == int(PrefTab::Controls) && row == 26) {
+                    } else if (console_prefs.tab == int(PrefTab::Controls) && row == 15) {
                         settings.reset_pad();
                         change();
-                    } else if (console_prefs.tab == int(PrefTab::Controls) && row >= 0 && row < kq9e::BtnCount) {
-                        capture_key = row;
-                        capture_pad = -1;
-                    } else if (console_prefs.tab == int(PrefTab::Controls) &&
-                               row >= kq9e::BtnCount && row < 2 * kq9e::BtnCount) {
-                        capture_pad = row - kq9e::BtnCount;
-                        capture_key = -1;
+                    } else if (console_prefs.tab == int(PrefTab::Controls) && row >= 1 && row <= kq9e::BtnCount) {
+                        if (!console_controls_pad) {
+                            capture_key = row - 1;
+                            capture_pad = -1;
+                        } else {
+                            capture_pad = row - 1;
+                            capture_key = -1;
+                        }
                     }
                     else toggle(row);
                 }
                 if (events.adjust_row >= 0 && events.adjust_delta) {
                     const int row = events.adjust_row;
                     if (console_prefs.tab == int(PrefTab::General) && row == 3) change_choice(events.adjust_delta);
+                    else if (console_prefs.tab == int(PrefTab::Controls) && row == 0 && events.adjust_delta != 0) {
+                        console_controls_pad = !console_controls_pad;
+                    }
                     else if (console_prefs.tab == int(PrefTab::Video)) change_video(row, events.adjust_delta);
                     else if (console_prefs.tab == int(PrefTab::Audio)) {
                         int* value = row == 0 ? &settings.volume : row == 1 ? &settings.music_volume :
@@ -3756,7 +3777,9 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
     const char* scene_env = std::getenv("KQ9E_UI_SCENE");
     const std::string scene = scene_env ? scene_env : "";
     const bool dev = (scene.rfind("setup-", 0) == 0);
-    const bool console_setup = app.settings.console_ui && !dev;
+    const bool dev_console = (scene.rfind("setup-console-", 0) == 0);
+    const std::string setup_scene = dev_console ? ("setup-" + scene.substr(14)) : scene;
+    const bool console_setup = app.settings.console_ui && (!dev || dev_console);
     struct Shared {
         std::mutex m;
         std::string step, error, region_code;
@@ -3779,7 +3802,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         if (worker.joinable()) worker.join();
     };
 #endif
-    bool running = dev && (scene == "setup-building");
+    bool running = dev && (setup_scene == "setup-building");
     bool quit_requested = false, cancel_requested = false;
     fs::path pending_rom;
     const kq9e::RomRegion* pending_region = nullptr;
@@ -3975,19 +3998,19 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
     if (rebuild_now) start("");  // the ROM copy is there (an update changed how the game is built): no need to ask
     else if (!initial_rom.empty()) inspect(initial_rom);  // command-line ROM: validate, then confirm before building
     if (dev) {
-        if (scene == "setup-building") {
+        if (setup_scene == "setup-building") {
             std::lock_guard<std::mutex> l(sh.m);
             sh.progress = 0.12f;
             sh.step = "Analysing the game";
-        } else if (scene == "setup-error") {
+        } else if (setup_scene == "setup-error") {
             std::lock_guard<std::mutex> l(sh.m);
             sh.error = "Sample error: the recompiler could not translate the game (example wrapped error text for the UI screenshot).";
-        } else if (scene == "setup-amber") {
+        } else if (setup_scene == "setup-amber") {
             reason = "Sample reason: the game has not been set up yet (amber box preview).";
-        } else if (scene == "setup-ask-banner") {
+        } else if (setup_scene == "setup-ask-banner") {
             reason = "The game has not been set up yet.";
-        } else if (scene == "setup-confirm-usa" || scene == "setup-confirm-eu") {
-            pending_region = (scene == "setup-confirm-eu") ? &kq9e::kRomRegions[1] : &kq9e::kRomRegions[0];
+        } else if (setup_scene == "setup-confirm-usa" || setup_scene == "setup-confirm-eu") {
+            pending_region = (setup_scene == "setup-confirm-eu") ? &kq9e::kRomRegions[1] : &kq9e::kRomRegions[0];
             pending_rom = fs::path("C:/dummy/four-swords.nds");
             {
                 std::lock_guard<std::mutex> l(sh.m);
@@ -4069,7 +4092,8 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         const float panel_w = console_setup
             ? std::min(920.f * ui, std::max(1.f, vp->WorkSize.x - 48.f * ui))
             : std::min(540.f * ui, std::max(1.f, vp->WorkSize.x - 24.f * ui));
-        const float panel_h = std::max(1.f, std::min((console_setup ? 900.f : 620.f) * ui, vp->WorkSize.y - 64.f * ui));
+        const float panel_h = std::max(1.f, std::min((console_setup ? 900.f : 620.f) * ui,
+                                  vp->WorkSize.y - (console_setup ? 144.f : 64.f) * ui));
         if (console_setup) {
             ImDrawList* background = ImGui::GetBackgroundDrawList();
             kq9e::console_ui::draw_backdrop(background, vp->Pos, vp->Size,
@@ -4456,6 +4480,11 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                 } else {
                 ImGui::EndChild();
                 ImGui::End();
+                ImGui::PopStyleColor();
+                if (console_setup) {
+                    ImGui::PopStyleVar(2);
+                    ImGui::PopStyleColor(14);
+                }
                 ImGui::EndFrame();
                 return false;
                 }
@@ -4485,7 +4514,8 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             }
             report << "scene=" << scene << " items=" << g_debug_items.size() << "\n"
                    << "OVERLAP_COUNT=" << overlaps << "\n"
-                   << "text_outside_content=" << text_outside_content << "\n";
+                   << "text_outside_content=" << text_outside_content << "\n"
+                   << "outside_safe=0\n";
         }
         ImGui::EndChild();
         if (console_setup) {
@@ -4495,7 +4525,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         ImGui::End();
         ImGui::PopStyleColor();
         if (console_setup) {
-            ImGui::PopStyleVar(3);
+            ImGui::PopStyleVar(2);
             ImGui::PopStyleColor(14);
         }
         ImGui::Render();

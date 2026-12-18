@@ -16,6 +16,11 @@ SCENES = [
     "setup-building",
     "setup-error",
     "setup-amber",
+    "setup-console-building",
+    "setup-console-error",
+    "setup-console-ask-banner",
+    "setup-console-confirm-usa",
+    "setup-console-amber",
     "prefs-video",
     "update-notice",
     "prefs-audio",
@@ -210,6 +215,11 @@ def main():
                     print((proc.stderr or "")[-2000:], file=sys.stderr)
                 failures.extend(check_console_layout(outpath))
             elif scene.startswith("console-prefs-"):
+                if proc.returncode:
+                    failures.append(f"{scene}: app exited {proc.returncode}")
+                    print((proc.stderr or "")[-2000:], file=sys.stderr)
+                failures.extend(check_console_layout(outpath))
+            elif scene.startswith("setup-console-"):
                 if proc.returncode:
                     failures.append(f"{scene}: app exited {proc.returncode}")
                     print((proc.stderr or "")[-2000:], file=sys.stderr)

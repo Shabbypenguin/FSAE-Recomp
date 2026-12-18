@@ -127,8 +127,38 @@ inline const Translation kTable[] = {
      "Offizielle Relays werden automatisch aktualisiert.",
      "I relay ufficiali vengono aggiornati automaticamente.",
      "Los relés oficiales se actualizan automáticamente."},
-};
 
+    // Console preferences: Controls tab device selector.
+    {"Bindings", "Raccourcis", "Belegung", "Comandi", "Controles"},
+    {"Keyboard", "Clavier", "Tastatur", "Tastiera", "Teclado"},
+    {"Gamepad", "Manette", "Gamepad", "Controller", "Mando"},
+    {"Switch between keyboard and gamepad bindings.", "Basculer entre clavier et manette.",
+     "Zwischen Tastatur und Gamepad wechseln.", "Passa tra tastiera e controller.",
+     "Alternar entre teclado y mando."},
+    {"Use the left stick for menu navigation.", "Utiliser le stick gauche pour naviguer.",
+     "Linken Stick zur Menunavigation nutzen.", "Usa lo stick sinistro per navigare.",
+     "Usar el stick izquierdo para navegar."},
+    {"Restore default keyboard bindings.", "Restaurer les raccourcis clavier par defaut.",
+     "Standard-Tastaturbelegung wiederherstellen.", "Ripristina i comandi tastiera predefiniti.",
+     "Restaurar los controles de teclado predeterminados."},
+    {"Restore default gamepad bindings.", "Restaurer les raccourcis manette par defaut.",
+     "Standard-Gamepadbelegung wiederherstellen.", "Ripristina i comandi controller predefiniti.",
+     "Restaurar los controles de mando predeterminados."},
+    {"F11 fullscreen, F2 cycle layout, F3 swap screens",
+     "F11 plein ecran, F2 changer la mise en page, F3 permuter les ecrans",
+     "F11 Vollbild, F2 Layout wechseln, F3 Bildschirme tauschen",
+     "F11 schermo intero, F2 cambia layout, F3 scambia schermi",
+     "F11 pantalla completa, F2 cambiar layout, F3 intercambiar pantallas"},
+    {"Press a button...", "Appuyez sur un bouton...", "Taste druecken...", "Premi un pulsante...",
+     "Pulsa un boton..."},
+    {"Press A, then press a gamepad button to bind.",
+     "Appuyez sur A, puis sur un bouton de manette.",
+     "A druecken, dann Gamepad-Taste belegen.",
+     "Premi A, poi un pulsante del controller.",
+     "Pulsa A y luego un boton del mando."},
+
+
+};
 inline const bool kRegistered = [] {
     register_translations(kTable, sizeof(kTable) / sizeof(kTable[0]));
     return true;
