@@ -15,7 +15,7 @@ Both players need to do this, on their own PC, in the same session.
    normally. The black window prints where the log went and closes after you press a key.
 5. Send that `netlog-<your-pc-name>.txt` file (the `.bat`'s own capture, written beside
    the exe), and the game's own logs from the `logs/` folder beside the exe too
-   (send every `logs/log-*.txt` if several instances ran).
+   (send every `logs/log-<pid>.log` if several instances ran).
 
 ## What it records
 
@@ -47,7 +47,7 @@ by construction. The `.bat` captures stderr but filters out chat lines
   reportable events (desync, relay refusals, mod mismatch, admitted delay,
   DataSharing start) are always logged regardless.
 - The game's own `logs/log-<pid>.log` now contains the netplay lines, and is worth
-  sending too - send every `logs/log-*.txt` if several instances ran. The `.bat`
+  sending too - send every `logs/log-<pid>.log` if several instances ran. The `.bat`
   captures stderr, which double-clicking the exe throws away, and filters chat
   lines out of that capture; `logs/log-<pid>.log` never contains chat.
 - Rollback is disabled in this release (there is no Preferences control): capture the run on

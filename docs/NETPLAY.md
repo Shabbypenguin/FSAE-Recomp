@@ -100,7 +100,9 @@ So the delay can follow the measured ping: the lockstep delivers step *k*'s set 
 *N*. Up to 12 frames (200 ms one way) fits the 16-frame ring. The cost is input lag of N frames for everyone,
 which this game tolerates well; N is fixed for a session.
 
-Not yet tested: 3–4 players, and joining/leaving at higher delays beyond the one join in these runs.
+3–4 player runs were later verified (see the §9 tables: 3 and 4 players reaching the Chambers of
+Insight with identical buttons on every console); joining/leaving at higher delays beyond the one
+join in these runs, and the 3–4 player warp routes, remain untested/open.
 
 ## 4. Components
 

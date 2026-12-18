@@ -115,4 +115,4 @@ capture the differing regions.
 
 ## RetroAchievements
 - PS5 sign-in uses the in-game on-screen keyboard, which lacks some punctuation characters.
-- The achievement set currently lists the Europe (KQ9E) hash; USA copies show "No achievement set for this copy of the game" until RetroAchievements adds them.
+- The achievement set currently lists the Europe (KQ9V) hash; USA (KQ9E) copies show "No achievement set for this copy of the game" until RetroAchievements adds them.

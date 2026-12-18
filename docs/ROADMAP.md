@@ -59,7 +59,7 @@ This product uses a **native 2D renderer**.
   Subpixel), Handheld Color (GBA LUT), LCD Grid + Handheld Color, CRT Plus, Edge Smoothing, DS
   Colour (Vulkan/SDL GPU renderer required); Scanlines/CRT show at exactly 2x window scale
 - [x] Smooth scaling fallback on SDL's default renderer
-- [ ] Verify the Linux/Steam Deck rendering path on hardware (the one Linux package - tar.gz and AppImage - builds and passes 17/17 tests under xvfb in the build image; not boot-tested on a device here; it starts in the console UI, as every platform does)
+- [ ] Verify the Linux/Steam Deck rendering path on hardware (the one Linux package - tar.gz and AppImage - builds in the build image, where the Linux suite is 21 tests without the Windows-only `ui_smoke`; not boot-tested on a device here; it starts in the console UI, as every platform does)
 - [ ] No widescreen, GX rasteriser, frame interpolation, stable textures or texture smoothing in this product
 
 ## M6: Controls and UI shell
@@ -78,7 +78,7 @@ This product uses a **native 2D renderer**.
 - [x] Scripted GUI smoke test (`ui_smoke`) in `ctest`: starts `FourSwordsRecomp` under SDL's dummy
   video/audio drivers and checks that it starts and completes SDL/ImGui initialisation without
   crashing (it does not verify that the setup screen was reached, and does not exercise
-  gameplay) ([TESTING.md](testing/README.md))
+  gameplay) ([testing/README.md](testing/README.md))
 
 ## M7: Online and LAN multiplayer
 **Result: relay-based play with up to four players, each with their own ROM and save.**
@@ -90,7 +90,7 @@ This product uses a **native 2D renderer**.
 - [x] 64-bit mod hash in the room protocol: different mod sets cannot join
 - [x] 2-player warp route verified under relay + rollback (rollback enabled in the test harness);
   4-player join works
-- [x] `tools/netplay-test.ps1` drives 2-4 instances; `-Warp` is 2-player only ([NETPLAY_TESTING.md](testing/netplay.md))
+- [x] `tools/netplay-test.ps1` drives 2-4 instances; `-Warp` is 2-player only ([testing/netplay.md](testing/netplay.md))
 - [x] Stutter at lobby launch and room transitions fixed: menu payloads are chained at `2 x ds_delay`
   steps, so a stall occurs when `2 x delay x 16.67 ms < RTT`; fixed by freezing the RTT-negotiated delay
   per session and latching it at first admission. Evidence: at 60 fps through the real relay, 0 lobby slow
@@ -110,9 +110,9 @@ This product uses a **native 2D renderer**.
 ## M8: Release packaging
 **Result: a package with no game code, data or keys.**
 - [x] `FourSwordsRecomp.exe` builds with `cmake --preset release` / `cmake --build --preset release`
-- [x] Eighteen tests are configured in the full Windows build (counted on Windows; 17 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows), the `console_ui`, `update_check` and `tcc` tests, and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen ([README.md](../README.md), [TESTING.md](testing/README.md))
+- [x] 22 tests are configured in the full Windows build (21 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows), the `console_ui`, `update_check` and `tcc` tests, and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures fewer ([README.md](../README.md), [testing/README.md](testing/README.md))
 - [x] `tools/package.py windows` builds a zip with the program, compiler and licences
-- [x] `python tools/package.py linux` builds one self-contained portable Linux package in Docker, written out as a tar.gz and an AppImage (builds and passes 17/17 tests under xvfb in the build image; not boot-tested on hardware)
+- [x] `python tools/package.py linux` builds one self-contained portable Linux package in Docker, written out as a tar.gz and an AppImage (builds in the build image, where the Linux suite is 21 tests without `ui_smoke`; not boot-tested on hardware)
 - [x] `.github/workflows/release.yml` drafts a `v<ver>` release (tag matches `VERSION`) with the five assets (Windows zip, standalone modkit exe, Linux tar.gz, Linux AppImage, PS5 FPKG) and `SHA256SUMS.txt`
 - [x] Package scan plus `tools/check_no_game_data.py` guard
 - [ ] Boot-verify the Linux packages on hardware and publish a draft release
@@ -140,7 +140,7 @@ Shared groundwork (do early):
 - [x] Native PS5 title build: `ps5/build-title.sh` assembles the title in `pokemmo-ps5-buildenv` (SDL3 3.4.18 headers, `ps5/gen_sources.py` reproduces CMake-generated files without cmake; builds frontend, engine, melonDS and TinyCC for the PS5 toolchain). Output `build/ps5/PPSA98002/dist/PPSA98002/` (`eboot.bin`, `sce_module/libc.prx`, `sce_sys/param.json|icon0.png|pic0.dds|pic1.dds|keystone`).
 - [x] PS5 SDL3 compatibility layer (`ps5/sdl3_shim/`): core/window/timers/events/gamepad via scePad/DualSense touchpad, GL-backed SDL_Renderer on ps5-opengl EGL/GL 3.3 core, audio stream over sceAudioOut, libc compatibility shims (xlocale family etc.).
 - [x] FPKG packaging: `fpkg-cli` (PSVIETHOA-FPKG-Builder v3.2.0) produces `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (bare FPKG). `ps5/branding/keystone` is a generated placeholder (not a Sony key).
-- [x] On-console ROM/setup flow (bring-up): app serves a LAN upload page on port 8099 (`/`, `PUT /upload/<name>`, `/log`, `/debug`; `kq9e/rom_server.*`); setup screen (console-UI styled in console mode) validates the ROM, recompiles on the console, and compiles generated C in memory with vendored TinyCC (`third_party/tinycc`); no PC toolchain needed. Writable FPKG folder: `/download0/root/fsaerecomp/` (fixed file names/`latest.txt` manifest).
+- [x] On-console ROM/setup flow: app serves a LAN upload page on port 8099 (`/`, `PUT /upload/<name>`, `/log`, `/debug`; `kq9e/rom_server.*`); setup screen (console-UI styled in console mode) validates the ROM, recompiles on the console, and compiles generated C in memory with vendored TinyCC (`third_party/tinycc`); no PC toolchain needed. Writable FPKG folder: `/download0/root/fsaerecomp/` (fixed file names/`latest.txt` manifest).
 - [x] On-console setup builds the module (upload page on port 8099, TinyCC compile in memory); the title boots to the console UI and into gameplay; online rooms (create/join, chat) and a PC joining the PS5's room for a two-player session over the relay were verified.
 - [x] On-screen keyboard for PS5 text fields (relay addresses, room names, chat, Preferences Netplay name), where SDL soft keyboard input is unavailable.
 - [ ] UI/polish: TV scaling/safe margins verification, suspend/resume and audio focus hardening.
@@ -245,7 +245,7 @@ Stages A–C are complete; Stages D–E are not started.
 
 ## Post-release (not planned for the 0.6.0 beta)
 
-- Ports are post-release research items: Android; iOS (no JIT). PS5 beta exists (see Platform targets) but is not a finished game-running release.
+- Ports are post-release research items: Android; iOS (no JIT). The PS5 beta port (see Platform targets) runs on console but is not a final release.
 - SM64DS multiplayer is dropped.
 - Internal/performance items that do not change behaviour: incremental load, bus Stage C decoder,
   SD/MMC shadow, cart replacement.

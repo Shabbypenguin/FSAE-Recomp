@@ -112,7 +112,15 @@ Thumbs.db
 # Internal infrastructure details — not for publication
 docs/REA.md
 
-# Local test scenarios: saves and screenshots of the game (docs/TESTING.md)
+# Local test scenarios: saves and screenshots of the game (docs/testing/README.md)
 /scenarios/
 *.ppm
 dist/
+
+# Screenshot staging
+*-shots/
+shots/
+
+# ROM-derived blobs / console packages outside dist/
+*.blz
+*.pkg

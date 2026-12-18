@@ -8,9 +8,9 @@ and compiled on your PC, not emulated.
 > screen, file select and the multiplayer lobby into the Chambers of Insight, with
 > two-player online play verified (delay-based; rollback is disabled in this release — see
 > Online play). It has not been played to completion.
-> A PS5 beta port (title `PPSA98002`) builds, installs and runs on a PS5; the
-> on-console setup/build flow is in bring-up/testing, not yet a finished game-running
-> release. See [STATUS.md](STATUS.md) for what is verified and what is not, and
+> A PS5 beta port (title `PPSA98002`) builds, installs and runs on a PS5, boots into
+> gameplay, and has verified online rooms and a PC↔PS5 two-player session over the
+> relay; it is still a beta, not a final release. See [STATUS.md](STATUS.md) for what is verified and what is not, and
 > [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) for its known limitations.
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
@@ -129,8 +129,9 @@ TinyCC (`third_party/tinycc`); no PC toolchain is needed. On FPKG installs the a
 writable folder is `/download0/root/fsaerecomp/` (no directory listing available there;
 logs/uploads use fixed file names and a `latest.txt` manifest).
 
-The title builds, installs and runs on a PS5 (fw 13.60, kstuff). The on-console
-setup/build flow is in bring-up/testing, not yet a finished game-running release.
+The title builds, installs and runs on a PS5 (fw 13.60, kstuff), boots into gameplay,
+and has verified online rooms (create/join, chat) and a PC joining the PS5's room for a
+two-player session over the relay. It is a beta port, not a final release.
 
 ## Controls
 
@@ -189,7 +190,9 @@ is persisted to `settings.ini`). Building with `KQ9E_CONSOLE_UI_DEFAULT=OFF` mak
 windowed-by-default program instead. When console UI is on, the first-run Setup/ROM screen uses the same console UI
 style (shared backdrop, panels, device-aware footer hints); the desktop keeps the existing
 layout. When it is
-enabled, the layout defaults to **Single screen** (top screen, main); Preferences → Video →
+enabled, the layout defaults to **Single screen** (top screen, main) — startup promotes
+the Stacked settings default to Single screen when Console UI is on and saves it;
+Preferences → Video →
 Screen layout offers Stacked / Side by side / Single screen / Large + small (two-screen parts
 such as the DS file select can use Stacked to show both). The pad shortcuts above apply: `R3`
 toggles the console Online page, pressing `L2`+`R2` switches between the two screens (persistent
@@ -327,7 +330,7 @@ FourSwordsRecomp.exe --prepare [--game=<rom-or-cia>] [--data <dir>]
 `--setup-only` builds and exits; `--setup-and-run` then starts the game. `--language <id>` selects the game language (ids 1–5, falling back as in the setup screen when the detected
 dump does not support it). Add `--target ps5` to `--setup-only` to emit a freestanding PS5
 module into `ps5/game/` (`kq9e_game.elf` + `rom.nds` + `manifest.ini`) instead of the Windows
-module; this is the first PS5 port step (module only, no PS5 app yet). `--target ps5` cannot be
+module; the PS5 title built from it runs on console (see "PS5 (beta)" above). `--target ps5` cannot be
 combined with `--setup-and-run`.
 
 `--prepare` is the same build without a window, printing `progress` lines for launchers; with no
@@ -361,10 +364,10 @@ ctest --test-dir build/release --output-on-failure
 `KQ9E_BUILD_GAME=OFF` leaves out the runtime and the game executable, so this
 configuration needs neither the vendored melonDS source nor a ROM (SDL3 is not fetched
 either), and the library and recompiler targets build and test without them.
-With `KQ9E_BUILD_GAME=OFF`, configure and build succeed and the reduced set of 13
-tests runs and passes; the rest are correctly omitted because their dependencies
-are not built. With it ON (the default), the full Windows build configures and
-passes all 18 tests (counted on Windows; 17 on Linux); every configured test is ROM-free.
+With `KQ9E_BUILD_GAME=OFF`, configure and build succeed and the reduced set of tests
+runs and passes; the rest are correctly omitted because their dependencies
+are not built. With it ON (the default), the full suite is 22 tests on Windows
+(21 on Linux, without the Windows-only `ui_smoke`); every configured test is ROM-free.
 Run `ctest` in the same shell you configured in, so `ctest` is on `PATH`.
 
 **Linux** builds are supported in the code but are **not verified here**. The Linux release is
@@ -379,12 +382,12 @@ ctest --test-dir build/release --output-on-failure
 
 Run this in the same shell used for the build above, so `ctest` is on `PATH`.
 
-Twenty tests are configured in the full Windows build (counted on Windows; the
-Linux build configures 19, without the Windows-only `ui_smoke`), and fourteen in the
-reduced `KQ9E_BUILD_GAME=OFF` build (which omits tests that depend on the game/runtime/SDL
-targets, including `tcc`). Every configured test is ROM-free (no game data):
+The full suite is 22 tests on Windows (21 on Linux, without the Windows-only
+`ui_smoke`); the reduced `KQ9E_BUILD_GAME=OFF` build runs fewer (it omits tests that
+depend on the game/runtime/SDL targets, including `tcc`). Every configured test is
+ROM-free (no game data):
 
-`tcc`, `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`,
+`tcc`, `common`, `log_redaction`, `cia`, `zip`, `ra`, `aes`, `gx`, `input`, `native2d`, `mods`, `kq9e_layout`,
 `game_language`, `i18n`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`,
 `relays`, plus `ui_smoke` (Windows) and the `melonds_patch` guard
 
@@ -422,9 +425,11 @@ own mount is read only). Every build starts in the Console UI; Preferences > Gen
 escape (reproducibility is not guaranteed with it), not part of a release build.
 
 The PS5 FPKG is built from the assembled title output (`build/ps5/PPSA98002/dist/PPSA98002/`)
-with `fpkg-cli` (see [docs/PACKAGING.md](docs/PACKAGING.md)). GitHub Actions builds these
-assets (`.github/workflows/build.yml`); `release.yml` drafts a release for a `v<ver>` tag
-(tag must match `VERSION`) with the five assets and `SHA256SUMS.txt`.
+with `fpkg-cli` (see [docs/PACKAGING.md](docs/PACKAGING.md)). GitHub Actions builds and
+tests the code (`.github/workflows/build.yml` builds and runs the tests and uploads only
+a PS5 artifact); release packaging is in `.github/workflows/release.yml`, which drafts a
+release for a `v<ver>` tag (tag must match `VERSION`) with the five assets and
+`SHA256SUMS.txt`.
 
 This project does not use upstream melonDS's CMake: `third_party/CMakeLists.txt`
 compiles an explicit source list that has no ARM JIT emitter and does not define
@@ -512,7 +517,7 @@ retroachievements.org account under Preferences -> General (desktop) or the cons
 General tab. Only a sign-in token is stored, in the game data folder as `retroachievements.json`;
 your password is never saved. Unlocks are sent directly to retroachievements.org and work with or
 without RecompLauncher. Gameplay mods put RetroAchievements on hold. The achievement set currently
-lists the Europe (KQ9E) hash, so USA copies show "No achievement set for this copy of the game"
+lists the Europe (KQ9V) hash, so USA (KQ9E) copies show "No achievement set for this copy of the game"
 until RetroAchievements adds them.
 
 Powered by RetroAchievements (retroachievements.org)

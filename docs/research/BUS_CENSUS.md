@@ -201,7 +201,7 @@ gaps; these counts describe only the observed bus and slow-path entrypoints.
 The three mapping censuses (`map_write` for WRAMCNT, `map_write_mbk` for the DSi MBK registers,
 `tcm_write` for CP15) all reported the same shape: every write happens during boot and the
 configuration never moves afterwards. That is what made a cached page table the cheap design rather
-than a gamble, and `NTR_MEMMAP=compare` (`docs/TESTING.md`) now turns the observation into a
+than a gamble, and `NTR_MEMMAP=compare` (`docs/testing/README.md`) now turns the observation into a
 standing check: 11 rebuilds, all between frame 0 and frame 7, 0 untapped changes, and 23,069,387
 page and table comparisons with 0 mismatches over 9,000 frames on both warp routes.
 

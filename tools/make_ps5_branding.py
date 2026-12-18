@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import struct
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "ps5" / "branding"
-PREVIEW = Path(r"C:\Users\ShabbyPenguin\AppData\Local\Temp\opencode")
+PREVIEW = Path(tempfile.gettempdir()) / "opencode"
 W, H = 3840, 2160
 GOLD = (231, 213, 149)
 

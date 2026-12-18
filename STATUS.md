@@ -11,12 +11,12 @@ contain no game data and no keys; the player supplies their own dump.
 
 | Check | Result |
 |---|---|
-| `ctest --test-dir build/release` | **18/18** pass on Windows (17 on Linux, no Windows-only `ui_smoke`; every configured test is ROM-free), including the `native2d` golden pixels, the `console_ui` and `update_check` tests, the `tcc` smoke, and the `melonds_patch` guard |
-| Reduced build (`KQ9E_BUILD_GAME=OFF`, release preset) | **13/13** pass from a fresh configure (the reduced set configured when the game targets are omitted; `tcc`/`native2d`/`mods`/`settings`/`ui_smoke` depend on game/SDL targets) |
-| Copyright guard (`tools/check_no_game_data.py`) | clean over **1,245** files |
-| Docs links (`python tools/check_docs_links.py`) | **103 OK** |
+| `ctest --test-dir build/release` | **22/22** pass on Windows (the full suite is 21 tests on Linux, without the Windows-only `ui_smoke`; every configured test is ROM-free), including the `native2d` golden pixels, the `console_ui` and `update_check` tests, the `tcc` smoke, and the `melonds_patch` guard |
+| Reduced build (`KQ9E_BUILD_GAME=OFF`, release preset) | fewer tests run (the reduced set configured when the game targets are omitted; `tcc`/`native2d`/`mods`/`settings`/`ui_smoke`/`relays` depend on game/SDL targets) |
+| Copyright guard (`tools/check_no_game_data.py`) | clean over **1,370** files |
+| Docs links (`python tools/check_docs_links.py`) | **106 OK** |
 | melonDS patch reverse-check | clean against base `48afbe4`; the vendored melonDS gained only a notification hook for channel-enable writes (the patch is zero-context, so the checker uses `--unidiff-zero`) |
-| Linux packages (build image) | one build, packed as tar.gz and AppImage; **17/17** ctest pass under xvfb; not boot-tested on hardware (the tar.gz/AppImage split is new and has not been run on the build host yet) |
+| Linux packages (build image) | one build, packed as tar.gz and AppImage; the Linux suite is 21 tests (no Windows-only `ui_smoke`); not boot-tested on hardware (the tar.gz/AppImage split is new and has not been run on the build host yet) |
 | Public relay | redeployed 2026-12-17 from the current source (protocol 5, bounded status page); two-player password-room join and lockstep PASS over it |
 | USA state-hash baseline | reproduces byte for byte (4,240 records, sha256 `9BE8CBCE99A25734A0919492F52DD47FBC5E845C6A38161C7CC36DB6A260430C`) |
 | Audio gains at 100% | bit-identical output; the per-group gains are host settings, never part of savestates or the desync hash |

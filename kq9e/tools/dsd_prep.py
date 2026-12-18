@@ -14,7 +14,7 @@ Usage:
   dsd_prep.py extract EXTRACT_DIR              # step 4, then:
   DSD_CTOR_RANGE=0x020df54c,0x020df580 dsd init -r EXTRACT/config.yaml -o CONFIG -b BUILD
 
-The original ROM is never modified. DSD_CTOR_RANGE needs the patched dsd (docs/dsd-twl.diff).
+The original ROM is never modified. DSD_CTOR_RANGE needs the patched dsd (kq9e/patches/dsd-twl.diff).
 """
 from __future__ import annotations
 

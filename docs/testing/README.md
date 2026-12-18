@@ -81,7 +81,7 @@ The harness reports join, gameplay reached, engine desync verdict and timings. `
 shipped 2-player scripts and passes only when the host log shows a room change; it is **verified for 2
 players only**. Use a fresh copy of the known-good saves for each run. Do not run two harnesses at once -
 they collide on the relay port - and never rebuild while a manual test session is running.
-See [NETPLAY_TESTING.md](netplay.md).
+See [netplay.md](netplay.md).
 
 ## What the logs contain
 
@@ -96,7 +96,7 @@ The sources of evidence are:
   rollback; it is disabled in the desktop app), desync checks and their region counts,
   `hold frame ... away Pn`, and the harness's PASS/FAIL summary. Diagnostic switches
   (`KQ9E_NET_HASH_EVERY`, `KQ9E_NET_RBDBG`, `KQ9E_NET_WRTRACE`, `KQ9E_NET_LAG_MS`) are listed in
-  [NETPLAY_TESTING.md](netplay.md) and in the netplay sources.
+  [netplay.md](netplay.md) and in the netplay sources.
 - `logs/log-<pid>.log` beside the executable (in the `logs/` folder, which keeps the
   last 10 `log-<pid>.log` files - each capped at 2 MiB, the current run's file never
   pruned - and `ntr-fatal.log`, truncated at start when oversized; credential-style
@@ -162,12 +162,12 @@ therefore run both sides on the same slot, back-to-back with nothing else runnin
 
 ## Checks that run without a ROM
 
-`ctest --test-dir build/release` runs the configured tests, every one of which is ROM-free: eighteen
-in the full Windows build (counted on Windows; the Linux build configures 17, without the
-Windows-only `ui_smoke`) — `tcc`, `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`,
-`kq9e_layout`, `game_language`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`,
-`ui_smoke` (Windows) and the `melonds_patch` guard (`tests/CMakeLists.txt`). The reduced `KQ9E_BUILD_GAME=OFF`
-build configures thirteen of them (the `tcc`/`native2d`/`mods`/`settings`/`ui_smoke` targets depend on game/runtime/SDL builds). `mods` uses
+`ctest --test-dir build/release` runs the configured tests, every one of which is ROM-free: 22
+in the full Windows build (the Linux build configures 21, without the
+Windows-only `ui_smoke`) — `tcc`, `common`, `log_redaction`, `cia`, `zip`, `ra`, `aes`, `gx`, `input`, `native2d`, `mods`,
+`kq9e_layout`, `game_language`, `i18n`, `settings`, `protocol`, `console_ui`, `desync_blocks`, `update_check`,
+`relays`, `ui_smoke` (Windows) and the `melonds_patch` guard (`tests/CMakeLists.txt`). The reduced `KQ9E_BUILD_GAME=OFF`
+build runs fewer of them (the `tcc`/`native2d`/`mods`/`settings`/`ui_smoke`/`relays` targets depend on game/runtime/SDL builds). `mods` uses
 synthetic fixtures for the BLZ/LZ11 codecs and NitroFS patching; `cia` validates synthetic CIA
 container metadata only; `desync_blocks` uses synthetic table data only; `protocol` checks the relay wire format
 and mod hash; `console_ui` checks card selection, the in-game chords, the console Online

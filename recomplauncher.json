@@ -58,11 +58,11 @@
         { "label": "Single screen", "set": { "video/layout": "single" } },
         { "label": "Large + small", "set": { "video/layout": "large-small" } }
       ],
-      "defaults": { "video/layout": "stacked" }
+      "defaults": { "video/layout": "single" }
     },
     {
       "id": "scaling", "label": "Pixel scaling", "group": "Video",
-      "help": "Whole-number scaling only. Sharpest pixels; may leave borders around the picture.",
+      "help": "Fit scales the picture to the window. Integer uses whole-number scaling only (sharpest; may leave borders).",
       "choices": [
         { "label": "Fit", "set": { "video/integer_scale": "0" } },
         { "label": "Integer", "set": { "video/integer_scale": "1" } }

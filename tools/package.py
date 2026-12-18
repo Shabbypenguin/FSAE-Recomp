@@ -87,7 +87,7 @@ README_TXT = """FourSwordsRecomp ({version})
 
 1. {start}
 2. Provide your own copy of the game: your own legal dump of Four Swords Anniversary Edition - USA (game code KQ9E, 14,496,768
-   bytes) or Europe (game code KQ9V, 14,848,000 bytes), as .nds/.srl/.dsi or as an unencrypted .cia. Languages are selectable in
+   bytes) or Europe (game code KQ9V, 14,848,000 bytes), as .nds/.srl/.dsi, an unencrypted .cia, or a .zip containing one of those (.7z and other archives must be extracted first; an encrypted .cia must be decrypted first). Languages are selectable in
    Setup and Preferences (USA dump: English/French/Spanish; Europe dump: five languages). The setup identifies it and builds the game
    into this program on your machine, once. Nothing else has to be installed. A USA and a Europe player cannot share a room.
 

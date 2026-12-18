@@ -202,7 +202,7 @@ per-console presentation and which change the simulation.
 
 | Symptom | Check before changing the emulator |
 |---|---|
-| Both peers become parents, link frame stays at zero, joiner never scans. | An advanced save shifted the scripted menu presses. Copy the pristine seed for **each** run and log its hash. A scan retry cannot fix a scan that never started. See [NETPLAY_TESTING](testing/netplay.md). |
+| Both peers become parents, link frame stays at zero, joiner never scans. | An advanced save shifted the scripted menu presses. Copy the pristine seed for **each** run and log its hash. A scan retry cannot fix a scan that never started. See [testing/netplay.md](testing/netplay.md). |
 | State hashes, scheduler ledger and WAV differ but the LCD ledger agrees. | The wireless instance slot affects the MAC. Compare serially on the same slot with other instances closed. Don't kill another worktree's test by process name. |
 | Tests pass immediately after a linker `permission denied`. | The executable was locked and the tests ran yesterday's binary. Require a successful build before testing, check the executable and generated module paths, and use an isolated build directory. |
 | A clean Git merge leaves the vendor patch guard failing. | Two branches regenerated `third_party/melonds-local.patch`. Merge the vendor source, regenerate the patch from the pinned clean baseline, then run `melonds_patch`. Text-merging a generated diff can silently corrupt its hunks. |

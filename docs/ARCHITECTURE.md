@@ -57,7 +57,7 @@ engine code behind those features; none of it is exposed by `kq9e/`.
 ├── common/src/        # ROM parsing, AES, SHA-1, BLZ/LZ11, NitroFS patching, process
 ├── tools/             # package.py, check_no_game_data.py, rominfo, mod asset tools,
 │   │                 #   netplay-test.ps1
-├── tests/             # eighteen tests in the full Windows build (17 on Linux), every configured test ROM-free
+├── tests/             # 22 tests in the full Windows build (21 on Linux), every configured test ROM-free
 ├── third_party/       # melonDS (vendored snapshot), SDL3, Dear ImGui; patches under kq9e/patches/
 └── docs/
 ```
@@ -67,8 +67,9 @@ identity SHA-1 `8d77ab26c662a587d7cdebeffea4f512539ee0d6`, file SHA-1
 `e0a0086df319f4a921111083fbea18a66527a801`) and Europe (`KQ9V`, 14,848,000 bytes, identity SHA-1
 `aca4b2fd6fd8b212ab7bc29703b138206dea4600`, file SHA-1 `f151325756b6804d5c27e20ab8e70fe69239cbbf`)
 ([README.md](../README.md)). A plain dump and one with modcrypt/secure area removed are both
-accepted and normalised by setup; `.nds`, `.srl`, `.dsi` and unencrypted `.cia` files are accepted
-(setup asks for an encrypted CIA to be decrypted with the player's own tools; no keys are handled).
+accepted and normalised by setup; `.nds`, `.srl`, `.dsi` and unencrypted `.cia` files are accepted,
+as is a `.zip` containing one of those (`.7z` and other archives must be extracted first; an
+encrypted `.cia` must be decrypted by the player with their own tools; no keys are handled).
 The game language is chosen in setup or Preferences (USA: English, French, Spanish; Europe:
 English, French, German, Italian, Spanish), saved in `settings.ini` and applied when the game
 next starts; mixed-language rooms are allowed (see [NETPLAY.md](NETPLAY.md)). Per-region
@@ -114,8 +115,8 @@ The engine is game-agnostic; the public seam is `runtime/include/ntr/runtime.hpp
 
 | Area | Design as implemented |
 |---|---|
-| Hardware | A pinned melonDS core models ARM7, GPU (2D + 3D), SPU, cart, timers and Wi-Fi. Event scheduling, the LCD timing, RTC, DMA, SPI and IPC are ours by default (`ntr::Sched`, `ntr::LcdState`, `ntr::Rtc`, `ntr::Dma`, `ntr::Spi`, `ntr::Ipc`); melonDS's own fields remain the storage of record for savestates and each subsystem can be handed back individually. See "Who owns each subsystem by default" in docs/TESTING.md. The recompiled ARM9 is the master CPU and drives the scheduler loop (`RuntimeImpl::advance`; melonDS's own `NDS::RunFrame` is never called). |
-| Event scheduling | `ntr::Sched` (`runtime/src/sched.hpp`) by default: it owns the event list, the deadline arithmetic, the target computation and the dispatch pass, leaving the event bodies in melonDS. `NTR_SCHED=melonds` hands it back; `NTR_SCHED=compare` runs ours as a shadow and checks every decision. See docs/TESTING.md. |
+| Hardware | A pinned melonDS core models ARM7, GPU (2D + 3D), SPU, cart, timers and Wi-Fi. Event scheduling, the LCD timing, RTC, DMA, SPI and IPC are ours by default (`ntr::Sched`, `ntr::LcdState`, `ntr::Rtc`, `ntr::Dma`, `ntr::Spi`, `ntr::Ipc`); melonDS's own fields remain the storage of record for savestates and each subsystem can be handed back individually. See "Who owns each subsystem by default" in [testing/README.md](testing/README.md). The recompiled ARM9 is the master CPU and drives the scheduler loop (`RuntimeImpl::advance`; melonDS's own `NDS::RunFrame` is never called). |
+| Event scheduling | `ntr::Sched` (`runtime/src/sched.hpp`) by default: it owns the event list, the deadline arithmetic, the target computation and the dispatch pass, leaving the event bodies in melonDS. `NTR_SCHED=melonds` hands it back; `NTR_SCHED=compare` runs ours as a shadow and checks every decision. See [testing/README.md](testing/README.md). |
 | Memory | Page tables over melonDS's main RAM and TCMs; other accesses go through melonDS's bus. |
 | Threads | NitroSDK threads run on host fibers (`runtime/src/fiber.cpp`); context tokens let a saved guest thread resume inside recompiled code. |
 | Interpreter fallback | Calls or jumps to addresses without recompiled code run on melonDS's ARMv5 interpreter. |
@@ -186,7 +187,8 @@ in §5.0.
 
 ### 5.4 Screen layouts
 
-`kq9e/app.cpp` (`kq9e::Layout`): **Stacked** (default), **Side by side**, **Single screen** (only the
+`kq9e/app.cpp` (`kq9e::Layout`): **Stacked** (the settings default; with Console UI on — the shipped
+default — startup promotes Stacked to Single screen and saves it), **Side by side**, **Single screen** (only the
 focused one) and **Large + small** (focused one big, other in the corner). The focused screen can be
 swapped with the other (F3 or right-stick click); F2 cycles layouts. The bottom screen accepts mouse
 touches. Window size follows the layout; the menu bar is drawn above the screens.
@@ -222,7 +224,8 @@ for headings and Inconsolata for monospace, so the UI does not read Windows font
   only the tab content scrolls. Video holds the layout, filter, smooth scaling and fullscreen
   controls; Mods is a separate window.
 - **Setup screen**: shown when `kq9e::setup::check(base)` says the module or ROM is missing or no longer
-  matches; a native file dialog picks the dump (`.nds`, `.srl`, `.dsi`, or an unencrypted `.cia`; an
+  matches; a native file dialog picks the dump (`.nds`, `.srl`, `.dsi`, an unencrypted `.cia`, or a
+  `.zip` containing one of those; `.7z` and other archives must be extracted first, and an
   encrypted CIA is reported with a message asking the player to decrypt it with their own tools). A dump
   chosen in the dialog, dropped onto the window, or passed as a ROM path on the command line is verified
   and then held at a **Ready to build** confirmation (the detected dump plus the languages it supports)
@@ -242,6 +245,8 @@ for headings and Inconsolata for monospace, so the UI does not read Windows font
 - **Console UI mode (the default)**: `kq9e/console_ui.cpp` (+ `console_ui_logic.hpp`) drawn from
   `kq9e/app.cpp`; see the subsection below.
 - **Update notice**: `kq9e/update_check.cpp`; see the subsection below.
+- **RetroAchievements**: `kq9e/ra.cpp` + `third_party/rl-achievements/` provide casual (softcore)
+  RetroAchievements support (see [README.md](../README.md) RetroAchievements).
 
 Not present: a start screen with presets, an icon patched into the executable, a crash dialog, a *Report an
 issue* button, and TOML settings.
@@ -346,7 +351,7 @@ own ROM, save and build; see [NETPLAY.md](NETPLAY.md) and [ROLLBACK.md](ROLLBACK
   are allowed; the desync check ignores the language-text blocks and the sprite-attribute (OAM)
   shadow tail.
 - **Verification**: `tools/netplay-test.ps1` drives 2-4 headless instances through a relay
-  ([NETPLAY_TESTING.md](testing/netplay.md)). Its `-Warp` mode is **verified for 2 players only**; pads
+  ([testing/netplay.md](testing/netplay.md)). Its `-Warp` mode is **verified for 2 players only**; pads
   move with player count, so 3- and 4-player warp routes are not derived.
 
 There are no friend codes, Wi-Fi Connection servers or local-wireless multiplayer; online play runs
@@ -362,13 +367,13 @@ update notice; and the fixed hotkeys above. Open: the 3- and 4-player warp route
 
 ## 10. Testing strategy
 
-- **Unit tests**: `ctest --test-dir build/release` runs eighteen tests in the full Windows
-  build (counted on Windows; 17 on Linux without the Windows-only `ui_smoke`) — `tcc`,
-  `common`, `log_redaction`, `cia`, `aes`, `gx`, `input`, `native2d`, `mods`,
-  `kq9e_layout`, `game_language`, `settings`, `protocol`, `console_ui`, `desync_blocks`,
-  `update_check`, `ui_smoke` (Windows) and the `melonds_patch` guard. Every configured test
-  is ROM-free; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen of them (the
-  `tcc`/`native2d`/`mods`/`settings`/`ui_smoke` targets depend on game/runtime/SDL builds)
+- **Unit tests**: `ctest --test-dir build/release` runs 22 tests in the full Windows
+  build (21 on Linux without the Windows-only `ui_smoke`) — `tcc`,
+  `common`, `log_redaction`, `cia`, `zip`, `ra`, `aes`, `gx`, `input`, `native2d`, `mods`,
+  `kq9e_layout`, `game_language`, `i18n`, `settings`, `protocol`, `console_ui`, `desync_blocks`,
+  `update_check`, `relays`, `ui_smoke` (Windows) and the `melonds_patch` guard. Every configured test
+  is ROM-free; the reduced `KQ9E_BUILD_GAME=OFF` build runs fewer of them (the
+  `tcc`/`native2d`/`mods`/`settings`/`ui_smoke`/`relays` targets depend on game/runtime/SDL builds)
   (`tests/CMakeLists.txt`, [README.md](../README.md)).
 - **State and renderer checks**: `NTR_STATE_TEST=1` in `kq9e-headless` prints `0 differ` when a
   savestate round trip matches; `NTR_FRAME_HASHES` compares rendered frames; `NTR_ARM7=interp` and
