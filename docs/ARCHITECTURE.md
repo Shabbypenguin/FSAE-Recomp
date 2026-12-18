@@ -282,8 +282,7 @@ and Online pages opened from home) suspends the game and pauses audio - even whi
 and regardless of the desktop 'Pause the game while menus are open' setting. Opening the Online
 overlay in game with R3 does not pause, so an active game/group keeps running. (In-game netplay:
 opening the launcher while joined holds the other players until you close it.) With `console_ui`
-off the desktop app is unchanged (the game boots straight in, menu bar, `F2`/`F3`). Design mockups
-are in `design/` (`design/png/console-home-anim.gif`).
+off the desktop app is unchanged (the game boots straight in, menu bar, `F2`/`F3`).
 
 The ONLINE card (or in-game `R3`) opens the console Online page - full-screen, same storybook style -
 which replaces the desktop Online play window in console mode only. All console screens share the

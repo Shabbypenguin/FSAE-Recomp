@@ -108,6 +108,8 @@ Thumbs.db
 /worktrees/
 /.worktrees/
 /local-notes/
+# Local design mockups (not part of the published repo)
+/design/
 
 # Internal infrastructure details — not for publication
 docs/REA.md

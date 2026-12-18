@@ -204,8 +204,7 @@ adjusts, A changes, B backs, mouse click) - and the desktop Preferences popup is
 `console_ui` is off. When Console UI is on, the launcher (home screen, and Online pages opened
 from home) suspends the game and pauses audio - even while joined to a room and regardless of the
 desktop 'Pause the game while menus are open' setting. Opening the Online overlay in game with R3
-does not pause, so an active game/group keeps running. Design mockups are in
-`design/` (`design/png/console-home-anim.gif`). With `console_ui` off the desktop app is
+does not pause, so an active game/group keeps running. With `console_ui` off the desktop app is
 unchanged: the game boots straight in, with the menu bar and `F2`/`F3`.
 
 **Online in Console UI mode.** The **ONLINE** card (or `R3` in game) opens a full-screen

@@ -120,7 +120,7 @@ void draw_corner_brackets(ImDrawList* dl, ImVec2 min, ImVec2 max, ImU32 colour) 
 
 void draw_compass_emblem(ImDrawList* dl, ImVec2 centre, float size) {
     if (!dl) return;
-    // First <svg> in design/preferences-comp.html: 16x16 viewBox.
+    // Compass emblem from the preferences mockup: 16x16 viewBox.
     const float s = size / 16.f;
     const float ox = centre.x - size * 0.5f;
     const float oy = centre.y - size * 0.5f;
