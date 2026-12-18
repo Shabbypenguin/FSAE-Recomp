@@ -293,27 +293,8 @@ bool game_language_combo(uint8_t& language, std::span<const kq9e::GameLanguage> 
         if (options[i].id == language) selected = int(i);
     }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.f);
-    if (!ImGui::Combo(kq9e::tr("Game language"), &selected, labels.data(), int(labels.size()))) return false;
+    if (!ImGui::Combo(kq9e::tr("Language"), &selected, labels.data(), int(labels.size()))) return false;
     language = options[size_t(selected)].id;
-    return true;
-}
-
-// The app's own interface language. All five are offered whatever the ROM region, and the native
-// names are never translated.
-bool ui_language_combo(uint8_t& ui_language) {
-    std::vector<const char*> labels;
-    labels.reserve(kq9e::kAllGameLanguages.size());
-    int selected = 0;
-    for (size_t i = 0; i < kq9e::kAllGameLanguages.size(); ++i) {
-        labels.push_back(kq9e::kAllGameLanguages[i].name);
-        if (kq9e::kAllGameLanguages[i].id == ui_language) selected = int(i);
-    }
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.f);
-    // "###id": the visible label changes with the language, the widget's ImGui id does not.
-    const std::string label = std::string(kq9e::tr("UI language")) + "###ui-language";
-    if (!ImGui::Combo(label.c_str(), &selected, labels.data(), int(labels.size()))) return false;
-    ui_language = kq9e::kAllGameLanguages[size_t(selected)].id;
-    kq9e::set_ui_language(ui_language);
     return true;
 }
 
@@ -2596,28 +2577,26 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         console_flip_screen = false;
                         changed = true;
                     }
+                    record_item("Console UI checkbox");
                     ImGui::PushTextWrapPos(0.f);
                     ImGui::TextDisabled("%s", kq9e::tr("Controller-first home screen and shortcuts: Play, Online, Preferences, Quit; default single screen; in game R3 Online, press L2+R2 switches screens, hold Start+Select returns here."));
                     ImGui::PopTextWrapPos();
                     record_text("text: console UI help");
-                    record_item("Console UI checkbox");
                     ImGui::Dummy(ImVec2(0, 10.f * ui));
-                    kq9e::heading_small_caps(kq9e::tr("Game Language"));
+                    kq9e::heading_small_caps(kq9e::tr("Language"));
                     const auto languages = game_region ? kq9e::languages_for_region(*game_region)
                                                        : std::span<const kq9e::GameLanguage>(kq9e::kAllGameLanguages);
-                    if (game_language_combo(settings.language, languages)) changed = true;
-                    record_item("Game language combo");
-                    ImGui::TextDisabled("%s", kq9e::tr("Takes effect the next time the game starts."));
+                    if (game_language_combo(settings.language, languages)) {
+                        changed = true;
+                        kq9e::set_ui_language(settings.language);
+                    }
+                    record_item("Language combo");
+                    ImGui::TextDisabled("%s", kq9e::tr("Sets the game and interface language. Game text changes the next time the game starts."));
                     record_text("text: language restart note");
                     if (settings.language != boot_language) {
                         if (ImGui::Button(kq9e::tr("Restart now"))) confirm = Confirm::Restart;
                         record_item("Restart now button");
                     }
-                    ImGui::Dummy(ImVec2(0, 6.f * ui));
-                    if (ui_language_combo(settings.ui_language)) changed = true;
-                    record_item("UI language combo");
-                    ImGui::TextDisabled("%s", kq9e::tr("Interface language (the game has its own language setting)"));
-                    record_text("text: UI language note");
                     ImGui::Dummy(ImVec2(0, 10.f * ui));
                     kq9e::heading_small_caps("Online Play");
                     {
@@ -3087,10 +3066,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             console_prefs_name_editing ? kq9e::tr("Type your name; Enter to finish") : kq9e::tr("Press A to edit your name in online rooms")},
                         {PrefRowType::Toggle, kq9e::tr("Pause the game while menus are open"), settings.pause_in_menus ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("While a menu is open, the game waits.")},
                         {PrefRowType::Toggle, kq9e::tr("Console UI"), settings.console_ui ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Controller-first home screen and menus")},
-                        {PrefRowType::Choice, kq9e::tr("Game language"), language_name, 0, kq9e::tr("Takes effect the next time the game starts")},
-                        {PrefRowType::Choice, kq9e::tr("UI language"),
-                            kq9e::game_language_name(settings.ui_language), 0,
-                            kq9e::tr("Interface language (the game has its own language setting)")},
+                        {PrefRowType::Choice, kq9e::tr("Language"), language_name, 0, kq9e::tr("Sets the game and interface language. Game text changes the next time the game starts.")},
                         {PrefRowType::Toggle, kq9e::tr("Allow direct connections"), settings.direct ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Allow direct peer connections")}
                     };
                 } else if (console_prefs.tab == int(PrefTab::Audio)) {
@@ -3187,7 +3163,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                 suppress_game_input_frame = true;
                             }
                             return;
-                        case 5:
+                        case 4:
                             settings.direct = !settings.direct;
                             kq9e::net::set_direct(settings.direct);
                             break;
@@ -3217,17 +3193,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         if (languages[size_t(i)].id == settings.language) selected = i;
                     selected = step_prefs_option(selected, delta, count);
                     settings.language = languages[size_t(selected)].id;
-                    change();
-                };
-                // General row 4: the app's own language (all five, whatever the ROM region).
-                const auto change_ui_language = [&](int delta) {
-                    const int count = int(kq9e::kAllGameLanguages.size());
-                    int selected = 0;
-                    for (int i = 0; i < count; ++i)
-                        if (kq9e::kAllGameLanguages[size_t(i)].id == settings.ui_language) selected = i;
-                    selected = step_prefs_option(selected, delta, count);
-                    settings.ui_language = kq9e::kAllGameLanguages[size_t(selected)].id;
-                    kq9e::set_ui_language(settings.ui_language);
+                    kq9e::set_ui_language(settings.language);
                     change();
                 };
                 const auto change_video = [&](int row, int delta) {
@@ -3261,7 +3227,6 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         console_osk_open = true; console_osk_row = 0; console_osk_col = 0; console_osk_shift = false;
 #endif
                     } else if (console_prefs.tab == int(PrefTab::General) && row == 3) change_choice(1);
-                    else if (console_prefs.tab == int(PrefTab::General) && row == 4) change_ui_language(1);
                     else if (console_prefs.tab == int(PrefTab::Video) && row == 2) change_video(row, 1);
                     else if (console_prefs.tab == int(PrefTab::Controls) && row == 25) {
                         settings.reset_keys();
@@ -3282,7 +3247,6 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 if (events.adjust_row >= 0 && events.adjust_delta) {
                     const int row = events.adjust_row;
                     if (console_prefs.tab == int(PrefTab::General) && row == 3) change_choice(events.adjust_delta);
-                    else if (console_prefs.tab == int(PrefTab::General) && row == 4) change_ui_language(events.adjust_delta);
                     else if (console_prefs.tab == int(PrefTab::Video)) change_video(row, events.adjust_delta);
                     else if (console_prefs.tab == int(PrefTab::Audio)) {
                         int* value = row == 0 ? &settings.volume : row == 1 ? &settings.music_volume :
@@ -4234,7 +4198,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             // Footer row.
             ImGui::AlignTextToFramePadding();
             const char* output_line = "Output: game/kq9e_game.dll + game/rom.nds";
-            const float quit_w = ImGui::CalcTextSize("Quit").x + ImGui::GetStyle().FramePadding.x * 2.f;
+            const float quit_w = ImGui::CalcTextSize(kq9e::tr("Quit")).x + ImGui::GetStyle().FramePadding.x * 2.f;
             const float footer_avail = ImGui::GetContentRegionAvail().x;
             const bool stack_footer = footer_avail < ImGui::CalcTextSize(output_line).x + quit_w + ImGui::GetStyle().ItemSpacing.x;
             if (stack_footer) {
@@ -4543,8 +4507,8 @@ int main(int argc, char** argv) {
     });
     app.save_path = app_paths_.save;
     app.backup_dir = data_dir / "saves" / "backups";
-    app.settings = kq9e::load_settings(app.settings_path, preferred_ui_language(), preferred_ui_language());
-    kq9e::set_ui_language(app.settings.ui_language);
+    app.settings = kq9e::load_settings(app.settings_path, preferred_ui_language());
+    kq9e::set_ui_language(app.settings.language);
     if (const auto console_env = kq9e::parse_console_ui_env(std::getenv("KQ9E_CONSOLE_UI"))) {
         app.settings.console_ui = *console_env;
         if (*console_env && app.settings.layout == kq9e::Layout::Stacked) {
@@ -4589,8 +4553,8 @@ int main(int argc, char** argv) {
     // Screenshots and tests pick the interface language. Applied after the start-up saves above and
     // before anything is drawn (the setup screen included), so it never reaches settings.ini.
     if (const auto language_env = kq9e::parse_ui_language_env(std::getenv("KQ9E_UI_LANGUAGE"))) {
-        app.settings.ui_language = *language_env;
-        kq9e::set_ui_language(app.settings.ui_language);
+        app.settings.language = *language_env;
+        kq9e::set_ui_language(app.settings.language);
     }
     if (!app.init()) return 1;
     app.apply_settings();

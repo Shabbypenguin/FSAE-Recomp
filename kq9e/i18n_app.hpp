@@ -63,8 +63,7 @@ inline const Translation kTable[] = {
     {"First-Time Sanctuary Setup â Native Static Recompilation", "Première configuration du Sanctuaire — Recompilation statique native", "Ersteinrichtung des Heiligtums — Native statische Rekompilation", "Prima configurazione del Santuario — Ricompilazione statica nativa", "Configuración inicial del Santuario — Recompilación estática nativa"},
     {"Fullscreen", "Plein écran", "Vollbild", "Schermo intero", "Pantalla completa"},
     {"Fullscreen (F11)", "Plein écran (F11)", "Vollbild (F11)", "Schermo intero (F11)", "Pantalla completa (F11)"},
-    {"Game Language", "Langue du jeu", "Spielsprache", "Lingua del gioco", "Idioma del juego"},
-    {"Game language", "Langue du jeu", "Spielsprache", "Lingua del gioco", "Idioma del juego"},
+
     {"Gap between screens", "Espace entre les écrans", "Abstand zwischen Bildschirmen", "Spazio tra gli schermi", "Espacio entre pantallas"},
     {"Give the program your Four Swords Anniversary Edition USA (KQ9E) or Europe (KQ9V) DSiWare ROM, once. It is checked, copied next to the program and turned into the game on this PC.", "Donnez au programme votre ROM Four Swords Anniversary Edition USA (KQ9E) ou Europe (KQ9V) DSiWare. Elle est vérifiée et transformée en jeu sur ce PC.", "Gib dem Programm deine Four Swords Anniversary Edition USA (KQ9E) oder Europe (KQ9V) DSiWare-ROM. Sie wird geprüft und auf diesem PC zum Spiel.", "Dai al programma la tua ROM Four Swords Anniversary Edition USA (KQ9E) o Europe (KQ9V) DSiWare, una volta. Viene verificata, copiata accanto al programma e trasformata in gioco su questo PC.", "Dale al programa tu ROM Four Swords Anniversary Edition USA (KQ9E) o Europe (KQ9V) DSiWare, una vez. Se verifica, se copia junto al programa y se convierte en juego en este PC."},
     {"Handheld Color (GBA LUT)", "Couleur portable (LUT GBA)", "Handheld-Farbe (GBA-LUT)", "Colore portatile (LUT GBA)", "Color portátil (LUT GBA)"},

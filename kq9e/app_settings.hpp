@@ -73,7 +73,6 @@ struct Settings {
     bool pause_in_menus = true;  // the game waits while Preferences or a dialog is open
     bool console_ui = KQ9E_CONSOLE_UI_DEFAULT != 0;
     uint8_t language = 1;        // firmware language id (1 English, 2 French, 3 German, 4 Italian, 5 Spanish)
-    uint8_t ui_language = 1;     // the app's own interface language, same ids (see i18n.hpp)
     // Online play
     std::string player_name;     // shown to others in rooms (empty: "Player")
     struct Relay {
@@ -91,9 +90,8 @@ struct Settings {
     void reset_pad();
 };
 
-// default_language / default_ui_language apply when the file has no such line (both clamped to 1..5).
-Settings load_settings(const std::filesystem::path& path, uint8_t default_language = 1,
-                       uint8_t default_ui_language = 1);
+// default_language applies when the file has no language line (clamped to 1..5).
+Settings load_settings(const std::filesystem::path& path, uint8_t default_language = 1);
 bool save_settings(const std::filesystem::path& path, const Settings& s);
 std::optional<bool> parse_console_ui_env(const char* value);
 // KQ9E_UI_LANGUAGE: "en"/"fr"/"de"/"it"/"es" or "1".."5" (for screenshots and tests; never saved).

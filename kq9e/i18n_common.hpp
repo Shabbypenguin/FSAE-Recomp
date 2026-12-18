@@ -10,14 +10,13 @@
 namespace kq9e::i18n_common {
 
 inline const Translation kTable[] = {
-    // Preferences: the interface-language row (the five native names themselves are not translated).
-    {"UI language", "Langue de l'interface", "Oberflächensprache", "Lingua dell'interfaccia",
-     "Idioma de la interfaz"},
-    {"Interface language (the game has its own language setting)",
-     "Langue de l'interface (le jeu a son propre réglage de langue)",
-     "Sprache der Oberfläche (das Spiel hat eine eigene Spracheinstellung)",
-     "Lingua dell'interfaccia (il gioco ha la propria impostazione della lingua)",
-     "Idioma de la interfaz (el juego tiene su propio ajuste de idioma)"},
+    // Preferences: the unified language row (game + interface). Native names are not translated.
+    {"Language", "Langue", "Sprache", "Lingua", "Idioma"},
+    {"Sets the game and interface language. Game text changes the next time the game starts.",
+     "Définit la langue du jeu et de l'interface. Le texte du jeu change au prochain démarrage.",
+     "Legt Spiel- und Oberflächensprache fest. Spielsprache ändert sich beim nächsten Start.",
+     "Imposta la lingua del gioco e dell'interfaccia. Il testo del gioco cambia al prossimo avvio.",
+     "Establece el idioma del juego y de la interfaz. El texto del juego cambia la próxima vez que se inicie."},
 
     // Controls rows. %s is the DS button name from button_info(), which stays English: it is also the
     // settings.ini key. Build rows with these instead of concatenating a translated suffix.

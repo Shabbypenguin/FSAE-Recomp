@@ -250,11 +250,9 @@ void Settings::reset_pad() {
     swap_pad = {PadInput::Button, SDL_GAMEPAD_BUTTON_RIGHT_STICK};
 }
 
-Settings load_settings(const std::filesystem::path& path, uint8_t default_language,
-                       uint8_t default_ui_language) {
+Settings load_settings(const std::filesystem::path& path, uint8_t default_language) {
     Settings s;
     s.language = default_language >= 1 && default_language <= 5 ? default_language : 1;
-    s.ui_language = default_ui_language >= 1 && default_ui_language <= 5 ? default_ui_language : 1;
     bool relays_read = false;  // the file's relay list replaces the defaults
     std::ifstream in(path);
     std::string line, section;
@@ -311,7 +309,6 @@ Settings load_settings(const std::filesystem::path& path, uint8_t default_langua
             if (key == "pause_in_menus") s.pause_in_menus = to_bool(val, s.pause_in_menus);
             else if (key == "console_ui") s.console_ui = to_bool(val, s.console_ui);
             else if (key == "language") s.language = uint8_t(to_int(val, s.language, 1, 5));
-            else if (key == "ui_language") s.ui_language = uint8_t(to_int(val, s.ui_language, 1, 5));
         } else if (section == "online") {
             // relay = name | host | port   (one line per saved relay)
             if (key == "name" && valid_utf8(val)) s.player_name = truncate_utf8(val, 16);
@@ -355,7 +352,7 @@ bool save_settings(const std::filesystem::path& path, const Settings& s) {
         if (!out) return false;
         out << "# Four Swords Recomp preferences (also editable in the program: Preferences menu)\n\n";
         out << "[general]\npause_in_menus = " << s.pause_in_menus << "\nconsole_ui = " << s.console_ui
-            << "\nlanguage = " << int(s.language) << "\nui_language = " << int(s.ui_language) << "\n\n";
+            << "\nlanguage = " << int(s.language) << "\n\n";
         // Official relays (from the project's relay list) are written first and read back read-only;
         // relay_index counts through the file's entries in that order.
         std::vector<const Settings::Relay*> ordered;

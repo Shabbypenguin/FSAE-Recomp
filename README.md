@@ -51,12 +51,14 @@ for Europe, plus shared block 8489) and the sprite-attribute (OAM) shadow tail. 
 over the public relay with USA/Europe pairs and an EU four-player en/fr/de/it session
 (0 differing desync regions).
 
-The program's own interface has a separate setting: **Preferences > General > UI language**
-(English, Français, Deutsch, Italiano, Español). It starts from your system language, is saved
-as `ui_language` in `settings.ini`, and applies immediately - the game keeps its own language.
-`KQ9E_UI_LANGUAGE=en|fr|de|it|es` (or `1`..`5`) picks it for one run without saving, for
-screenshots and tests. The interface is being translated screen by screen: the console UI
-(home, Preferences, online rooms) is translated, and anything not yet translated stays English.
+There is a single **Language** setting (Preferences > General) that controls both the interface
+and the game text: USA supports English, French and Spanish; Europe supports English, French,
+German, Italian and Spanish. It starts from your system language, is saved as `language` in
+`settings.ini`, applies to the interface immediately, and takes effect for game text the next
+time the game starts. `KQ9E_UI_LANGUAGE=en|fr|de|it|es` (or `1`..`5`) overrides it for one run
+without saving, for screenshots and tests. The interface is being translated screen by screen:
+the console UI (home, Preferences, online rooms) is translated, and anything not yet
+translated stays English.
 
 If your dump fails these checks it is not one of the supported regional DSiWare releases,
 or it is encrypted in a form where its header cannot be read.
