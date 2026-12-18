@@ -62,7 +62,9 @@ static uint64_t now_ms(void) { return (uint64_t)GetTickCount64(); }
 #else
 #  include <pthread.h>
 #  include <sys/stat.h>
+#if !defined(__PROSPERO__)
 #  include <sys/utsname.h>
+#endif
 #  include <time.h>
 #  include <fcntl.h>
 #  include <unistd.h>
@@ -564,6 +566,8 @@ static void system_info(char* out, size_t size) {
   v.dwOSVersionInfoSize = sizeof v;
   if (get && get(&v) == 0) snprintf(out, size, "Windows NT %lu.%lu.%lu", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber);
   else snprintf(out, size, "Windows NT");
+#elif defined(__PROSPERO__)
+  snprintf(out, size, "PlayStation 5");
 #else
   struct utsname u;
   char rel[64];
