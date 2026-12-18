@@ -44,6 +44,10 @@ std::string hint_label(const char* key) {
         g_controller_family==ControllerFamily::PlayStation?"L1":"L";
     if(slot==kq9e::BtnR) return g_controller_family==ControllerFamily::Xbox?"RB":
         g_controller_family==ControllerFamily::PlayStation?"R1":"R";
+#ifdef __PROSPERO__
+    if(slot==kq9e::BtnSelect && g_input_source==InputSource::Gamepad &&
+       g_controller_family==ControllerFamily::PlayStation) return "Touchpad";
+#endif
     return key;
 }
 
@@ -300,9 +304,12 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
         }
     }
 
+    bool touchpad_select = false;
+#ifdef __PROSPERO__
+    touchpad_select = g_input_source==InputSource::Gamepad&&g_controller_family==ControllerFamily::PlayStation;
+#endif
     const std::string chord="In game: R3 Online · Press L2+R2 Switch screen · Hold Start+"+
-        std::string(g_input_source==InputSource::Gamepad&&g_controller_family==ControllerFamily::PlayStation
-                        ? "Touchpad" : "Select")+" Back here";
+        std::string(touchpad_select ? "Touchpad" : "Select")+" Back here";
     const float chord_size=15*s, chord_w=text_width(body_font,chord_size,chord.c_str());
     const ImVec2 chord_at(x0+(w-chord_w)*.5f,y0+h-121*s);
     check_text(g_layout_stats,origin,vp_max,body_font,chord_size,chord_at,chord.c_str());
@@ -748,7 +755,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         content_h += line_h + spacing_y + frame_h + separator_h + footer_h;
     else
         content_h += line_h + separator_h + footer_h;
-    const float height = std::min(content_h + 150.f * scale, viewport.y - 40.f * scale);
+    const float height = std::min(content_h + 48.f * scale, viewport.y - 40.f * scale);
     ImGui::SetNextWindowPos(ImVec2(viewport.x*.5f, (viewport.y-bottom_inset)*.5f), ImGuiCond_Always, ImVec2(.5f,.5f));
     ImGui::SetNextWindowSize(ImVec2(width,height), ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(205,187,137,255));

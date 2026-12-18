@@ -1058,6 +1058,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
     // ---- layout and input ----
 
     bool menu_visible() const {
+        if (settings.console_ui) return false;
         if (!settings.fullscreen) return true;
         if (menu_forced || show_prefs || show_about || show_mods || online.open || confirm != Confirm::None) return true;
         float mx, my;

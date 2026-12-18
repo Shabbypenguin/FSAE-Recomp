@@ -173,12 +173,17 @@ const char* face_label(PadFamily f, int button) {
 struct FamilyNames {
     const char *back, *start, *guide, *ls, *rs, *lb, *rb, *lt, *rt, *misc1, *touchpad;
 };
+#ifdef __PROSPERO__
+constexpr const char* kPlayStationBackName = "Touchpad press";
+#else
+constexpr const char* kPlayStationBackName = "Create";
+#endif
 constexpr FamilyNames kNames[] = {
     {"Back / Select", "Start", "Guide", "L3 (left stick press)", "R3 (right stick press)", "Left Shoulder",
      "Right Shoulder", "Left Trigger", "Right Trigger", "Misc button", "Touchpad press"},
     {"View", "Menu", "Xbox button", "LS (left stick press)", "RS (right stick press)", "LB", "RB", "LT", "RT", "Share",
      "Touchpad press"},
-    {"Touchpad press", "Options", "PS button", "L3 (left stick press)", "R3 (right stick press)", "L1", "R1", "L2", "R2",
+    {kPlayStationBackName, "Options", "PS button", "L3 (left stick press)", "R3 (right stick press)", "L1", "R1", "L2", "R2",
      "Mute button", "Touchpad press"},
     {"Minus (-)", "Plus (+)", "Home", "Left stick press", "Right stick press", "L", "R", "ZL", "ZR", "Capture",
      "Touchpad press"},
