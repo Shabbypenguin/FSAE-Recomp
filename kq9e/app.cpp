@@ -1010,7 +1010,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
     void set_layout(kq9e::Layout l) {
         if (settings.layout == l) return;
         settings.layout = l;
-        if (!settings.fullscreen) {
+        if (!settings.fullscreen && !settings.console_ui) {
             // 2x the layout's native size, plus the menu bar.
             int w = 512, h = 768;
             if (l == kq9e::Layout::SideBySide) w = 1024, h = 384;
