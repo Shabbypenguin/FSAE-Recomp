@@ -147,7 +147,7 @@ Preferences menu.
 
 Mouse on the bottom screen acts as the touch screen.
 
-With the optional Console UI enabled (below), the pad shortcuts change: `R3` toggles the
+With the Console UI on (the default; see below), the pad shortcuts change: `R3` toggles the
 console Online page, pressing `L2`+`R2` switches between the two screens (persistent toggle), and holding
 `Start`+`Select` for about 0.5 s returns to the home screen (leaving any joined online room
 cleanly, so peers are told). `Select` and `Start` on their own stay game buttons. Opening the
@@ -173,7 +173,7 @@ Scanlines (240p), LCD Grid (DSi Subpixel), Handheld Color (GBA LUT), LCD Grid + 
 Color, CRT Plus, Edge Smoothing and DS Colour. Scanlines and CRT place the dark band in the
 lower part of each source row, so they show at exactly 2x window scale.
 
-**Console UI (optional).** A controller-first, full-screen home screen in the original
+**Console UI (the default).** A controller-first, full-screen home screen in the original
 storybook style, with four same-sized cards - **PLAY**, **ONLINE**, **PREFERENCES** and **QUIT**
 (centered play triangle, globe, gear and exit door with arrow tip). Selection shows only in colour, gold and the gem: the
 selected card takes its Link colour (Play green, Online red, Preferences blue, Quit violet).
@@ -182,12 +182,11 @@ controller family (South confirms and East goes back, swapped on Nintendo pads; 
 labels are Cross/Circle/Square/Triangle), and keyboard/mouse use shows the bound keys (arrows,
 default `X` select, `Z` back). With the mouse, click a card to choose it and hover (mouse moved)
 to select it. Quit needs a hold: keep the confirm button (or the mouse button) held on the Quit
-card for about 1.2 s while a ring fills. Enable it with `console_ui` in
-`settings.ini`, the **Console UI** checkbox in Preferences > General, or the environment
-variable `KQ9E_CONSOLE_UI=1` (or `0` to turn it off; the value is persisted to `settings.ini`).
-Building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default (console builds). Handheld
-Linux release builds default to console UI; desktop Linux and Windows keep the windowed
-default. When console UI is on, the first-run Setup/ROM screen uses the same console UI
+card for about 1.2 s while a ring fills. It is on by default on every platform. Turn it off for
+the windowed desktop UI with the **Console UI** checkbox in Preferences > General, `console_ui = 0`
+in `settings.ini`, or the environment variable `KQ9E_CONSOLE_UI=0` (`1` turns it back on; the value
+is persisted to `settings.ini`). Building with `KQ9E_CONSOLE_UI_DEFAULT=OFF` makes a
+windowed-by-default program instead. When console UI is on, the first-run Setup/ROM screen uses the same console UI
 style (shared backdrop, panels, device-aware footer hints); the desktop keeps the existing
 layout. When it is
 enabled, the layout defaults to **Single screen** (top screen, main); Preferences → Video →
@@ -368,9 +367,9 @@ are not built. With it ON (the default), the full Windows build configures and
 passes all 18 tests (counted on Windows; 17 on Linux); every configured test is ROM-free.
 Run `ctest` in the same shell you configured in, so `ctest` is on `PATH`.
 
-**Linux** builds are supported in the code but are **not verified here**. Linux release
-packages are self-contained portable zips (desktop and handheld variants) built in Docker;
-they are experimental and not boot-tested here. Windows is the supported, verified package.
+**Linux** builds are supported in the code but are **not verified here**. The Linux release is
+one self-contained build made in Docker and shipped as a portable tar.gz and an AppImage;
+both are experimental and not boot-tested here. Windows is the supported, verified package.
 
 ## Testing
 
@@ -402,20 +401,21 @@ The `ui_smoke` test (Windows only) runs `FourSwordsRecomp` under SDL's dummy vid
 Release assets (named from `VERSION`, `<ver>`):
 
 - `FourSwordsRecomp-<ver>-windows-x64.zip` (Windows x64)
-- `FourSwordsRecomp-<ver>-linux-x64.zip` (desktop Linux, windowed UI default)
-- `FourSwordsRecomp-<ver>-linux-handheld-x64.zip` (handheld Linux, console UI default on, for SteamOS/Steam Deck and handheld PCs)
+- `FourSwordsRecomp-<ver>-linux-x64.tar.gz` (portable Linux x64)
+- `FourSwordsRecomp-<ver>-linux-x64.AppImage` (the same Linux build as a single file)
 - `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (PS5 FPKG, bare package)
 
 ```bat
 python tools/package.py windows
-python tools/package.py linux --variant desktop
-python tools/package.py linux --variant handheld
+python tools/package.py linux
 ```
 
 The Windows command produces a zip under `dist/` containing the program, the compiler it needs to
 build the game on the player's machine, and the licences — and nothing of the game.
-Linux packages are built in the `tools/docker/linux.Dockerfile` build image and produce
-self-contained portable zips (extract to a writable folder). The package pins LLVM 22.1.8
+The Linux package is one build made in the `tools/docker/linux.Dockerfile` build image and written
+out twice: a self-contained portable tar.gz (extract to a writable folder) and an AppImage (a
+single file; it needs `--data <folder>` or `RECOMPLAUNCHER_DATA` for its writable data, because its
+own mount is read only). Every build starts in the Console UI; Preferences > General turns it off. The package pins LLVM 22.1.8
 (downloaded and SHA-256-checked if `--llvm-dir` is not given) and the version check is strict.
 `--allow-llvm-version` permits an LLVM other than the pinned 22.1.8; it is a development-only
 escape (reproducibility is not guaranteed with it), not part of a release build.

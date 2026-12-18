@@ -59,7 +59,7 @@ This product uses a **native 2D renderer**.
   Subpixel), Handheld Color (GBA LUT), LCD Grid + Handheld Color, CRT Plus, Edge Smoothing, DS
   Colour (Vulkan/SDL GPU renderer required); Scanlines/CRT show at exactly 2x window scale
 - [x] Smooth scaling fallback on SDL's default renderer
-- [ ] Verify the Linux/Steam Deck rendering path on hardware (the Linux desktop and handheld packages build and pass 17/17 tests under xvfb in the build image; not boot-tested on a device here; handheld Linux builds default to console UI)
+- [ ] Verify the Linux/Steam Deck rendering path on hardware (the one Linux package - tar.gz and AppImage - builds and passes 17/17 tests under xvfb in the build image; not boot-tested on a device here; it starts in the console UI, as every platform does)
 - [ ] No widescreen, GX rasteriser, frame interpolation, stable textures or texture smoothing in this product
 
 ## M6: Controls and UI shell
@@ -68,10 +68,10 @@ This product uses a **native 2D renderer**.
 - [x] Preferences tabs: Video, Audio, Controls, General; settings in `settings.ini`
 - [x] Rebindable keyboard/gamepad inputs; mouse on the bottom screen as touch
 - [x] Hotkeys: F1 Preferences, F2 layout, F3 / right-stick click swap, F11 / Alt+Enter fullscreen, Esc menu bar
-- [x] Optional console UI mode: controller-first home screen (PLAY / ONLINE / PREFERENCES / QUIT)
+- [x] Console UI mode: controller-first home screen (PLAY / ONLINE / PREFERENCES / QUIT)
   plus full console Online pages (rooms, relays, joined room view with seats/chat); in-game `R3` /
-  hold `L2`+`R2` / hold `Start`+`Select` chords; off by default, `KQ9E_CONSOLE_UI_DEFAULT=ON` for
-  console builds ([ARCHITECTURE.md](ARCHITECTURE.md))
+  hold `L2`+`R2` / hold `Start`+`Select` chords; on by default on every platform
+  (`KQ9E_CONSOLE_UI_DEFAULT=ON`), off in Preferences > General ([ARCHITECTURE.md](ARCHITECTURE.md))
 - [x] Built-in setup screen and native file dialog; a chosen ROM path or dropped file is verified and
   held at a **Ready to build** confirmation until **Build** is pressed (unattended forms: `--setup-only`,
   `--setup-and-run`)
@@ -112,8 +112,8 @@ This product uses a **native 2D renderer**.
 - [x] `FourSwordsRecomp.exe` builds with `cmake --preset release` / `cmake --build --preset release`
 - [x] Eighteen tests are configured in the full Windows build (counted on Windows; 17 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows), the `console_ui`, `update_check` and `tcc` tests, and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen ([README.md](../README.md), [TESTING.md](testing/README.md))
 - [x] `tools/package.py windows` builds a zip with the program, compiler and licences
-- [x] `python tools/package.py linux --variant desktop|handheld` builds self-contained portable Linux zips in Docker (desktop and handheld build and pass 17/17 tests under xvfb in the build image; not boot-tested on hardware)
-- [x] `.github/workflows/release.yml` drafts a `v<ver>` release (tag matches `VERSION`) with the four assets (Windows zip, Linux desktop/handheld zips, PS5 FPKG) and `SHA256SUMS.txt`
+- [x] `python tools/package.py linux` builds one self-contained portable Linux package in Docker, written out as a tar.gz and an AppImage (builds and passes 17/17 tests under xvfb in the build image; not boot-tested on hardware)
+- [x] `.github/workflows/release.yml` drafts a `v<ver>` release (tag matches `VERSION`) with the four assets (Windows zip, Linux tar.gz, Linux AppImage, PS5 FPKG) and `SHA256SUMS.txt`
 - [x] Package scan plus `tools/check_no_game_data.py` guard
 - [ ] Boot-verify the Linux packages on hardware and publish a draft release
 - [x] Update checker ([PACKAGING.md](PACKAGING.md)): one background GitHub releases check at

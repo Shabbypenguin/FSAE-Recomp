@@ -11,17 +11,20 @@ and `tools/package.py` scans the staged tree before writing an archive.
 ```
 python tools/package.py windows
 python tools/package.py windows --no-build                    # package the last build in build/pkg-windows
-python tools/package.py linux --variant desktop               # desktop Linux (windowed UI default)
-python tools/package.py linux --variant handheld              # handheld Linux (console UI default ON)
-python tools/package.py linux --variant desktop --no-build    # package the last build in build/pkg-linux
+python tools/package.py linux                                 # Linux: tar.gz + AppImage from one build
+python tools/package.py linux --no-build                      # package the last build in /build/pkg-linux
 ```
 
 Release assets (named from `VERSION`, `<ver>`):
 
 - `FourSwordsRecomp-<ver>-windows-x64.zip`
-- `FourSwordsRecomp-<ver>-linux-x64.zip` (desktop Linux, windowed UI default)
-- `FourSwordsRecomp-<ver>-linux-handheld-x64.zip` (handheld Linux, console UI default ON, for SteamOS/Steam Deck and handheld PCs)
+- `FourSwordsRecomp-<ver>-linux-x64.tar.gz` (portable Linux build)
+- `FourSwordsRecomp-<ver>-linux-x64.AppImage` (the same build as a single file)
 - `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (bare FPKG, no zip)
+
+Every build starts in the controller-first console UI (`KQ9E_CONSOLE_UI_DEFAULT=ON`); the windowed
+desktop UI is one switch away (Preferences > General > **Console UI**, `console_ui = 0` in
+`settings.ini`, or `KQ9E_CONSOLE_UI=0`).
 
 `windows` configures a clean `build/pkg-windows` with the `release` preset, `-DKQ9E_PACKAGE=ON` and
 `-DKQ9E_ROM=`, builds, and runs `ctest`
@@ -48,21 +51,26 @@ runs with `--no-build`, so a `build/pkg-windows` built by another compiler canno
 differing `PATH` is normal, so this is informational, not an error. A Windows build attempted without an LLVM
 exits with `a windows package must be built by the llvm it ships`.
 
-`linux` runs in Docker (`kq9e-linux-build`, defined by `tools/docker/linux.Dockerfile`): the preset is
-`linux-release`, the executable is `FourSwordsRecomp`, and the staged package holds it with `fonts/`,
-`toolchain/` (clang, lld, shared libraries and headers), `licenses/`, `LICENSE`, `NOTICE.md` and
-`README_linux.txt`. `xvfb-run` is used for the tests. Two variants are produced as self-contained portable
-zips (extract to a writable folder, not a read-only location):
+`linux` runs in Docker (`kq9e-linux-build`, defined by `tools/docker/linux.Dockerfile`, Ubuntu 22.04 so the
+binaries need no more than glibc 2.35): the preset is `linux-release` configured with
+`-DKQ9E_CONSOLE_UI_DEFAULT=ON` in `/build/pkg-linux`, the executable is `FourSwordsRecomp`, and the staged
+package holds it with `fonts/`, `toolchain/` (clang, lld, shared libraries and headers), `licenses/`,
+`LICENSE`, `NOTICE.md`, `README_linux.txt` and `recomplauncher.json`. `xvfb-run` is used for the tests.
+One build is written out twice:
 
-- `--variant desktop` (default): `dist/FourSwordsRecomp-<version>-linux-x64.zip`. Windowed desktop UI by
-  default (`KQ9E_CONSOLE_UI_DEFAULT=OFF`).
-- `--variant handheld`: `dist/FourSwordsRecomp-<version>-linux-handheld-x64.zip`. Controller-first console UI
-  by default (`KQ9E_CONSOLE_UI_DEFAULT=ON`, for SteamOS/Steam Deck and similar handheld PCs).
+- `dist/FourSwordsRecomp-<version>-linux-x64.tar.gz`: the stage under one top-level folder, symlinks and
+  executable bits kept. Extract it into a writable folder (not a read-only location) and run
+  `./FourSwordsRecomp`.
+- `dist/FourSwordsRecomp-<version>-linux-x64.AppImage`: the same files as an AppDir
+  (`usr/bin/FourSwordsRecomp` with `fonts/` and `toolchain/` beside it, which is where the program looks
+  for them; licences in `usr/share/doc/kq9e/`; `AppRun`, `FourSwordsRecomp.desktop`, the icon and
+  `recomplauncher.json` at the AppDir root), packed by `/opt/appimagetool` with the type-2 runtime from the
+  image. The AppImage mount is read only, so a standalone run needs a writable data folder:
+  `--data <folder>` or `RECOMPLAUNCHER_DATA` (RecompLauncher passes `--data` itself).
 
-Each variant uses its own build dir inside the container (`/build/pkg-linux` for desktop,
-`/build/pkg-linux-handheld` for handheld) so `--no-build` can repackage the matching variant. `--smoke` is
-disabled (no verified boot test). The Linux details above are read from `tools/package.py`; they have not
-been exercised on the development machine.
+`--no-build` repackages `/build/pkg-linux`. `--variant` is accepted and ignored (it prints a note): there is
+one Linux build again. `--smoke` is disabled (no verified boot test). The Linux details above are read from
+`tools/package.py`; they have not been exercised on the development machine.
 
 The PS5 title is assembled by `ps5/build-title.sh` inside the `pokemmo-ps5-buildenv` image
 (uses SDL3 3.4.18 headers; runs `ps5/gen_sources.py` to reproduce CMake-generated files without
@@ -94,7 +102,7 @@ game is a module loaded at run time, not code linked into the distributed execut
 
 | Topic | What the repository shows |
 |---|---|
-| Platforms | Windows build/package path is documented in README.md. Linux portable zips exist (`linux-release` preset, `package.py linux --variant desktop|handheld`) but are not verified here. PS5 beta title (`PPSA98002`) builds/installs/runs; on-console setup/build flow is in bring-up/testing. No macOS target. |
+| Platforms | Windows build/package path is documented in README.md. A portable Linux tar.gz and AppImage exist (`linux-release` preset, `package.py linux`) but are not verified here. PS5 beta title (`PPSA98002`) builds/installs/runs; on-console setup/build flow is in bring-up/testing. No macOS target. |
 | Compile step | `setup.cpp` compiles the generated C with clang at `-O1`, freestanding (`-DNTR_GAME_MODULE=1`), and links a shared library with lld. `--target ps5` (`--setup-only` only) instead compiles for `x86_64-unknown-freebsd` and links with the bundled `ld.lld` into `ps5/game/` (`kq9e_game.elf`, `rom.nds`, `manifest.ini`); the normal `game/` Windows output is unchanged. |
 | ROM | Two supported dumps: USA, game code `KQ9E`, 14,496,768 bytes, identity SHA-1 `8d77ab26c662a587d7cdebeffea4f512539ee0d6`, file SHA-1 `e0a0086df319f4a921111083fbea18a66527a801`; Europe, game code `KQ9V`, 14,848,000 bytes, identity SHA-1 `aca4b2fd6fd8b212ab7bc29703b138206dea4600`, file SHA-1 `f151325756b6804d5c27e20ab8e70fe69239cbbf` (README.md). Accepted as `.nds`, `.srl`, `.dsi` or an unencrypted `.cia`; an encrypted CIA is reported with a message asking the player to decrypt it with their own tools, and no keys are ever handled. A modcrypt/secure-area-removed dump is normalised to the console form before the check. The game language is chosen in setup or Preferences and saved in `settings.ini` (USA: En/Fr/Es; Europe: En/Fr/De/It/Es), and mixed-language rooms are allowed; its per-region config is in `kq9e/config/eu/` (addresses only, generated by `tools/make_eu_config.py`; see [kq9e-eu-port.md](research/kq9e-eu-port.md)). |
 | Executable | `FourSwordsRecomp.exe`; the recompiler is linked into it, so there is no separate recompiler program for players. |
@@ -162,11 +170,12 @@ release workflow still creates draft releases; the app only ever sees a publishe
 
 ### Console UI builds
 
-The controller-first console UI is off by default in packaged builds: enable it with `console_ui`
-in `settings.ini`, Preferences > General > **Console UI**, or `KQ9E_CONSOLE_UI=1`/`0` (persisted to
-`settings.ini`). `-DKQ9E_CONSOLE_UI_DEFAULT=ON` at configure time makes it the default instead
-(console builds). Handheld Linux packages default to console UI; desktop Linux and Windows keep
-the windowed default. In console mode the first-run Setup/ROM screen uses the same console UI
+The controller-first console UI is the default on every platform (`KQ9E_CONSOLE_UI_DEFAULT` is `ON` in
+`CMakeLists.txt`, and the Linux packager passes it explicitly). Turn it off for the windowed desktop UI
+in Preferences > General > **Console UI**, with `console_ui = 0` in `settings.ini`, or with
+`KQ9E_CONSOLE_UI=0` (persisted to `settings.ini`; `=1` turns it back on). Configuring with
+`-DKQ9E_CONSOLE_UI_DEFAULT=OFF` builds a windowed-by-default program instead. In console mode the
+first-run Setup/ROM screen uses the same console UI
 style (shared backdrop, panels, device-aware footer hints), and the ONLINE card opens the
 console Online pages (rooms, relays, room view/chat), which replace the desktop Online play
 window; with `console_ui` off, the desktop app — including that window — is unchanged. See
@@ -195,24 +204,23 @@ Harkinian, sm64coopdx) is recorded in [RESEARCH.md](research/RESEARCH.md). No cu
 | Platform | Package | Notes |
 |---|---|---|
 | Windows x64 | zip with `FourSwordsRecomp.exe`, `FourSwordsModkit.exe`, `toolchain/`, `LICENSE`, `NOTICE.md`, licence texts (in `licenses/` beside the program) and `README.txt` | Built on Windows. `FourSwordsModkit.exe` is the standalone modding tool (PyInstaller, pinned version in `tools/package.py`); no Python install needed. Extract to a writable folder, not Program Files: the program writes the ROM copy, generated module, saves and settings beside itself. Unsigned binaries trigger SmartScreen/antivirus warnings. |
-| Linux x64 (desktop) | portable zip (`tools/package.py linux --variant desktop`) | `FourSwordsRecomp-<ver>-linux-x64.zip`. Implemented in Docker; experimental and not boot-tested on the development machine. Windowed desktop UI by default. Extract to a writable folder so setup can write `game/` beside the binary. Licence texts are in `licenses/` beside the program. |
-| Linux x64 (handheld) | portable zip (`tools/package.py linux --variant handheld`) | `FourSwordsRecomp-<ver>-linux-handheld-x64.zip`. Same layout as the desktop Linux zip, but compiled with `KQ9E_CONSOLE_UI_DEFAULT=ON` so it starts in the controller-first console UI (SteamOS/Steam Deck and similar handheld PCs). |
+| Linux x64 | portable tar.gz and AppImage (`tools/package.py linux`) | `FourSwordsRecomp-<ver>-linux-x64.tar.gz` and `FourSwordsRecomp-<ver>-linux-x64.AppImage`, both from one build (console UI by default). Implemented in Docker; experimental and not boot-tested on the development machine. Extract the tar.gz into a writable folder so setup can write `game/` beside the binary; the AppImage needs `--data <folder>` (or `RECOMPLAUNCHER_DATA`) because its own mount is read only. Licence texts are in `licenses/` beside the program (`usr/share/doc/kq9e/` in the AppImage). |
 | PS5 (beta) | FPKG (`ps5/build-title.sh` + `fpkg-cli`) | `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (bare FPKG). Title `PPSA98002`. Builds/installs/runs on PS5; on-console setup/build flow is in bring-up/testing (not a finished game-running release). User supplies own ROM via the app's LAN upload page. |
 | macOS | none | `setup.cpp` has a dylib link branch, but there is no package target and no verified build. |
 
 The workflow (`.github/workflows/release.yml`, on a `v<ver>` tag matching `VERSION`) builds the
 release assets, checks the Windows package holds no game data (`tools/package.py` scanning plus the
 guard), writes `SHA256SUMS.txt`, and creates a **draft** pre-release with the four assets (Windows
-zip, Linux desktop zip, Linux handheld zip, PS5 FPKG). It never receives a ROM. Nothing is
+zip, Linux tar.gz, Linux AppImage, PS5 FPKG). It never receives a ROM. Nothing is
 published until the draft is released manually.
 
 ## 7. Linux and Steam Deck work this implies
 
-`CMakePresets.json` has a `linux-release` preset and `tools/package.py` can build self-contained portable
-Linux zips (desktop and handheld variants) in Docker, but the development machine only verifies the Windows
-path. The Linux packages are experimental and not boot-tested here. The handheld variant
-(`--variant handheld`, `KQ9E_CONSOLE_UI_DEFAULT=ON`) is the Steam Deck/handheld-PC-oriented package; the
-desktop variant keeps the windowed UI as the default. Unverified on Linux: setup with a real ROM, the screen
+`CMakePresets.json` has a `linux-release` preset and `tools/package.py` can build a self-contained portable
+Linux package (tar.gz and AppImage) in Docker, but the development machine only verifies the Windows
+path. The Linux packages are experimental and not boot-tested here. One build serves desktop and
+handheld alike: it starts in the controller-first console UI (`KQ9E_CONSOLE_UI_DEFAULT=ON`, which suits
+SteamOS/Steam Deck), and a desktop player turns Console UI off in Preferences > General. Unverified on Linux: setup with a real ROM, the screen
 filters (they require a Vulkan driver), and Steam Deck/Game Mode operation. The Four Swords app uses Dear
 ImGui on SDL3's renderer and keeps its files beside the executable.
 
@@ -238,7 +246,7 @@ ImGui on SDL3's renderer and keeps its files beside the executable.
    browser; no "run setup again" entry.
 4. Update check and banner: done (`kq9e/update_check.cpp`; notice only, nothing downloaded).
 5. Windows/Linux packages and draft-release workflow: implemented (`tools/package.py`,
-   `.github/workflows/build.yml`, `.github/workflows/release.yml`); Linux zips are experimental and
+   `.github/workflows/build.yml`, `.github/workflows/release.yml`); the Linux tar.gz and AppImage are experimental and
    not boot-tested here. Release drafts attach the four assets + `SHA256SUMS.txt`.
 6. PS5 title/FPKG: assembled by `ps5/build-title.sh` and packaged with `fpkg-cli` (beta;
    on-console setup/build flow in bring-up/testing).

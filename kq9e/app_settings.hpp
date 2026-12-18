@@ -11,7 +11,7 @@
 #include <vector>
 
 #ifndef KQ9E_CONSOLE_UI_DEFAULT
-#define KQ9E_CONSOLE_UI_DEFAULT 0
+#define KQ9E_CONSOLE_UI_DEFAULT 1
 #endif
 
 namespace kq9e {

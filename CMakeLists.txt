@@ -64,7 +64,7 @@ endif()
 
 option(KQ9E_BUILD_TESTS "Build unit tests" ON)
 option(KQ9E_BUILD_GAME "Build the runtime and game executable (needs the vendored melonDS source in third_party/melonDS)" ON)
-option(KQ9E_CONSOLE_UI_DEFAULT "Start the controller-first console UI by default" OFF)
+option(KQ9E_CONSOLE_UI_DEFAULT "Start the controller-first console UI by default" ON)
 
 # blip-buf (Shay Green, LGPL-2.1-or-later): band-limited resampling. The native SPU's output stage
 # uses it to convert the mixer tick rate to the host's, and melonDS's SPU uses it too while melonDS

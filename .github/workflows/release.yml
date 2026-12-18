@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version tag to create, e.g. v0.6.0"
+        description: "Version tag to create, e.g. v1.0.0"
         required: true
       prerelease:
         description: "Mark as a pre-release"
@@ -74,7 +74,7 @@ jobs:
           path: dist/FourSwordsRecomp-*-windows-x64.zip
           if-no-files-found: error
 
-  linux-desktop:
+  linux:
     needs: prepare
     runs-on: ubuntu-24.04
     steps:
@@ -85,29 +85,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Package
-        run: python tools/package.py linux --variant desktop
+        run: python tools/package.py linux
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-desktop
-          path: dist/FourSwordsRecomp-*-linux-x64.zip
-          if-no-files-found: error
-
-  linux-handheld:
-    needs: prepare
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Package
-        run: python tools/package.py linux --variant handheld
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-handheld
-          path: dist/FourSwordsRecomp-*-linux-handheld-x64.zip
+          name: linux
+          path: |
+            dist/FourSwordsRecomp-*-linux-x64.tar.gz
+            dist/FourSwordsRecomp-*-linux-x64.AppImage
           if-no-files-found: error
 
   ps5:
@@ -166,7 +150,7 @@ jobs:
           if-no-files-found: error
 
   draft:
-    needs: [prepare, windows, linux-desktop, linux-handheld, ps5]
+    needs: [prepare, windows, linux, ps5]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

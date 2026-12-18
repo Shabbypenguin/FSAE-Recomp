@@ -703,6 +703,11 @@ public:
             h = int(std::ceil(192.f * filter_dst_scale)) + 32;
         }
         SDL_SetWindowSize(window, w, h);
+        // A scene names the interface it captures: `console-*` scenes capture the console UI, every
+        // other scene the windowed desktop UI. Set here rather than inherited from the build default
+        // (which is console UI on), so both sets of shots are reproducible from any build.
+        settings.console_ui = is_console_scene;
+        console_home = is_console_scene;
         if (is_setup) {
             setup_screen(*this, base, "", false);
             kq9e::ui_shot::write_png(renderer, out_path);

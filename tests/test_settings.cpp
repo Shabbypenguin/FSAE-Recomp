@@ -37,7 +37,10 @@ int main() {
     CHECK(defaults.music_volume == 100);
     CHECK(defaults.sfx_volume == 100);
     CHECK(defaults.low_health_volume == 100);
-    CHECK(!defaults.console_ui);
+    // The console UI is the default on every platform (app_settings.hpp's KQ9E_CONSOLE_UI_DEFAULT
+    // fallback, matching the CMake option); the windowed desktop UI is reached with
+    // console_ui = 0 in settings.ini or KQ9E_CONSOLE_UI=0.
+    CHECK(defaults.console_ui);
     CHECK(!defaults.rollback);
     CHECK(defaults.relays.size() == 1);
     CHECK(defaults.relays[0].host == "shabbyflix.xyz");

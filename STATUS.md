@@ -1,10 +1,10 @@
 # Status
 
 Version **0.6.0** (`VERSION`). Release assets (named from `VERSION`): `FourSwordsRecomp-<ver>-windows-x64.zip`,
-`FourSwordsRecomp-<ver>-linux-x64.zip` (desktop Linux, windowed UI default),
-`FourSwordsRecomp-<ver>-linux-handheld-x64.zip` (handheld Linux, console UI default on), and
-`FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (PS5 FPKG). Packages contain no game data and no keys;
-the player supplies their own dump.
+`FourSwordsRecomp-<ver>-linux-x64.tar.gz` and `FourSwordsRecomp-<ver>-linux-x64.AppImage` (one Linux build,
+shipped twice), and `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (PS5 FPKG). Every build starts in the
+controller-first Console UI; Preferences > General turns it off for the windowed desktop UI. Packages
+contain no game data and no keys; the player supplies their own dump.
 
 ## Verified at this build
 
@@ -15,7 +15,7 @@ the player supplies their own dump.
 | Copyright guard (`tools/check_no_game_data.py`) | clean over **1,245** files |
 | Docs links (`python tools/check_docs_links.py`) | **103 OK** |
 | melonDS patch reverse-check | clean against base `48afbe4`; the vendored melonDS gained only a notification hook for channel-enable writes (the patch is zero-context, so the checker uses `--unidiff-zero`) |
-| Linux packages (build image) | desktop and handheld build; **17/17** ctest pass under xvfb; not boot-tested on hardware |
+| Linux packages (build image) | one build, packed as tar.gz and AppImage; **17/17** ctest pass under xvfb; not boot-tested on hardware (the tar.gz/AppImage split is new and has not been run on the build host yet) |
 | Public relay | redeployed 2026-12-17 from the current source (protocol 5, bounded status page); two-player password-room join and lockstep PASS over it |
 | USA state-hash baseline | reproduces byte for byte (4,240 records, sha256 `9BE8CBCE99A25734A0919492F52DD47FBC5E845C6A38161C7CC36DB6A260430C`) |
 | Audio gains at 100% | bit-identical output; the per-group gains are host settings, never part of savestates or the desync hash |
@@ -40,9 +40,9 @@ the player supplies their own dump.
 - Keyboard and gamepad input, four screen layouts and ten screen filters plus None (Sharp
   pixels, Smooth edges, CRT, Scanlines (240p), LCD Grid (DSi Subpixel), Handheld Color
   (GBA LUT), LCD Grid + Handheld Color, CRT Plus, Edge Smoothing, DS Colour).
-- Optional Console UI mode (`console_ui` in `settings.ini`, Preferences > General checkbox, or
-  `KQ9E_CONSOLE_UI=1/0` persisted back to `settings.ini`; `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it
-  the default in console builds): a controller-first full-screen home screen with PLAY /
+- Console UI mode, on by default on every platform (`KQ9E_CONSOLE_UI_DEFAULT=ON`; switch it off with
+  the Preferences > General checkbox, `console_ui = 0` in `settings.ini`, or `KQ9E_CONSOLE_UI=0`,
+  persisted back to `settings.ini`): a controller-first full-screen home screen with PLAY /
   ONLINE / PREFERENCES / QUIT cards (selection in Link colours, footer hints follow the last input
   device/controller family, mouse click/hover-select, hold confirm ~1.2 s on Quit). In game `R3`
   toggles the console Online page, pressing `L2`+`R2` switches between the two screens (persistent toggle, Single
@@ -57,8 +57,7 @@ the player supplies their own dump.
   Select/R) and room view (seats/chat, Launch game / Leave room / Home, Start/F1 = Prefs) replace
   the desktop Online window in console mode only. The first-run Setup/ROM screen follows the
   console UI style when console mode is on (shared backdrop, panels, device-aware footer hints).
-  Handheld Linux builds default to console UI; desktop Linux keeps the windowed default. See
-  [README.md](README.md) Interface and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+  See [README.md](README.md) Interface and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Update notices: one background GitHub releases check at launch (plain HTTPS GET, ~4 s
   timeout, off the UI thread, once per run, nothing from the game or settings sent). A newer
   stable release shows a gold notice in the desktop menu bar and in the console UI beside the
@@ -117,8 +116,8 @@ describe this build. The game's ARM9 and ARM7 code runs as recompiled native cod
 - **Europe on real networks.** The Europe build has been run on loopback and through the
   public relay with local peers (including four players in four languages), but not between
   two separate machines on separate connections.
-- **Linux and Steam Deck.** A `linux-release` preset and self-contained portable Linux zips
-  (desktop and handheld variants) exist, but the Linux build has not been boot-tested here.
+- **Linux and Steam Deck.** A `linux-release` preset and a self-contained portable Linux
+  package (tar.gz and AppImage) exist, but the Linux build has not been boot-tested here.
   The Linux packages are experimental and not verified on this machine. Windows is the
   supported, verified package.
 - **Cross-region rooms.** USA and Europe players still cannot share a room: the game's own

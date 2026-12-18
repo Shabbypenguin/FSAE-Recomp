@@ -239,7 +239,7 @@ for headings and Inconsolata for monospace, so the UI does not read Windows font
 - **Online play window** (desktop mode): `kq9e/online_ui.cpp` - relay choice, room create/join,
   seats, pings and room chat; details in [NETPLAY.md](NETPLAY.md). Console UI mode has its own
   Online pages (below) and does not use this window.
-- **Console UI mode (optional)**: `kq9e/console_ui.cpp` (+ `console_ui_logic.hpp`) drawn from
+- **Console UI mode (the default)**: `kq9e/console_ui.cpp` (+ `console_ui_logic.hpp`) drawn from
   `kq9e/app.cpp`; see the subsection below.
 - **Update notice**: `kq9e/update_check.cpp`; see the subsection below.
 
@@ -257,10 +257,11 @@ Left/right navigate; confirm/back follow the last input device and the controlle
 labels Cross/Circle/Square/Triangle, Xbox/Nintendo A/B/X/Y at their positions), and keyboard/mouse
 use shows the bound keys (default `X` select, `Z` back). On the home screen back closes the
 Preferences/Online windows. Mouse: click selects, hover (mouse moved) selects, and holding the
-mouse button on Quit fills the ring like the confirm hold (~1.2 s). Enable it with the `console_ui` key in
-`settings.ini`, the **Console UI** checkbox in Preferences > General, or `KQ9E_CONSOLE_UI=1`/`0`
-(persisted to `settings.ini`); building with `KQ9E_CONSOLE_UI_DEFAULT=ON` makes it the default
-(console builds). Enabling Console UI defaults the layout to **Single screen** (top screen, main);
+mouse button on Quit fills the ring like the confirm hold (~1.2 s). It is the default on every
+platform (`KQ9E_CONSOLE_UI_DEFAULT` is `ON`, and `app_settings.hpp` falls back to the same value);
+switch it off for the windowed desktop UI with the `console_ui` key in `settings.ini`, the
+**Console UI** checkbox in Preferences > General, or `KQ9E_CONSOLE_UI=0` (persisted to
+`settings.ini`). Console UI defaults the layout to **Single screen** (top screen, main);
 Preferences → Video has a Screen layout choice (Stacked / Side by side / Single screen / Large +
 small, applied through `set_layout`) so two-screen parts such as the DS file select can use Stacked
 to show both.
@@ -355,7 +356,7 @@ through the relay only.
 
 Implemented: save import/export/delete and `saves/backups/`; screen layouts and screen filters; mod
 loading and the Mods menu; room chat and optional direct connections in the online UI; the engine
-rollback implementation (disabled in this release, test-only); the optional console UI mode and the
+rollback implementation (disabled in this release, test-only); the console UI mode (the default) and the
 update notice; and the fixed hotkeys above. Open: the 3- and 4-player warp routes and the
 "communication error" drop in automated runs.
 

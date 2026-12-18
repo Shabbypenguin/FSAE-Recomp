@@ -136,6 +136,15 @@
       "defaults": { "audio/mute": "0" }
     },
     {
+      "id": "console_ui", "label": "Console UI", "group": "General",
+      "help": "Controller-first full-screen interface. Turn off for the windowed desktop UI.",
+      "choices": [
+        { "label": "Off", "set": { "general/console_ui": "0" } },
+        { "label": "On", "set": { "general/console_ui": "1" } }
+      ],
+      "defaults": { "general/console_ui": "1" }
+    },
+    {
       "id": "pause_in_menus", "label": "Pause while menus are open", "group": "General", "advanced": true,
       "help": "The game waits while Preferences or a dialog is open.",
       "choices": [
