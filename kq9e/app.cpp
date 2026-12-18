@@ -2108,7 +2108,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP || e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) continue;
             }
             if(e.type==SDL_EVENT_KEY_DOWN&&!e.key.repeat) console_input_source=kq9e::console_ui::InputSource::Keyboard;
-            else if(e.type==SDL_EVENT_MOUSE_MOTION||e.type==SDL_EVENT_MOUSE_BUTTON_DOWN)
+            else if(e.type==SDL_EVENT_MOUSE_MOTION||e.type==SDL_EVENT_MOUSE_BUTTON_DOWN||e.type==SDL_EVENT_MOUSE_WHEEL)
                 console_input_source=kq9e::console_ui::InputSource::Mouse;
             else if(e.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
                     (e.type==SDL_EVENT_GAMEPAD_AXIS_MOTION&&std::abs(int(e.gaxis.value))>10000)) {
@@ -3285,7 +3285,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                 ra_user_buf[0] ? std::string(ra_user_buf.data()) : std::string(kq9e::tr("Press A to edit")), 0,
                                 kq9e::tr("RetroAchievements user name")});
                             rows.push_back({PrefRowType::Text, kq9e::tr("RA password"),
-                                ra_pass_buf[0] ? std::string("********") : std::string(kq9e::tr("Press A to edit")), 0,
+                                ra_pass_buf[0] ? std::string(std::count_if(ra_pass_buf.begin(), ra_pass_buf.end(),
+                                    [](char ch){ return ch != '\0' && (static_cast<unsigned char>(ch) & 0xC0) != 0x80; }), '*')
+                                    : std::string(kq9e::tr("Press A to edit")), 0,
                                 kq9e::tr("RetroAchievements password")});
                             rows.push_back({PrefRowType::Button, kq9e::tr("Sign In"), "", 0, kq9e::tr("Sign in to RetroAchievements")});
                             if (!ra_signin_error.empty())
@@ -3318,6 +3320,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
                          settings.filter_strength, kq9e::tr("Adjust the selected filter strength.")},
                         {PrefRowType::Toggle, kq9e::tr("Smooth pixels"), settings.smooth ? kq9e::tr("On") : kq9e::tr("Off"), 0,
                          kq9e::tr("Applies linear filtering when Filter is None.")}
+#ifndef __PROSPERO__
+                        ,{PrefRowType::Toggle, kq9e::tr("Fullscreen (F11)"), settings.fullscreen ? kq9e::tr("On") : kq9e::tr("Off"), 0,
+                          kq9e::tr("Fullscreen window (F11 or Alt+Enter).")}
+#endif
                     };
                 } else {
                     // Bindings device selector: only one device's 12 rows are shown at a time.
@@ -3416,6 +3422,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         }
                         else if (row == 2) settings.integer_scale = !settings.integer_scale;
                         else if (row == 4) settings.smooth = !settings.smooth;
+#ifndef __PROSPERO__
+                        else if (row == 5) settings.fullscreen = !settings.fullscreen;
+#endif
                         else return;
                     } else if (console_prefs.tab == int(PrefTab::Controls) && row == 13) {
                         settings.stick_moves = !settings.stick_moves;

@@ -455,6 +455,14 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
     dl->AddRectFilled(plo,phi,parchment,8*s);
     dl->AddRect(plo,phi,IM_COL32(173,145,88,210),8*s,0,1.5f*s);
     const int visible=std::max(1,int(std::floor((ph-70*s)/(66*s))));
+    const float wheel = ImGui::GetIO().MouseWheel;
+    if (wheel != 0.f && !rows.empty() &&
+        mouse.x >= plo.x && mouse.x <= phi.x && mouse.y >= plo.y && mouse.y <= phi.y) {
+        const int steps = std::max(1, int(std::abs(wheel)));
+        const int delta = wheel > 0.f ? -steps : steps;
+        state.selection = step_prefs_selection(state.selection, delta, int(rows.size()));
+        g_input_source = InputSource::Mouse;
+    }
     state.scroll=prefs_scroll(state.scroll,state.selection,int(rows.size()),visible);
     const int row_end=std::min(int(rows.size()),state.scroll+visible);
     const float row_h=std::min(66*s,std::max(44*s,(ph-70*s)/float(std::max(1,row_end-state.scroll))));

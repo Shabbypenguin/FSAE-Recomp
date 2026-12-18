@@ -158,6 +158,11 @@ inline const Translation kTable[] = {
      "Pulsa A y luego un boton del mando."},
 
 
+    {"Fullscreen window (F11 or Alt+Enter).",
+     "Fenetre plein ecran (F11 ou Alt+Entree).",
+     "Vollbildfenster (F11 oder Alt+Enter).",
+     "Finestra a schermo intero (F11 o Alt+Invio).",
+     "Ventana a pantalla completa (F11 o Alt+Enter)."},
 };
 inline const bool kRegistered = [] {
     register_translations(kTable, sizeof(kTable) / sizeof(kTable[0]));
