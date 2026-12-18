@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Builds a release package: the program and the compiler it needs, and nothing of the game.
 
-  python tools/package.py windows [--version 1.0.0] [--llvm-dir DIR] [--no-build]
-  python tools/package.py linux   [--version 1.0.0] [--no-build]
+  python tools/package.py windows [--version 1.0.1] [--llvm-dir DIR] [--no-build]
+  python tools/package.py linux   [--version 1.0.1] [--no-build]
         (run inside tools/docker/linux.Dockerfile's image: see docs/PACKAGING.md)
 
 The package holds the program, a small piece of LLVM (clang and the linker, with clang's own headers: the player's PC

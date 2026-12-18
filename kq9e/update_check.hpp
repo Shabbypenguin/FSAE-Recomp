@@ -18,7 +18,7 @@ enum class UpdateState : uint8_t {
 
 struct UpdateResult {
     UpdateState state = UpdateState::Idle;
-    std::string latest_tag;  // e.g. "v1.0.0" as reported by the release
+    std::string latest_tag;  // e.g. "v1.0.1" as reported by the release
     std::string html_url;    // release page URL
     std::string error;       // human-readable failure reason (optional, for logs)
 };

@@ -122,7 +122,7 @@ This product uses a **native 2D renderer**.
 
 ## Platform targets: PS5 (beta) and Android (planned)
 Planned platform expansion beyond Windows x64. PS5 title `PPSA98002` builds, installs and runs
-(version 1.0.0 ships as PS5 content version 02.000.000); its on-console setup/build flow, online
+(version 1.0.1 ships as PS5 content version 02.000.001); its on-console setup/build flow, online
 rooms/chat and a two-player game with a PC over the relay have been exercised on the console.
 Android runtime is not started yet.
 
@@ -243,7 +243,7 @@ Stages A–C are complete; Stages D–E are not started.
   not in `zelmap.bin` and live in the ARM9 game code. Geometry/art edits work with the existing
   tools; custom events need code-level hooks, so this stays open
 
-## Post-release (not planned for the 1.0.0 beta)
+## Post-release (not planned for the 1.0.1 beta)
 
 - Ports are post-release research items: Android; iOS (no JIT). The PS5 beta port (see Platform targets) runs on console but is not a final release.
 - SM64DS multiplayer is dropped.
