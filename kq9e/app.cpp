@@ -3573,9 +3573,11 @@ kq9e::ui_shot::write_png(renderer, out_path);
     void render() {
         const auto update = update_checker.poll();
         if (update.state == kq9e::UpdateState::Available && !update_result_logged) {
+            log("update available: " + update.latest_tag);
             SDL_Log("update available: %s", update.latest_tag.c_str());
             update_result_logged = true;
         } else if (update.state == kq9e::UpdateState::Failed && !update_result_logged) {
+            log("update check failed: " + update.error);
             SDL_LogDebug(SDL_LOG_CATEGORY_APPLICATION, "update check failed: %s", update.error.c_str());
             update_result_logged = true;
         }

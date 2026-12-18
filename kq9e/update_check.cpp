@@ -12,6 +12,9 @@ namespace {
 constexpr const char* kLatestReleaseUrl =
     "https://api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest";
 
+constexpr const char* kReleasesAtomUrl =
+    "https://github.com/Shabbypenguin/FSAE-Recomp/releases.atom";
+
 std::string trim_ascii(const std::string& s) {
     size_t a = 0;
     while (a < s.size() && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
@@ -202,6 +205,67 @@ bool parse_github_latest_release_json(const std::string& body, ReleaseInfo& out)
     return out.found_tag;
 }
 
+bool parse_github_releases_atom(const std::string& body, ReleaseInfo& out) {
+    out = ReleaseInfo{};
+    const size_t entry_start = body.find("<entry");
+    if (entry_start == std::string::npos) return false;
+    const size_t end_marker_pos = body.find("</entry>", entry_start);
+    if (end_marker_pos == std::string::npos) return false;
+    const size_t entry_end = end_marker_pos + std::string("</entry>").size();
+    const std::string entry = body.substr(entry_start, entry_end - entry_start);
+
+    std::string tag;
+    // Prefer a <link ... href=".../releases/tag/<TAG>"> attribute.
+    size_t pos = 0;
+    while (true) {
+        const size_t linkpos = entry.find("<link", pos);
+        if (linkpos == std::string::npos) break;
+        const size_t hrefpos = entry.find("href=", linkpos);
+        if (hrefpos == std::string::npos) break;
+        const size_t q = entry.find('"', hrefpos);
+        if (q == std::string::npos) break;
+        const size_t q2 = entry.find('"', q + 1);
+        if (q2 == std::string::npos) break;
+        const std::string href = entry.substr(q + 1, q2 - q - 1);
+        pos = q2 + 1;
+
+        const std::string marker = "/releases/tag/";
+        const size_t m = href.find(marker);
+        if (m != std::string::npos) {
+            tag = href.substr(m + marker.size());
+            const size_t cut = tag.find_first_of(" \t\r\n?#");
+            if (cut != std::string::npos) tag.erase(cut);
+            break;
+        }
+    }
+
+    // Fallback: <id>tag:github.com,2008:Repository/<id>/<TAG></id>
+    if (tag.empty()) {
+        const size_t idpos = entry.find("<id>");
+        if (idpos != std::string::npos) {
+            const size_t idend = entry.find("</id>", idpos);
+            if (idend != std::string::npos) {
+                const std::string id = entry.substr(idpos + 4, idend - (idpos + 4));
+                const size_t slash = id.rfind('/');
+                if (slash != std::string::npos && slash + 1 < id.size()) {
+                    tag = id.substr(slash + 1);
+                    const size_t cut = tag.find_first_of(" \t\r\n");
+                    if (cut != std::string::npos) tag.erase(cut);
+                }
+            }
+        }
+    }
+
+    if (tag.empty()) return false;
+    out.tag_name = tag;
+    out.html_url = "https://github.com/Shabbypenguin/FSAE-Recomp/releases/tag/" + tag;
+    out.found_tag = true;
+    out.found_url = true;
+    out.prerelease = false;
+    out.draft = false;
+    return true;
+}
+
 bool release_is_update(const ReleaseInfo& info, const std::string& current_version) {
     if (!info.found_tag) return false;
     if (info.draft) return false;
@@ -256,21 +320,43 @@ bool UpdateChecker::started() const {
 void UpdateChecker::run(std::string current_version) {
     std::string body;
     std::string error;
-    if (!http_get(kLatestReleaseUrl, "application/vnd.github+json", body, error)) {
-        UpdateResult r;
-        r.state = UpdateState::Failed;
-        r.error = error.empty() ? "HTTP request failed" : error;
-        set_result(std::move(r));
-        return;
+    ReleaseInfo info;
+    bool parsed = false;
+    std::string api_error;
+
+    // Primary: GitHub releases/latest JSON API.
+    if (http_get(kLatestReleaseUrl, "application/vnd.github+json", body, error)) {
+        if (parse_github_latest_release_json(body, info)) {
+            parsed = true;
+        } else {
+            api_error = "failed to parse release JSON";
+        }
+    } else {
+        api_error = error.empty() ? "HTTP request failed" : error;
     }
 
-    ReleaseInfo info;
-    if (!parse_github_latest_release_json(body, info)) {
-        UpdateResult r;
-        r.state = UpdateState::Failed;
-        r.error = "failed to parse release JSON";
-        set_result(std::move(r));
-        return;
+    // Fallback: GitHub releases Atom feed (no unauthenticated API rate limit).
+    if (!parsed) {
+        std::string atom_body;
+        std::string atom_error;
+        if (http_get(kReleasesAtomUrl, "application/atom+xml", atom_body, atom_error)) {
+            if (parse_github_releases_atom(atom_body, info)) {
+                parsed = true;
+            } else {
+                atom_error = "failed to parse releases atom";
+            }
+        } else {
+            if (atom_error.empty()) atom_error = "HTTP request failed";
+        }
+
+        if (!parsed) {
+            UpdateResult r;
+            r.state = UpdateState::Failed;
+            r.error = "api: " + (api_error.empty() ? "unknown error" : api_error)
+                    + "; atom: " + (atom_error.empty() ? "unknown error" : atom_error);
+            set_result(std::move(r));
+            return;
+        }
     }
 
     UpdateResult r;

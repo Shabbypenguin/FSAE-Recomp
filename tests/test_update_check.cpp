@@ -150,6 +150,56 @@ static void test_parse_github_release_json() {
     CHECK(!bad.found_tag);
 }
 
+static void test_parse_github_releases_atom() {
+    const std::string atom =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<feed xmlns=\"http://www.w3.org/2005/Atom\">\n"
+        "  <title>Releases</title>\n"
+        "  <entry>\n"
+        "    <id>tag:github.com,2008:Repository/123/v1.0.2</id>\n"
+        "    <updated>2026-12-18T00:00:00Z</updated>\n"
+        "    <link rel=\"alternate\" type=\"text/html\" href=\"https://github.com/Shabbypenguin/FSAE-Recomp/releases/tag/v1.0.2\"/>\n"
+        "    <title>v1.0.2</title>\n"
+        "  </entry>\n"
+        "  <entry>\n"
+        "    <id>tag:github.com,2008:Repository/123/v1.0.1</id>\n"
+        "    <link rel=\"alternate\" type=\"text/html\" href=\"https://github.com/Shabbypenguin/FSAE-Recomp/releases/tag/v1.0.1\"/>\n"
+        "    <title>v1.0.1</title>\n"
+        "  </entry>\n"
+        "</feed>\n";
+
+    kq9e::ReleaseInfo info;
+    CHECK(kq9e::parse_github_releases_atom(atom, info));
+    CHECK(info.found_tag);
+    CHECK(info.found_url);
+    CHECK(info.tag_name == "v1.0.2");
+    const std::string suffix = "/releases/tag/v1.0.2";
+    CHECK(info.html_url.size() >= suffix.size() &&
+          info.html_url.compare(info.html_url.size() - suffix.size(), suffix.size(), suffix) == 0);
+    CHECK(info.prerelease == false);
+    CHECK(info.draft == false);
+
+    // Empty / garbage / missing link.
+    kq9e::ReleaseInfo bad;
+    CHECK(!kq9e::parse_github_releases_atom("", bad));
+    CHECK(!kq9e::parse_github_releases_atom("this is not xml", bad));
+    CHECK(!kq9e::parse_github_releases_atom("<entry><title>no link</title></entry>", bad));
+
+    // release_is_update policy for atom-derived tags.
+    kq9e::ReleaseInfo a;
+    a.found_tag = true;
+    a.found_url = true;
+    a.tag_name = "v1.0.2";
+    a.html_url = "https://github.com/Shabbypenguin/FSAE-Recomp/releases/tag/v1.0.2";
+    a.draft = false;
+    a.prerelease = false;
+    CHECK(kq9e::release_is_update(a, "1.0.1"));
+
+    kq9e::ReleaseInfo b = a;
+    b.tag_name = "v1.0.1";
+    CHECK(!kq9e::release_is_update(b, "1.0.1"));
+}
+
 static void test_release_is_update_policy() {
     kq9e::ReleaseInfo info;
     info.found_tag = true;
@@ -189,6 +239,7 @@ int main() {
     test_semver_compare();
     test_json_extract();
     test_parse_github_release_json();
+    test_parse_github_releases_atom();
     test_release_is_update_policy();
 
     if (failures) {

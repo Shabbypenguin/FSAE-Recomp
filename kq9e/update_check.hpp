@@ -56,6 +56,15 @@ bool json_extract_bool(const std::string& json, const std::string& key, bool& ou
 // Returns true when at least tag_name was found.
 bool parse_github_latest_release_json(const std::string& body, ReleaseInfo& out);
 
+// Parses the newest release from a GitHub releases Atom feed body (no unauthenticated
+// API rate limit). Finds the first <entry> block and extracts the newest release tag
+// from the entry's <link ... href=".../releases/tag/<TAG>"> (or the <id>
+// tag:github.com,2008:Repository/<id>/<TAG> as a fallback), sets tag_name,
+// html_url = "https://github.com/Shabbypenguin/FSAE-Recomp/releases/tag/" + tag,
+// found_tag, found_url, prerelease=false, draft=false. Returns false if no tag found.
+// Feed entries are ordered newest-first.
+bool parse_github_releases_atom(const std::string& body, ReleaseInfo& out);
+
 // Decides whether a release should be offered as an update over current_version.
 // Policy: drafts are ignored; prereleases are ignored (not offered as updates);
 // only a strictly newer semantic version is reported as Available.
