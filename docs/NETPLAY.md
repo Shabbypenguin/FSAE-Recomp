@@ -133,7 +133,8 @@ Not yet tested: 3–4 players, and joining/leaving at higher delays beyond the o
 
 ### 4.3 Network client (app)
 
-- One UDP socket to the relay (the relay address is a setting; the default entry is a relay on this PC — see 4.5).
+- One UDP socket to the relay (the relay address is a setting; the default is the public relay at
+  `shabbyflix.xyz:27400` — see 4.5).
 - Packets: HELLO (protocol version, game build id, name), ROOM (create / join by code / seat list), STEP
   (seat, step, 56 bytes; each packet also repeats the last 8 steps, so one lost packet costs nothing), ROSTER,
   PING/PONG, CHAT, BYE.
@@ -168,7 +169,8 @@ play. CPU use is negligible.
 **Multiplayer → Online play...** opens a side window:
 
 - **Your name** and **Relay**: a saved list of relays (name, host, port) with Add / Edit / Remove, stored in the
-  `[online]` section of `settings.ini` with the last one used. Default entry: a relay on this PC.
+  `[online]` section of `settings.ini` with the last one used. The default is the public relay
+  (`shabbyflix.xyz:27400`); players can add a local relay (`127.0.0.1`) themselves.
 - **Rooms on this relay**: name, host, players (n/4), open or locked, refreshed every 3 s. Join (or double-click)
   asks for the password when the room is locked; **Create room...** takes a name and an optional password.
 - **In a room**: seats with names, the room host and each player's ping as the relay measures it, the input delay

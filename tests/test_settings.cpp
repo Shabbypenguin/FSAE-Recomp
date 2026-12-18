@@ -39,6 +39,21 @@ int main() {
     CHECK(defaults.low_health_volume == 100);
     CHECK(!defaults.console_ui);
     CHECK(!defaults.rollback);
+    CHECK(defaults.relays.size() == 1);
+    CHECK(defaults.relays[0].host == "shabbyflix.xyz");
+    {
+        write_text(path,
+                   "[online]\nrelay_index = 2\n"
+                   "relay = Four Swords relay | shabbyflix.xyz | 27400\n"
+                   "relay = This PC (kq9e-relay) | 127.0.0.1 | 27400\n"
+                   "relay = This PC (fsr-relay) | localhost | 27400\n"
+                   "relay = Custom | example.org | 27401\n");
+        const kq9e::Settings migrated = kq9e::load_settings(path);
+        CHECK(migrated.relays.size() == 2);
+        CHECK(migrated.relays[0].host == "shabbyflix.xyz");
+        CHECK(migrated.relays[1].name == "Custom");
+        CHECK(migrated.relay_index >= 0 && migrated.relay_index < int(migrated.relays.size()));
+    }
     for (const char* value : {"auto", "1", "on", "off", "0"}) {
         write_text(path, std::string("[online]\nrollback = ") + value + "\n");
         CHECK(!kq9e::load_settings(path).rollback);

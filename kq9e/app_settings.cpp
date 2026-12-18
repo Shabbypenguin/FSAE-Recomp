@@ -226,12 +226,10 @@ std::string pad_input_label(PadInput p, PadFamily f) {
 Settings::Settings() {
     reset_keys();
     reset_pad();
-    // The project's public relay is first so online play works out of the box. The local entry stays
-    // second, for development and for anyone running their own relay. Players can add or edit these
-    // in the Multiplayer window; the list is saved to settings.ini.
+    // The project's public relay is the default. Players can add local or other relays in the
+    // Multiplayer window; the list is saved to settings.ini.
     relays = {
         {"Four Swords relay", "shabbyflix.xyz", 27400},
-        {"This PC (kq9e-relay)", "127.0.0.1", 27400},
     };
 }
 
@@ -322,7 +320,13 @@ Settings load_settings(const std::filesystem::path& path, uint8_t default_langua
             }
         }
     }
+    s.relays.erase(std::remove_if(s.relays.begin(), s.relays.end(), [](const Settings::Relay& relay) {
+        return (relay.host == "127.0.0.1" || relay.host == "localhost") && relay.port == 27400 &&
+               (relay.name == "This PC (kq9e-relay)" || relay.name == "This PC (fsr-relay)");
+    }), s.relays.end());
     const Settings defaults;
+    if (s.relays.empty()) s.relays = defaults.relays;
+    if (s.relay_index < 0 || s.relay_index >= int(s.relays.size())) s.relay_index = 0;
     for (int b = 0; b < BtnCount; ++b) {
         if (is_reserved_global_key(s.keys[b])) s.keys[b] = defaults.keys[b];
         if (is_reserved_global_pad(s.pad[b])) s.pad[b] = defaults.pad[b];
