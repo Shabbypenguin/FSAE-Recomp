@@ -505,6 +505,18 @@ The easiest route is the modkit workspace tool: double-click `FourSwordsModkit.e
 - Run `python tools/check_docs_links.py` after changing any documentation. It must report every link OK.
 - Preserve the `[ARM7-WIN]` and `[MODS]` tags where they already exist.
 
+## RetroAchievements
+
+Four Swords Recomp supports RetroAchievements in casual (softcore) mode. Sign in with your
+retroachievements.org account under Preferences -> General (desktop) or the console UI
+General tab. Only a sign-in token is stored, in the game data folder as `retroachievements.json`;
+your password is never saved. Unlocks are sent directly to retroachievements.org and work with or
+without RecompLauncher. Gameplay mods put RetroAchievements on hold. The achievement set currently
+lists the Europe (KQ9E) hash, so USA copies show "No achievement set for this copy of the game"
+until RetroAchievements adds them.
+
+Powered by RetroAchievements (retroachievements.org)
+
 ## Credits
 
 Built on [melonDS](https://github.com/melonDS-emu/melonDS) (GPL-3.0-or-later),

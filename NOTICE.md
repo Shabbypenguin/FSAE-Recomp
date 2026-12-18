@@ -55,3 +55,8 @@ The recompiler, runtime and hardware modelling derive from
 [FFCCEOT-Recomp](https://github.com/JonathanDC64/FFCCEOT-Recomp), a port of
 *Final Fantasy Crystal Chronicles: Echoes of Time*. That engine is reused here for a
 different game; its frontend has been removed from this repository.
+
+
+## RetroAchievements
+
+Powered by RetroAchievements (retroachievements.org)

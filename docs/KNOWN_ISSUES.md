@@ -111,3 +111,8 @@ Note: A GUI desync banner (regions 1/3/5) was seen once in early beta, not repro
 including in recent real two-machine netplay testing. If it recurs, `logs/log-<pid>.log`
 (one of the last 10 retained, each capped at 2 MiB) carries a desync report to
 capture the differing regions.
+
+
+## RetroAchievements
+- PS5 sign-in uses the in-game on-screen keyboard, which lacks some punctuation characters.
+- The achievement set currently lists the Europe (KQ9E) hash; USA copies show "No achievement set for this copy of the game" until RetroAchievements adds them.

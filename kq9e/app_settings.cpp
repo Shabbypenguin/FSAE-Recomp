@@ -309,6 +309,8 @@ Settings load_settings(const std::filesystem::path& path, uint8_t default_langua
             if (key == "pause_in_menus") s.pause_in_menus = to_bool(val, s.pause_in_menus);
             else if (key == "console_ui") s.console_ui = to_bool(val, s.console_ui);
             else if (key == "language") s.language = uint8_t(to_int(val, s.language, 1, 5));
+        } else if (section == "achievements") {
+            if (key == "enabled") s.ra_enabled = to_bool(val, s.ra_enabled);
         } else if (section == "online") {
             // relay = name | host | port   (one line per saved relay)
             if (key == "name" && valid_utf8(val)) s.player_name = truncate_utf8(val, 16);
@@ -353,6 +355,7 @@ bool save_settings(const std::filesystem::path& path, const Settings& s) {
         out << "# Four Swords Recomp preferences (also editable in the program: Preferences menu)\n\n";
         out << "[general]\npause_in_menus = " << s.pause_in_menus << "\nconsole_ui = " << s.console_ui
             << "\nlanguage = " << int(s.language) << "\n\n";
+         out << "[achievements]\nenabled = " << (s.ra_enabled ? "true" : "false") << "\n\n";
         // Official relays (from the project's relay list) are written first and read back read-only;
         // relay_index counts through the file's entries in that order.
         std::vector<const Settings::Relay*> ordered;

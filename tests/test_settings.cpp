@@ -41,6 +41,7 @@ int main() {
     // fallback, matching the CMake option); the windowed desktop UI is reached with
     // console_ui = 0 in settings.ini or KQ9E_CONSOLE_UI=0.
     CHECK(defaults.console_ui);
+    CHECK(defaults.ra_enabled);
     CHECK(!defaults.rollback);
     CHECK(defaults.relays.size() == 1);
     CHECK(defaults.relays[0].host == "shabbyflix.xyz");

@@ -73,6 +73,8 @@ struct Settings {
     bool pause_in_menus = true;  // the game waits while Preferences or a dialog is open
     bool console_ui = KQ9E_CONSOLE_UI_DEFAULT != 0;
     uint8_t language = 1;        // firmware language id (1 English, 2 French, 3 German, 4 Italian, 5 Spanish)
+    // RetroAchievements (casual/softcore only)
+    bool ra_enabled = true;      // takes effect at next launch
     // Online play
     std::string player_name;     // shown to others in rooms (empty: "Player")
     struct Relay {

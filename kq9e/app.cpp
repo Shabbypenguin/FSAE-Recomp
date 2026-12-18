@@ -46,6 +46,7 @@
 #endif
 
 #include "app_settings.hpp"
+#include "ra.hpp"
 #include "console_ui.hpp"
 #include "console_ui_logic.hpp"
 #include "kq9e_version.h"
@@ -54,6 +55,7 @@
 #include "i18n.hpp"
 #include "i18n_common.hpp"
 #include "i18n_app.hpp"
+#include "i18n_ra.hpp"
 #include "log_redaction.hpp"
 #include "log_retention.hpp"
 #include "paths.hpp"
@@ -489,12 +491,12 @@ public:
     Uint64 next_frame = 0;
 
     // UI state
-    bool show_prefs = false, show_about = false;
+    bool show_prefs = false, show_about = false, show_ra_achievements = false;
     bool console_prefs_open = false;
     kq9e::console_ui::PrefScreenState console_prefs;
     kq9e::console_ui::PrefInput console_prefs_input;
-    bool console_prefs_name_editing = false;
-    std::string console_prefs_name_before_edit;
+    enum ConsolePrefsEdit { CPE_None = 0, CPE_PlayerName, CPE_RaUser, CPE_RaPass } console_prefs_edit = CPE_None;
+    std::string console_prefs_edit_before;
     // [MODS] In-app Mods manager window state.
     bool show_mods = false, mods_restart_needed = false;
     fs::path mods_dir;
@@ -503,6 +505,9 @@ public:
     enum PrefsTab { TabNone = -1, TabVideo, TabAudio, TabControls, TabGeneral };
     int open_tab = TabNone;       // select this Preferences tab on the next frame
     std::array<char, 17> netplay_name_buf{};
+    std::string ra_signin_error;
+    std::array<char, 64> ra_user_buf{};
+    std::array<char, 64> ra_pass_buf{};
     std::string netplay_name_loaded_value;
     bool netplay_name_loaded = false;
     bool menu_forced = false;     // Esc in fullscreen
@@ -848,7 +853,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if (settings.console_ui && console_prefs_open) {
                 draw_console_prefs_page();
 #ifdef __PROSPERO__
-                if (console_osk_open && console_prefs_name_editing) draw_console_osk();
+                if (console_osk_open &&  (console_prefs_edit != CPE_None) ) draw_console_osk();
 #endif
                 if (std::getenv("KQ9E_UI_SHOT")) {
                     const auto stats = kq9e::console_ui::last_layout_stats();
@@ -1507,7 +1512,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const uint32_t select = kq9e::button_info(kq9e::BtnSelect).mask;
         if (console_prefs_open) {
 #ifdef __PROSPERO__
-            if (console_prefs_name_editing && console_osk_open) {
+            if ( (console_prefs_edit != CPE_None)  && console_osk_open) {
                 const auto osk_pressed = [&](uint32_t mask) { return (keys & mask) && !(console_last_keys & mask); };
                 if (osk_pressed(up)) {
                     console_osk_row = (console_osk_row + 4) % 5;
@@ -1527,23 +1532,51 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 }
                 auto osk_type_char = [&](char c) {
                     if (console_osk_shift && c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-                    settings.player_name = kq9e::truncate_utf8(settings.player_name + std::string(1, c), 16);
-                    kq9e::net::set_player_name(settings.player_name);
-                    settings_changed();
-                };
-                auto osk_backspace = [&]() {
-                    if (!settings.player_name.empty()) {
-                        size_t start = settings.player_name.size() - 1;
-                        while (start > 0 && (static_cast<unsigned char>(settings.player_name[start]) & 0xC0) == 0x80) --start;
-                        settings.player_name.erase(start);
+                    if (console_prefs_edit == CPE_PlayerName) {
+                        settings.player_name = kq9e::truncate_utf8(settings.player_name + std::string(1, c), 16);
                         kq9e::net::set_player_name(settings.player_name);
                         settings_changed();
+                    } else if (console_prefs_edit == CPE_RaUser) {
+                        std::string cur = ra_user_buf.data();
+                        cur = kq9e::truncate_utf8(cur + std::string(1, c), 63);
+                        std::snprintf(ra_user_buf.data(), ra_user_buf.size(), "%s", cur.c_str());
+                    } else if (console_prefs_edit == CPE_RaPass) {
+                        std::string cur = ra_pass_buf.data();
+                        cur = kq9e::truncate_utf8(cur + std::string(1, c), 63);
+                        std::snprintf(ra_pass_buf.data(), ra_pass_buf.size(), "%s", cur.c_str());
+                    }
+                };
+                auto osk_backspace = [&]() {
+                    if (console_prefs_edit == CPE_PlayerName) {
+                        if (!settings.player_name.empty()) {
+                            size_t start = settings.player_name.size() - 1;
+                            while (start > 0 && (static_cast<unsigned char>(settings.player_name[start]) & 0xC0) == 0x80) --start;
+                            settings.player_name.erase(start);
+                            kq9e::net::set_player_name(settings.player_name);
+                            settings_changed();
+                        }
+                    } else {
+                        char* buf = (console_prefs_edit == CPE_RaUser) ? ra_user_buf.data() : ra_pass_buf.data();
+                        std::string cur = buf;
+                        if (!cur.empty()) {
+                            size_t start = cur.size() - 1;
+                            while (start > 0 && (static_cast<unsigned char>(cur[start]) & 0xC0) == 0x80) --start;
+                            cur.erase(start);
+                            std::snprintf(buf, 64, "%s", cur.c_str());
+                        }
                     }
                 };
                 auto osk_space = [&]() {
-                    settings.player_name = kq9e::truncate_utf8(settings.player_name + std::string(" "), 16);
-                    kq9e::net::set_player_name(settings.player_name);
-                    settings_changed();
+                    if (console_prefs_edit == CPE_PlayerName) {
+                        settings.player_name = kq9e::truncate_utf8(settings.player_name + std::string(" "), 16);
+                        kq9e::net::set_player_name(settings.player_name);
+                        settings_changed();
+                    } else {
+                        char* buf = (console_prefs_edit == CPE_RaUser) ? ra_user_buf.data() : ra_pass_buf.data();
+                        std::string cur = buf;
+                        cur = kq9e::truncate_utf8(cur + std::string(" "), 63);
+                        std::snprintf(buf, 64, "%s", cur.c_str());
+                    }
                 };
                 const uint32_t a = kq9e::button_info(kq9e::BtnA).mask;
                 const uint32_t b = kq9e::button_info(kq9e::BtnB).mask;
@@ -1558,21 +1591,21 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             case 0: console_osk_shift = !console_osk_shift; break;
                             case 1: osk_space(); break;
                             case 2: osk_backspace(); break;
-                            case 3: console_osk_open = false; console_prefs_name_editing = false; SDL_StopTextInput(window); break;
+                            case 3: console_osk_open = false; console_prefs_edit = CPE_None; SDL_StopTextInput(window); break;
                         }
                     }
                 }
                 if (osk_pressed(x)) osk_backspace();
                 if (osk_pressed(y)) osk_space();
-                if (osk_pressed(start)) { console_osk_open = false; console_prefs_name_editing = false; SDL_StopTextInput(window); }
+                if (osk_pressed(start)) { console_osk_open = false; console_prefs_edit = CPE_None; SDL_StopTextInput(window); }
                 if (osk_pressed(b)) {
-                    if (settings.player_name != console_prefs_name_before_edit) {
-                        settings.player_name = console_prefs_name_before_edit;
+                    if (settings.player_name != console_prefs_edit_before) {
+                        settings.player_name = console_prefs_edit_before;
                         kq9e::net::set_player_name(settings.player_name);
                         settings_changed();
                     }
                     console_osk_open = false;
-                    console_prefs_name_editing = false;
+                    console_prefs_edit = CPE_None;
                     SDL_StopTextInput(window);
                 }
                 console_last_keys = keys;
@@ -1582,7 +1615,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             const auto edge = [&](uint32_t mask) { return (keys & mask) && !(console_last_keys & mask); };
             const uint32_t l = kq9e::button_info(kq9e::BtnL).mask;
             const uint32_t r = kq9e::button_info(kq9e::BtnR).mask;
-            console_prefs_input = console_prefs_name_editing
+            console_prefs_input =  (console_prefs_edit != CPE_None) 
                 ? kq9e::console_ui::PrefInput{0, 0, 0,
                     console_input_source == kq9e::console_ui::InputSource::Gamepad && edge(a),
                     console_input_source == kq9e::console_ui::InputSource::Gamepad && edge(b)}
@@ -1948,36 +1981,59 @@ kq9e::ui_shot::write_png(renderer, out_path);
         save_window_size();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            if (console_prefs_name_editing) {
+            if (console_prefs_edit != CPE_None) {
                 if (e.type == SDL_EVENT_TEXT_INPUT) {
-                    settings.player_name = kq9e::truncate_utf8(
-                        settings.player_name + e.text.text, 16);
-                    kq9e::net::set_player_name(settings.player_name);
-                    settings_changed();
+                    if (console_prefs_edit == CPE_PlayerName) {
+                        settings.player_name = kq9e::truncate_utf8(settings.player_name + e.text.text, 16);
+                        kq9e::net::set_player_name(settings.player_name);
+                        settings_changed();
+                    } else if (console_prefs_edit == CPE_RaUser) {
+                        std::string cur = ra_user_buf.data();
+                        cur = kq9e::truncate_utf8(cur + e.text.text, 63);
+                        std::snprintf(ra_user_buf.data(), ra_user_buf.size(), "%s", cur.c_str());
+                    } else if (console_prefs_edit == CPE_RaPass) {
+                        std::string cur = ra_pass_buf.data();
+                        cur = kq9e::truncate_utf8(cur + e.text.text, 63);
+                        std::snprintf(ra_pass_buf.data(), ra_pass_buf.size(), "%s", cur.c_str());
+                    }
                     continue;
                 }
                 if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
                     if (e.key.key == SDLK_BACKSPACE) {
-                        if (!settings.player_name.empty()) {
-                            size_t start = settings.player_name.size() - 1;
-                            while (start > 0 &&
-                                   (static_cast<unsigned char>(settings.player_name[start]) & 0xC0) == 0x80)
-                                --start;
-                            settings.player_name.erase(start);
-                            kq9e::net::set_player_name(settings.player_name);
-                            settings_changed();
+                        if (console_prefs_edit == CPE_PlayerName) {
+                            if (!settings.player_name.empty()) {
+                                size_t start = settings.player_name.size() - 1;
+                                while (start > 0 && (static_cast<unsigned char>(settings.player_name[start]) & 0xC0) == 0x80) --start;
+                                settings.player_name.erase(start);
+                                kq9e::net::set_player_name(settings.player_name);
+                                settings_changed();
+                            }
+                        } else {
+                            char* buf = (console_prefs_edit == CPE_RaUser) ? ra_user_buf.data() : ra_pass_buf.data();
+                            std::string cur = buf;
+                            if (!cur.empty()) {
+                                size_t start = cur.size() - 1;
+                                while (start > 0 && (static_cast<unsigned char>(cur[start]) & 0xC0) == 0x80) --start;
+                                cur.erase(start);
+                                std::snprintf(buf, 64, "%s", cur.c_str());
+                            }
                         }
                         continue;
                     }
-                    if (e.key.key == SDLK_ESCAPE &&
-                        settings.player_name != console_prefs_name_before_edit) {
-                        settings.player_name = console_prefs_name_before_edit;
-                        kq9e::net::set_player_name(settings.player_name);
-                        settings_changed();
+                    if (e.key.key == SDLK_ESCAPE) {
+                        if (console_prefs_edit == CPE_PlayerName) {
+                            if (settings.player_name != console_prefs_edit_before) {
+                                settings.player_name = console_prefs_edit_before;
+                                kq9e::net::set_player_name(settings.player_name);
+                                settings_changed();
+                            }
+                        } else {
+                            // revert not tracked; leave as is
+                        }
                     }
                     if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER ||
                         e.key.key == SDLK_ESCAPE) {
-                        console_prefs_name_editing = false;
+                        console_prefs_edit = CPE_None;
                         SDL_StopTextInput(window);
                         continue;
                     }
@@ -2618,6 +2674,52 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         ImGui::PopTextWrapPos();
                         record_text("text: direct connection help");
                     }
+                    ImGui::Dummy(ImVec2(0, 10.f * ui));
+                    kq9e::heading_small_caps(kq9e::tr("RetroAchievements"));
+                    {
+                        if (ImGui::Checkbox(kq9e::tr("Enable RetroAchievements"), &settings.ra_enabled)) changed = true;
+                        ImGui::PushTextWrapPos(0.f);
+                        ImGui::TextDisabled("%s", kq9e::tr("Takes effect next time you start the game."));
+                        ImGui::PopTextWrapPos();
+                        if (!settings.ra_enabled) {
+                            ImGui::TextDisabled("%s", kq9e::tr("RetroAchievements are turned off."));
+                        } else {
+                            const bool signed_in = !kq9e::ra::user().empty();
+                            if (!signed_in) {
+                                if (ra_user_buf[0] == '\0' && !kq9e::ra::user().empty()) {}
+                                ImGui::TextUnformatted(kq9e::tr("Username"));
+                                ImGui::SetNextItemWidth(std::min(320.f*ui, ImGui::GetContentRegionAvail().x));
+                                ImGui::InputText("##ra-user", ra_user_buf.data(), ra_user_buf.size());
+                                ImGui::TextUnformatted(kq9e::tr("Password"));
+                                ImGui::SetNextItemWidth(std::min(320.f*ui, ImGui::GetContentRegionAvail().x));
+                                ImGui::InputText("##ra-pass", ra_pass_buf.data(), ra_pass_buf.size(), ImGuiInputTextFlags_Password);
+                                bool can_signin = ra_user_buf[0] != '\0' && ra_pass_buf[0] != '\0';
+                                if (!can_signin) ImGui::BeginDisabled();
+                                if (ImGui::Button(kq9e::tr("Sign In"))) {
+                                    kq9e::ra::login(ra_user_buf.data(), ra_pass_buf.data());
+                                    std::fill(ra_pass_buf.begin(), ra_pass_buf.end(), '\0');
+                                }
+                                if (!can_signin) ImGui::EndDisabled();
+                                if (!ra_signin_error.empty()) {
+                                    ImGui::TextColored(ImVec4(1.f,.4f,.4f,1.f), "%s", ra_signin_error.c_str());
+                                }
+                            } else {
+                                ImGui::Text(kq9e::tr("Signed in as %s"), kq9e::ra::user().c_str());
+                                if (ImGui::Button(kq9e::tr("Sign Out"))) kq9e::ra::logout();
+                            }
+                            std::string status;
+                            int st = kq9e::ra::status();
+                            if (st == kq9e::ra::StatusActive || st == kq9e::ra::StatusLoading) {
+                                std::string gt = kq9e::ra::game_title();
+                                if (!gt.empty()) ImGui::TextUnformatted(gt.c_str());
+                                ImGui::TextDisabled("%s", kq9e::tr("Casual mode (softcore)"));
+                            }
+                            if (ImGui::Button(kq9e::tr("Achievements..."))) {
+                                show_ra_achievements = true;
+                            }
+                        }
+                        ImGui::TextDisabled("%s", kq9e::ra::credit());
+                    }
                     ImGui::Separator();
                     ImGui::TextDisabled("%s", kq9e::tr("Settings are saved in settings.ini, beside the program by default."));
                 }
@@ -2853,6 +2955,43 @@ kq9e::ui_shot::write_png(renderer, out_path);
         }
     }
 
+    void draw_ra_achievements() {
+        if (!show_ra_achievements) return;
+        if (!ImGui::Begin(kq9e::tr("Achievements"), &show_ra_achievements, ImGuiWindowFlags_AlwaysAutoResize)) { ImGui::End(); return; }
+        if (kq9e::ra::user().empty()) {
+            ImGui::TextUnformatted(kq9e::tr("Sign in to see achievements."));
+        } else {
+            static bool refresh = true;
+            if (ImGui::Button(kq9e::tr("Refresh"))) refresh = true;
+            if (refresh) { refresh = false; }
+            auto list = kq9e::ra::list();
+            if (list.empty()) {
+                ImGui::TextUnformatted(kq9e::tr("No achievements for this copy of the game."));
+            } else if (ImGui::BeginTable("ra_ach", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, 300))) {
+                ImGui::TableSetupColumn(kq9e::tr("Group"), ImGuiTableColumnFlags_WidthFixed, 110);
+                ImGui::TableSetupColumn(kq9e::tr("Title"), ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn(kq9e::tr("Points"), ImGuiTableColumnFlags_WidthFixed, 60);
+                ImGui::TableSetupColumn(kq9e::tr("Progress"), ImGuiTableColumnFlags_WidthFixed, 90);
+                ImGui::TableHeadersRow();
+                for (const auto& a : list) {
+                    ImGui::TableNextRow();
+                    ImGui::TableSetColumnIndex(0); ImGui::TextUnformatted(a.group.c_str());
+                    ImGui::TableSetColumnIndex(1);
+                    ImGui::TextUnformatted(a.title.c_str());
+                    if (!a.description.empty()) {
+                        ImGui::PushTextWrapPos();
+                        ImGui::TextDisabled("%s", a.description.c_str());
+                        ImGui::PopTextWrapPos();
+                    }
+                    ImGui::TableSetColumnIndex(2); ImGui::Text("%u", a.points);
+                    ImGui::TableSetColumnIndex(3); ImGui::TextUnformatted(a.progress.c_str());
+                }
+                ImGui::EndTable();
+            }
+        }
+        ImGui::End();
+    }
+
     void draw_message() {
         if (message.empty() || SDL_GetTicksNS() > message_until) return;
         const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -3070,14 +3209,32 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 const std::string language_name = language_it == languages.end() ? "English" : language_it->name;
                 if (console_prefs.tab == int(PrefTab::General)) {
                     rows = {
-                        {PrefRowType::Text, kq9e::tr("Netplay name"), console_prefs_name_editing ? settings.player_name :
+                        {PrefRowType::Text, kq9e::tr("Netplay name"),  (console_prefs_edit != CPE_None)  ? settings.player_name :
                             (settings.player_name.empty() ? kq9e::tr("Player") : settings.player_name), 0,
-                            console_prefs_name_editing ? kq9e::tr("Type your name; Enter to finish") : kq9e::tr("Press A to edit your name in online rooms")},
+                             (console_prefs_edit != CPE_None)  ? kq9e::tr("Type your name; Enter to finish") : kq9e::tr("Press A to edit your name in online rooms")},
                         {PrefRowType::Toggle, kq9e::tr("Pause the game while menus are open"), settings.pause_in_menus ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("While a menu is open, the game waits.")},
                         {PrefRowType::Toggle, kq9e::tr("Console UI"), settings.console_ui ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Controller-first home screen and menus")},
                         {PrefRowType::Choice, kq9e::tr("Language"), language_name, 0, kq9e::tr("Sets the game and interface language. Game text changes the next time the game starts.")},
-                        {PrefRowType::Toggle, kq9e::tr("Allow direct connections"), settings.direct ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Allow direct peer connections")}
+                        {PrefRowType::Toggle, kq9e::tr("Allow direct connections"), settings.direct ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Allow direct peer connections")},
+                        {PrefRowType::Toggle, kq9e::tr("RetroAchievements"), settings.ra_enabled ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Takes effect next time you start the game.")}
                     };
+                    if (settings.ra_enabled) {
+                        if (kq9e::ra::user().empty()) {
+                            rows.push_back({PrefRowType::Text, kq9e::tr("RA user name"),
+                                ra_user_buf[0] ? std::string(ra_user_buf.data()) : std::string(kq9e::tr("Press A to edit")), 0,
+                                kq9e::tr("RetroAchievements user name")});
+                            rows.push_back({PrefRowType::Text, kq9e::tr("RA password"),
+                                ra_pass_buf[0] ? std::string("********") : std::string(kq9e::tr("Press A to edit")), 0,
+                                kq9e::tr("RetroAchievements password")});
+                            rows.push_back({PrefRowType::Button, kq9e::tr("Sign In"), "", 0, kq9e::tr("Sign in to RetroAchievements")});
+                            if (!ra_signin_error.empty())
+                                rows.push_back({PrefRowType::Info, kq9e::tr("Sign-in error"), ra_signin_error, 0, ""});
+                        } else {
+                            rows.push_back({PrefRowType::Info, kq9e::tr("Signed in as %s"), kq9e::ra::user(), 0, ""});
+                            rows.push_back({PrefRowType::Button, kq9e::tr("Sign Out"), "", 0, kq9e::tr("Sign out of RetroAchievements")});
+                            rows.push_back({PrefRowType::Button, kq9e::tr("Achievements"), "", 0, kq9e::tr("View achievements")});
+                        }
+                    }
                 } else if (console_prefs.tab == int(PrefTab::Audio)) {
                     const auto slider = [](const char* label, int value, const char* help) {
                         return PrefRow{PrefRowType::Slider, label, std::to_string(value) + "%", value, help};
@@ -3148,7 +3305,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     ? "Update available: " + update_result.latest_tag : "";
                 float prefs_osk_inset = 0.f;
 #ifdef __PROSPERO__
-                if (console_osk_open && console_prefs_name_editing) {
+                if (console_osk_open &&  (console_prefs_edit != CPE_None) ) {
                     ImVec2 _osz = console_osk_size();
                     ImGuiIO& _io = ImGui::GetIO();
                     const float _sc = std::max(0.25f, std::min(_io.DisplaySize.x / 1280.f, _io.DisplaySize.y / 800.f));
@@ -3175,6 +3332,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         case 4:
                             settings.direct = !settings.direct;
                             kq9e::net::set_direct(settings.direct);
+                            break;
+                        case 5:
+                            settings.ra_enabled = !settings.ra_enabled;
                             break;
                         default: return;
                         }
@@ -3215,13 +3375,19 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     } else return;
                     change();
                 };
-                if (console_prefs_name_editing && (events.back || events.activate_row == 0)) {
-                    if (events.back && settings.player_name != console_prefs_name_before_edit) {
-                        settings.player_name = console_prefs_name_before_edit;
-                        kq9e::net::set_player_name(settings.player_name);
-                        change();
+                if ( (console_prefs_edit != CPE_None)  && (events.back || events.activate_row == 0)) {
+                    if (events.back) {
+                        if (console_prefs_edit == CPE_PlayerName && settings.player_name != console_prefs_edit_before) {
+                            settings.player_name = console_prefs_edit_before;
+                            kq9e::net::set_player_name(settings.player_name);
+                            change();
+                        } else if (console_prefs_edit == CPE_RaUser) {
+                            std::snprintf(ra_user_buf.data(), ra_user_buf.size(), "%s", console_prefs_edit_before.c_str());
+                        } else if (console_prefs_edit == CPE_RaPass) {
+                            std::snprintf(ra_pass_buf.data(), ra_pass_buf.size(), "%s", console_prefs_edit_before.c_str());
+                        }
                     }
-                    console_prefs_name_editing = false;
+                    console_prefs_edit = CPE_None;
                     SDL_StopTextInput(window);
 #ifdef __PROSPERO__
                     console_osk_open = false;
@@ -3229,13 +3395,35 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 } else if (events.activate_row >= 0) {
                     const int row = events.activate_row;
                     if (console_prefs.tab == int(PrefTab::General) && row == 0) {
-                        console_prefs_name_before_edit = settings.player_name;
-                        console_prefs_name_editing = true;
+                        console_prefs_edit_before = settings.player_name;
+                         console_prefs_edit = CPE_PlayerName;
                         SDL_StartTextInput(window);
 #ifdef __PROSPERO__
                         console_osk_open = true; console_osk_row = 0; console_osk_col = 0; console_osk_shift = false;
 #endif
                     } else if (console_prefs.tab == int(PrefTab::General) && row == 3) change_choice(1);
+                    else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && kq9e::ra::user().empty() && row == 6) {
+                        console_prefs_edit_before = ra_user_buf.data();
+                        console_prefs_edit = CPE_RaUser;
+                        SDL_StartTextInput(window);
+#ifdef __PROSPERO__
+                        console_osk_open = true; console_osk_row = 0; console_osk_col = 0; console_osk_shift = false;
+#endif
+                    } else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && kq9e::ra::user().empty() && row == 7) {
+                        console_prefs_edit_before = ra_pass_buf.data();
+                        console_prefs_edit = CPE_RaPass;
+                        SDL_StartTextInput(window);
+#ifdef __PROSPERO__
+                        console_osk_open = true; console_osk_row = 0; console_osk_col = 0; console_osk_shift = false;
+#endif
+                    } else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && kq9e::ra::user().empty() && row == 8) {
+                        kq9e::ra::login(ra_user_buf.data(), ra_pass_buf.data());
+                        std::fill(ra_pass_buf.begin(), ra_pass_buf.end(), '\0');
+                    } else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && !kq9e::ra::user().empty() && row == 7) {
+                        kq9e::ra::logout();
+                    } else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && !kq9e::ra::user().empty() && row == 8) {
+                        show_ra_achievements = true;
+                    }
                     else if (console_prefs.tab == int(PrefTab::Video) && row == 2) change_video(row, 1);
                     else if (console_prefs.tab == int(PrefTab::Controls) && row == 25) {
                         settings.reset_keys();
@@ -3313,7 +3501,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if (settings.console_ui && console_prefs_open) {
             draw_console_prefs_page();
 #ifdef __PROSPERO__
-            if (console_osk_open && console_prefs_name_editing) draw_console_osk();
+            if (console_osk_open &&  (console_prefs_edit != CPE_None) ) draw_console_osk();
 #endif
         } else if (console_online && settings.console_ui) {
             draw_console_online_page();
@@ -3330,6 +3518,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         draw_prefs();
         // [MODS] Draw in-app Mods manager window.
         draw_mods();
+        draw_ra_achievements();
         draw_help();
         draw_confirm();
         online.tick();
@@ -3372,6 +3561,42 @@ kq9e::ui_shot::write_png(renderer, out_path);
             kq9e::net::rollback_point({}, hf);
             return true;
         }
+        if (settings.ra_enabled && kq9e::ra::enabled()) {
+            kq9e::ra::frame();
+            for (const auto& n : kq9e::ra::drain_notices()) {
+                switch (n.kind) {
+                case kq9e::ra::NoticeUnlock:
+                    notify(std::string("RetroAchievements: ") + n.title + " (" + std::to_string(n.points) + " points)");
+                    break;
+                case kq9e::ra::NoticeCompleted:
+                    notify(std::string("RetroAchievements: ") + n.title);
+                    break;
+                case kq9e::ra::NoticeGameReady:
+                    notify(std::string("RetroAchievements: ") + n.title + " - " + n.text);
+                    break;
+                case kq9e::ra::NoticeGameNotFound:
+                    notify(kq9e::tr("No achievement set for this copy of the game."));
+                    break;
+                case kq9e::ra::NoticeSignedIn:
+                    notify(n.text);
+                    break;
+                case kq9e::ra::NoticeSignInFailed:
+                    ra_signin_error = n.text;
+                    notify(std::string("RetroAchievements: ") + n.text);
+                    break;
+                case kq9e::ra::NoticeSignInAgain:
+                    notify(kq9e::tr("Please sign in to RetroAchievements again."));
+                    break;
+                case kq9e::ra::NoticeDisconnected:
+                case kq9e::ra::NoticeReconnected:
+                case kq9e::ra::NoticeServerError:
+                    notify(std::string("RetroAchievements: ") + n.text);
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
         if (f.top && f.bottom) {
             void* px;
             int pitch;
@@ -3395,6 +3620,10 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if(audio&&!paused_audio_for_ui&&!SDL_AudioStreamDevicePaused(audio))
                 paused_audio_for_ui=SDL_PauseAudioStreamDevice(audio);
             SDL_Delay(15);
+            if (settings.ra_enabled && kq9e::ra::enabled()) {
+                static Uint64 ra_idle_last = 0;
+                if (SDL_GetTicksNS() - ra_idle_last > 1000000000ull) { kq9e::ra::idle(); ra_idle_last = SDL_GetTicksNS(); }
+            }
             handle_events();
             poll_dialog();
             tick_console_ui();
@@ -4514,6 +4743,9 @@ int main(int argc, char** argv) {
         } catch (...) {
         }
     });
+    kq9e::ra::set_logger([&app](const std::string& line) {
+        try { app.log(line); } catch (...) {}
+    });
     app.save_path = app_paths_.save;
     app.backup_dir = data_dir / "saves" / "backups";
     app.settings = kq9e::load_settings(app.settings_path, preferred_ui_language());
@@ -4653,7 +4885,12 @@ int main(int argc, char** argv) {
         kq9e::net::rollback_attach(rt.get());
         kq9e::net::set_rollback(false);
         kq9e::net::set_direct(app.settings.direct);
+        if (app.settings.ra_enabled && app.rt) {
+            kq9e::ra::init(KQ9E_VERSION_STRING, kq9e::path_to_utf8(data_dir),
+                           kq9e::path_to_utf8(rom_path), app.rt, mod_set.active());
+        }
         rc = rt->run();
+        kq9e::ra::shutdown();
         app.save_window_size(true);
         app.rt = nullptr;
     }
