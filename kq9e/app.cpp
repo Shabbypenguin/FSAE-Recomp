@@ -492,6 +492,8 @@ public:
 
     // UI state
     bool show_prefs = false, show_about = false, show_ra_achievements = false;
+    std::vector<kq9e::ra::Achievement> ra_achievement_cache;
+    bool ra_list_dirty = true;
     bool console_prefs_open = false;
     kq9e::console_ui::PrefScreenState console_prefs;
     kq9e::console_ui::PrefInput console_prefs_input;
@@ -2706,9 +2708,11 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                 ImGui::TextUnformatted(kq9e::tr("Password"));
                                 ImGui::SetNextItemWidth(std::min(320.f*ui, ImGui::GetContentRegionAvail().x));
                                 ImGui::InputText("##ra-pass", ra_pass_buf.data(), ra_pass_buf.size(), ImGuiInputTextFlags_Password);
-                                bool can_signin = ra_user_buf[0] != '\0' && ra_pass_buf[0] != '\0';
+                                bool can_signin = ra_user_buf[0] != '\0' && ra_pass_buf[0] != '\0'
+                                    && kq9e::ra::enabled() && kq9e::ra::status() != kq9e::ra::StatusSigningIn;
                                 if (!can_signin) ImGui::BeginDisabled();
                                 if (ImGui::Button(kq9e::tr("Sign In"))) {
+                                    ra_signin_error.clear();
                                     kq9e::ra::login(ra_user_buf.data(), ra_pass_buf.data());
                                     std::fill(ra_pass_buf.begin(), ra_pass_buf.end(), '\0');
                                 }
@@ -2718,7 +2722,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                 }
                             } else {
                                 ImGui::Text(kq9e::tr("Signed in as %s"), kq9e::ra::user().c_str());
-                                if (ImGui::Button(kq9e::tr("Sign Out"))) kq9e::ra::logout();
+                                if (ImGui::Button(kq9e::tr("Sign Out"))) { kq9e::ra::logout(); ra_list_dirty = true; ra_achievement_cache.clear(); }
                             }
                             std::string status;
                             int st = kq9e::ra::status();
@@ -2968,16 +2972,59 @@ kq9e::ui_shot::write_png(renderer, out_path);
         }
     }
 
+    void process_ra_notices() {
+        for (const auto& n : kq9e::ra::drain_notices()) {
+            switch (n.kind) {
+            case kq9e::ra::NoticeUnlock:
+                notify(std::string("RetroAchievements: ") + n.title + " (" + std::to_string(n.points) + " points)");
+                ra_list_dirty = true;
+                break;
+            case kq9e::ra::NoticeCompleted:
+                notify(std::string("RetroAchievements: ") + n.title);
+                ra_list_dirty = true;
+                break;
+            case kq9e::ra::NoticeGameReady:
+                notify(std::string("RetroAchievements: ") + n.title + " - " + n.text);
+                ra_list_dirty = true;
+                break;
+            case kq9e::ra::NoticeGameNotFound:
+                notify(kq9e::tr("No achievement set for this copy of the game."));
+                break;
+            case kq9e::ra::NoticeSignedIn:
+                notify(n.text);
+                ra_signin_error.clear();
+                ra_list_dirty = true;
+                break;
+            case kq9e::ra::NoticeSignInFailed:
+                ra_signin_error = n.text;
+                notify(std::string("RetroAchievements: ") + n.text);
+                break;
+            case kq9e::ra::NoticeSignInAgain:
+                notify(kq9e::tr("Please sign in to RetroAchievements again."));
+                break;
+            case kq9e::ra::NoticeDisconnected:
+            case kq9e::ra::NoticeReconnected:
+            case kq9e::ra::NoticeServerError:
+                notify(std::string("RetroAchievements: ") + n.text);
+                break;
+            default:
+                break;
+            }
+        }
+    }
+
     void draw_ra_achievements() {
         if (!show_ra_achievements) return;
         if (!ImGui::Begin(kq9e::tr("Achievements"), &show_ra_achievements, ImGuiWindowFlags_AlwaysAutoResize)) { ImGui::End(); return; }
         if (kq9e::ra::user().empty()) {
             ImGui::TextUnformatted(kq9e::tr("Sign in to see achievements."));
         } else {
-            static bool refresh = true;
-            if (ImGui::Button(kq9e::tr("Refresh"))) refresh = true;
-            if (refresh) { refresh = false; }
-            auto list = kq9e::ra::list();
+            if (ImGui::Button(kq9e::tr("Refresh"))) ra_list_dirty = true;
+            if (ra_list_dirty) {
+                ra_achievement_cache = kq9e::ra::list();
+                ra_list_dirty = false;
+            }
+            auto& list = ra_achievement_cache;
             if (list.empty()) {
                 ImGui::TextUnformatted(kq9e::tr("No achievements for this copy of the game."));
             } else if (ImGui::BeginTable("ra_ach", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, 300))) {
@@ -3439,11 +3486,13 @@ kq9e::ui_shot::write_png(renderer, out_path);
 #ifdef __PROSPERO__
                         console_osk_open = true; console_osk_row = 0; console_osk_col = 0; console_osk_shift = false;
 #endif
-                    } else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && kq9e::ra::user().empty() && row == 8) {
+                    } else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && kq9e::ra::user().empty() && row == 8
+                               && kq9e::ra::enabled() && kq9e::ra::status() != kq9e::ra::StatusSigningIn) {
+                        ra_signin_error.clear();
                         kq9e::ra::login(ra_user_buf.data(), ra_pass_buf.data());
                         std::fill(ra_pass_buf.begin(), ra_pass_buf.end(), '\0');
                     } else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && !kq9e::ra::user().empty() && row == 7) {
-                        kq9e::ra::logout();
+                        kq9e::ra::logout(); ra_list_dirty = true; ra_achievement_cache.clear();
                     } else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && !kq9e::ra::user().empty() && row == 8) {
                         show_ra_achievements = true;
                     }
@@ -3595,39 +3644,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         }
         if (settings.ra_enabled && kq9e::ra::enabled()) {
             kq9e::ra::frame();
-            for (const auto& n : kq9e::ra::drain_notices()) {
-                switch (n.kind) {
-                case kq9e::ra::NoticeUnlock:
-                    notify(std::string("RetroAchievements: ") + n.title + " (" + std::to_string(n.points) + " points)");
-                    break;
-                case kq9e::ra::NoticeCompleted:
-                    notify(std::string("RetroAchievements: ") + n.title);
-                    break;
-                case kq9e::ra::NoticeGameReady:
-                    notify(std::string("RetroAchievements: ") + n.title + " - " + n.text);
-                    break;
-                case kq9e::ra::NoticeGameNotFound:
-                    notify(kq9e::tr("No achievement set for this copy of the game."));
-                    break;
-                case kq9e::ra::NoticeSignedIn:
-                    notify(n.text);
-                    break;
-                case kq9e::ra::NoticeSignInFailed:
-                    ra_signin_error = n.text;
-                    notify(std::string("RetroAchievements: ") + n.text);
-                    break;
-                case kq9e::ra::NoticeSignInAgain:
-                    notify(kq9e::tr("Please sign in to RetroAchievements again."));
-                    break;
-                case kq9e::ra::NoticeDisconnected:
-                case kq9e::ra::NoticeReconnected:
-                case kq9e::ra::NoticeServerError:
-                    notify(std::string("RetroAchievements: ") + n.text);
-                    break;
-                default:
-                    break;
-                }
-            }
+            process_ra_notices();
         }
         if (f.top && f.bottom) {
             void* px;
@@ -3655,6 +3672,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if (settings.ra_enabled && kq9e::ra::enabled()) {
                 static Uint64 ra_idle_last = 0;
                 if (SDL_GetTicksNS() - ra_idle_last > 1000000000ull) { kq9e::ra::idle(); ra_idle_last = SDL_GetTicksNS(); }
+                if (settings.ra_enabled && kq9e::ra::enabled()) process_ra_notices();
             }
             handle_events();
             poll_dialog();
@@ -4525,10 +4543,17 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             std::ofstream report(std::string(std::getenv("KQ9E_UI_SHOT")) + ".layout.txt");
             int overlaps = 0;
             int text_outside_content = 0;
+            int outside_safe = 0;
+            const float safe_x0 = vp->Pos.x + vp->Size.x * 0.05f;
+            const float safe_y0 = vp->Pos.y + vp->Size.y * 0.05f;
+            const float safe_x1 = vp->Pos.x + vp->Size.x * 0.95f;
+            const float safe_y1 = vp->Pos.y + vp->Size.y * 0.95f;
             for (size_t i = 0; i < g_debug_items.size(); ++i) {
                 const auto& a = g_debug_items[i].second;
                 if (a.min.x < g_debug_content.min.x || a.max.x > g_debug_content.max.x)
                     ++text_outside_content;
+                if (a.min.x < safe_x0 || a.min.y < safe_y0 || a.max.x > safe_x1 || a.max.y > safe_y1)
+                    ++outside_safe;
                 for (size_t j = i + 1; j < g_debug_items.size(); ++j) {
                     const auto& b = g_debug_items[j].second;
                     if (a.min.x < b.max.x && a.max.x > b.min.x &&
@@ -4539,7 +4564,7 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             report << "scene=" << scene << " items=" << g_debug_items.size() << "\n"
                    << "OVERLAP_COUNT=" << overlaps << "\n"
                    << "text_outside_content=" << text_outside_content << "\n"
-                   << "outside_safe=0\n";
+                   << "outside_safe=" << outside_safe << "\n";
             if (console_setup) {
                 const float rs = std::max(0.25f, std::min(vp->Size.x / 1280.f, vp->Size.y / 800.f));
                 const float r_hint_bottom_offset = std::max(24.f * rs, vp->Size.y * 0.05f);
@@ -4810,17 +4835,18 @@ int main(int argc, char** argv) {
     });
     app.save_path = app_paths_.save;
     app.backup_dir = data_dir / "saves" / "backups";
+    const bool settings_existed = fs::exists(app.settings_path);
     app.settings = kq9e::load_settings(app.settings_path, preferred_ui_language());
     kq9e::set_ui_language(app.settings.language);
     if (const auto console_env = kq9e::parse_console_ui_env(std::getenv("KQ9E_CONSOLE_UI"))) {
         app.settings.console_ui = *console_env;
-        if (*console_env && app.settings.layout == kq9e::Layout::Stacked) {
+        if (!settings_existed && *console_env && app.settings.layout == kq9e::Layout::Stacked) {
             app.settings.layout = kq9e::Layout::Single;
             app.settings.swap_screens = false;
         }
         if (!kq9e::save_settings(app.settings_path, app.settings)) app.log("console UI: could not persist KQ9E_CONSOLE_UI");
         app.log(std::string("console UI set from KQ9E_CONSOLE_UI: ") + (*console_env ? "on" : "off"));
-    } else if (app.settings.console_ui && app.settings.layout == kq9e::Layout::Stacked) {
+    } else if (!settings_existed && app.settings.console_ui && app.settings.layout == kq9e::Layout::Stacked) {
         app.settings.layout = kq9e::Layout::Single;
         app.settings.swap_screens = false;
         if (!kq9e::save_settings(app.settings_path, app.settings))
@@ -4948,6 +4974,8 @@ int main(int argc, char** argv) {
         kq9e::net::set_rollback(false);
         kq9e::net::set_direct(app.settings.direct);
         if (app.settings.ra_enabled && app.rt) {
+            // Hold is set at launch because mod changes require a restart (mods_restart_needed), so
+            // ra::set_hold is not applied live; the active set is captured here instead.
             kq9e::ra::init(KQ9E_VERSION_STRING, kq9e::path_to_utf8(data_dir),
                            kq9e::path_to_utf8(rom_path), app.rt, mod_set.active());
         }

@@ -102,7 +102,7 @@ again instead of crashing.
   set can hold the session until the existing away/timeout logic applies.
 - **Linux packages.** The self-contained portable Linux tar.gz and the AppImage built from the
   same build are experimental and not boot-tested here. The AppImage's own mount is read only, so
-  it needs `--data <folder>` (or `RECOMPLAUNCHER_DATA`) for the game, saves and settings.
+  it now stores the game, saves and settings in a per-user writable folder ($XDG_DATA_HOME/FourSwordsRecomp or ~/.local/share/FourSwordsRecomp) itself, so no `--data` flag is needed (override with `--data <folder>` or `RECOMPLAUNCHER_DATA`).
   Windows is the supported, verified package.
 - **Desync detector coverage.** The detector still samples ~507/508 blocks; some
   language/UI blocks are ignored by design.

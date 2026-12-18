@@ -191,7 +191,7 @@ windowed-by-default program instead. When console UI is on, the first-run Setup/
 style (shared backdrop, panels, device-aware footer hints); the desktop keeps the existing
 layout. When it is
 enabled, the layout defaults to **Single screen** (top screen, main) — startup promotes
-the Stacked settings default to Single screen when Console UI is on and saves it;
+on a brand-new install with Console UI on, the Stacked default is promoted to Single screen and saved; an existing user's saved Stacked layout is kept;
 Preferences → Video →
 Screen layout offers Stacked / Side by side / Single screen / Large + small (two-screen parts
 such as the DS file select can use Stacked to show both). The pad shortcuts above apply: `R3`

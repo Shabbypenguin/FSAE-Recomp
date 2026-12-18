@@ -188,7 +188,7 @@ in §5.0.
 ### 5.4 Screen layouts
 
 `kq9e/app.cpp` (`kq9e::Layout`): **Stacked** (the settings default; with Console UI on — the shipped
-default — startup promotes Stacked to Single screen and saves it), **Side by side**, **Single screen** (only the
+default � on a brand-new install with Console UI on, startup promotes Stacked to Single screen and saves it; an existing user's saved Stacked layout is kept), **Side by side**, **Single screen** (only the
 focused one) and **Large + small** (focused one big, other in the corner). The focused screen can be
 swapped with the other (F3 or right-stick click); F2 cycles layouts. The bottom screen accepts mouse
 touches. Window size follows the layout; the menu bar is drawn above the screens.

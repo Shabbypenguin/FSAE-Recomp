@@ -3,6 +3,7 @@
 #include "http_client.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -85,6 +86,8 @@ extern "C" void ra_list_cb(const rl_ra_achievement_t* a, void* ud) {
 
 }  // namespace
 
+std::atomic<int> g_http_inflight{0};
+
 void set_logger(std::function<void(const std::string&)> log) {
     std::lock_guard<std::mutex> lk(g_log_mutex);
     g_log = std::move(log);
@@ -112,6 +115,9 @@ bool init(const std::string& version, const std::string& data_dir, const std::st
     if (!ok) {
         std::lock_guard<std::mutex> lk(g_log_mutex);
         if (g_log) g_log("[RA] rl_ra_enable returned 0");
+        rl_ach_shutdown();
+        g_enabled = false;
+        g_initialised = false;
         g_rt = nullptr;
         return false;
     }
@@ -141,6 +147,13 @@ void shutdown() {
     g_enabled = false;
     g_initialised = false;
     g_rt = nullptr;
+    // Wait briefly for in-flight HTTP workers to finish (detached threads after that are
+    // acceptable: the SDK ignores stale callbacks by generation).
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    while (g_http_inflight.load(std::memory_order_relaxed) > 0 &&
+           std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
     {
         std::lock_guard<std::mutex> lk(g_notice_mutex);
         g_notices.clear();
@@ -155,6 +168,8 @@ bool enabled() { return g_enabled.load(); }
 int status() { return rl_ra_status(); }
 
 void login(const std::string& user, const std::string& password) {
+    if (!g_initialised) return;
+    if (rl_ra_status() == RL_RA_SIGNING_IN) return;
     rl_ra_login(user.c_str(), password.c_str());
 }
 
@@ -212,7 +227,13 @@ std::vector<Achievement> list() {
 }  // namespace kq9e
 
 // ---- HTTP adapter (built-in symbols for the SDK, since we do not compile rl_ra_http.c) ----
-extern "C" int rl__ra_http_builtin_usable(void) { return 1; }
+extern "C" int rl__ra_http_builtin_usable(void) {
+#if defined(_WIN32) || defined(__PROSPERO__) || defined(KQ9E_HAVE_CURL)
+    return 1;
+#else
+    return 0;
+#endif
+}
 
 extern "C" void rl__ra_http_builtin(const char* url, const char* post_data, const char* content_type,
                                     const char* user_agent, rl_ra_http_done_fn done, void* token, void* ud) {
@@ -227,17 +248,29 @@ extern "C" void rl__ra_http_builtin(const char* url, const char* post_data, cons
     std::string ua = user_agent ? user_agent : "";
     bool is_post = (post_data != nullptr);
 
-    std::thread([u, body, ct, ua, is_post, done, token]() {
-        int status = 0;
-        std::string out_body;
-        std::string error;
-        bool ok = kq9e::http_request(is_post ? "POST" : "GET", u, is_post ? body : std::string(),
-                                     is_post ? ct : std::string(), ua, std::string(),
-                                     status, out_body, error);
-        if (!ok) {
-            done(token, -1, nullptr, 0);
-        } else {
-            done(token, status, out_body.empty() ? nullptr : out_body.data(), out_body.size());
-        }
-    }).detach();
+    kq9e::ra::g_http_inflight.fetch_add(1, std::memory_order_relaxed);
+    try {
+        std::thread worker([u, body, ct, ua, is_post, done, token]() {
+            try {
+                int status = 0;
+                std::string out_body;
+                std::string error;
+                bool ok = kq9e::http_request(is_post ? "POST" : "GET", u, is_post ? body : std::string(),
+                                             is_post ? ct : std::string(), ua, std::string(),
+                                             status, out_body, error);
+                if (!ok) {
+                    done(token, -1, nullptr, 0);
+                } else {
+                    done(token, status, out_body.empty() ? nullptr : out_body.data(), out_body.size());
+                }
+            } catch (...) {
+                done(token, -1, nullptr, 0);
+            }
+            kq9e::ra::g_http_inflight.fetch_sub(1, std::memory_order_relaxed);
+        });
+        worker.detach();
+    } catch (...) {
+        kq9e::ra::g_http_inflight.fetch_sub(1, std::memory_order_relaxed);
+        done(token, -1, nullptr, 0);
+    }
 }

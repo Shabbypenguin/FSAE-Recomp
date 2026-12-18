@@ -164,7 +164,7 @@ Ps5HttpContext& ps5_http_context() {
 #ifdef _WIN32
 bool http_request(const std::string& method, const std::string& url, const std::string& body,
                   const std::string& content_type, const std::string& user_agent, const std::string& accept,
-                  int& status, std::string& out_body, std::string& error) {
+                  int& status, std::string& out_body, std::string& error, int timeout_ms) {
     out_body.clear();
     error.clear();
     status = 0;
@@ -186,7 +186,8 @@ bool http_request(const std::string& method, const std::string& url, const std::
         return false;
     }
     // Timeouts (ms): resolve, connect, send, receive.
-    WinHttpSetTimeouts(session.h, 20000, 20000, 20000, 20000);
+    const int t = timeout_ms > 0 ? timeout_ms : 20000;
+    WinHttpSetTimeouts(session.h, t, t, t, t);
 
     const std::wstring whost = widen(host);
     WinHttpHandle connect(WinHttpConnect(session.h, whost.c_str(), INTERNET_PORT(port), 0));
@@ -260,7 +261,7 @@ bool http_request(const std::string& method, const std::string& url, const std::
 #elif defined(__PROSPERO__)
 bool http_request(const std::string& method, const std::string& url, const std::string& body,
                   const std::string& content_type, const std::string& user_agent, const std::string& accept,
-                  int& status, std::string& out_body, std::string& error) {
+                  int& status, std::string& out_body, std::string& error, int timeout_ms) {
     out_body.clear();
     error.clear();
     status = 0;
@@ -272,7 +273,8 @@ bool http_request(const std::string& method, const std::string& url, const std::
     }
 
     const std::string ua = user_agent.empty() ? "FourSwordsRecomp/1.0" : user_agent;
-    constexpr uint32_t kTimeoutUs = 20 * 1000 * 1000;
+    const int tms = timeout_ms > 0 ? timeout_ms : 20000;
+    const uint32_t kTimeoutUs = uint32_t(tms) * 1000u;
     int tmpl = -1, conn = -1, req = -1;
 
     const auto attempt = [&]() -> bool {
@@ -340,7 +342,7 @@ bool http_request(const std::string& method, const std::string& url, const std::
 #elif defined(KQ9E_HAVE_CURL)
 bool http_request(const std::string& method, const std::string& url, const std::string& body,
                   const std::string& content_type, const std::string& user_agent, const std::string& accept,
-                  int& status, std::string& out_body, std::string& error) {
+                  int& status, std::string& out_body, std::string& error, int timeout_ms) {
     out_body.clear();
     error.clear();
     status = 0;
@@ -366,8 +368,16 @@ bool http_request(const std::string& method, const std::string& url, const std::
         curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
     }
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 20000L);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 20000L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
+    const long tms = timeout_ms > 0 ? timeout_ms : 20000;
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, tms);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, tms);
+#if LIBCURL_VERSION_NUM >= 0x075500
+    if (url.compare(0, 8, "https://") == 0)
+        curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    else
+        curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+#endif
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &out_body);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
@@ -391,8 +401,8 @@ bool http_request(const std::string& method, const std::string& url, const std::
 #else
 bool http_request(const std::string& method, const std::string& url, const std::string& body,
                   const std::string& content_type, const std::string& user_agent, const std::string& accept,
-                  int& status, std::string& out_body, std::string& error) {
-    (void)method; (void)url; (void)body; (void)content_type; (void)user_agent; (void)accept;
+                  int& status, std::string& out_body, std::string& error, int timeout_ms) {
+    (void)method; (void)url; (void)body; (void)content_type; (void)user_agent; (void)accept; (void)timeout_ms;
     out_body.clear();
     error = "no HTTP backend";
     status = 0;
@@ -404,7 +414,7 @@ bool http_get(const std::string& url, const std::string& accept, std::string& bo
     int status = 0;
     std::string out;
     bool ok = http_request("GET", url, std::string(), std::string(), "FourSwordsRecomp/1.0", accept,
-                           status, out, error);
+                           status, out, error, 5000);
     if (!ok) {
         body.clear();
         return false;

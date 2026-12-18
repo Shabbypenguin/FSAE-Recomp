@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install toolchain
         run: >-
-          sudo apt-get update && sudo apt-get install -y clang ninja-build cmake
+          sudo apt-get update && sudo apt-get install -y clang ninja-build cmake libcurl4-openssl-dev
           libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev
           libwayland-dev libxkbcommon-dev libegl-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev
       - name: Configure
@@ -46,6 +46,7 @@ jobs:
         run: ctest --preset release
 
   ps5:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -60,7 +61,6 @@ jobs:
           set -euo pipefail
           image="ghcr.io/${OWNER,,}/pokemmo-ps5-buildenv:latest"
           echo "IMAGE=$image" >> "$GITHUB_ENV"
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker pull "$image"
 
       - name: Build the title in the container
@@ -72,7 +72,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/fpkg-builder /tmp/fpkg-out
-          curl -fsSL https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v3.2.0/PSVIETHOA-FPKG-Builder-3.2.0-linux-x64.tar.gz | tar -xz -C /tmp/fpkg-builder --strip-components=1
+          curl -fsSL https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v3.2.0/PSVIETHOA-FPKG-Builder-3.2.0-linux-x64.tar.gz -o /tmp/fpkg.tgz
+          echo "fcb76e1a946f38b514fc1651ff55785d4d54647e2cac303e8ac3bae539b0c65a  /tmp/fpkg.tgz" | sha256sum -c -
+          tar -xz -f /tmp/fpkg.tgz -C /tmp/fpkg-builder --strip-components=1
           chmod +x /tmp/fpkg-builder/fpkg-cli
 
       - name: Build FPKG
@@ -85,6 +87,8 @@ jobs:
           set -euo pipefail
           ver=$(tr -d ' \r\n' < VERSION)
           mkdir -p dist
+          pkg_count=$(find /tmp/fpkg-out -maxdepth 1 -name '*.pkg' | wc -l)
+          [ "$pkg_count" -eq 1 ] || { echo "::error::expected exactly one *.pkg, found $pkg_count"; exit 1; }
           mv /tmp/fpkg-out/*.pkg "dist/FourSwordsRecomp-${ver}-ps5-PPSA98002.pkg"
           for f in eboot.bin sce_module/libc.prx sce_sys/param.json sce_sys/keystone; do
             test -s "build/ps5/PPSA98002/dist/PPSA98002/$f"

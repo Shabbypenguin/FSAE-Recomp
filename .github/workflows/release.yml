@@ -44,7 +44,6 @@ jobs:
               echo "::error::$version already exists"; exit 1
             fi
             [[ "$version" == "v$(tr -d ' \r\n' < VERSION)" ]] || { echo "::error::VERSION says $(cat VERSION): give v$(tr -d ' \r\n' < VERSION), or change VERSION first"; exit 1; }
-            git tag "$version"
           else
             version="$GITHUB_REF_NAME"
             [[ "$version" == "v$(tr -d ' \r\n' < VERSION)" ]] || { echo "::error::tag $version but VERSION says $(cat VERSION)"; exit 1; }
@@ -114,7 +113,6 @@ jobs:
           set -euo pipefail
           image="ghcr.io/${OWNER,,}/pokemmo-ps5-buildenv:latest"
           echo "IMAGE=$image" >> "$GITHUB_ENV"
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker pull "$image"
 
       - name: Build the title in the container
@@ -126,7 +124,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/fpkg-builder /tmp/fpkg-out
-          curl -fsSL https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v3.2.0/PSVIETHOA-FPKG-Builder-3.2.0-linux-x64.tar.gz | tar -xz -C /tmp/fpkg-builder --strip-components=1
+          curl -fsSL https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v3.2.0/PSVIETHOA-FPKG-Builder-3.2.0-linux-x64.tar.gz -o /tmp/fpkg.tgz
+          echo "fcb76e1a946f38b514fc1651ff55785d4d54647e2cac303e8ac3bae539b0c65a  /tmp/fpkg.tgz" | sha256sum -c -
+          tar -xz -f /tmp/fpkg.tgz -C /tmp/fpkg-builder --strip-components=1
           chmod +x /tmp/fpkg-builder/fpkg-cli
 
       - name: Build FPKG
@@ -139,6 +139,8 @@ jobs:
           set -euo pipefail
           ver=$(tr -d ' \r\n' < VERSION)
           mkdir -p dist
+          pkg_count=$(find /tmp/fpkg-out -maxdepth 1 -name '*.pkg' | wc -l)
+          [ "$pkg_count" -eq 1 ] || { echo "::error::expected exactly one *.pkg, found $pkg_count"; exit 1; }
           mv /tmp/fpkg-out/*.pkg "dist/FourSwordsRecomp-${ver}-ps5-PPSA98002.pkg"
           for f in eboot.bin sce_module/libc.prx sce_sys/param.json sce_sys/keystone; do
             test -s "build/ps5/PPSA98002/dist/PPSA98002/$f"
@@ -173,10 +175,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          PRERELEASE: ${{ github.event_name != 'workflow_dispatch' || inputs.prerelease }}
         run: |
           set -euo pipefail
-          gh release create "$VERSION" packages/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --draft --prerelease \
-            --title "FourSwordsRecomp $VERSION" \
-            --notes "Beta build. Bring your own copy of the game: nothing in these packages contains game data."
+          args=(gh release create "$VERSION" packages/* --repo "$GITHUB_REPOSITORY" --draft --title "FourSwordsRecomp $VERSION")
+          if [ "$DISPATCH" = "true" ]; then
+            args+=(--target "$GITHUB_SHA")
+          else
+            args+=(--verify-tag)
+          fi
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+            notes="Beta build. FourSwordsRecomp $VERSION. Bring your own copy of the game: nothing in these packages contains game data."
+          else
+            notes="FourSwordsRecomp $VERSION. Bring your own copy of the game: nothing in these packages contains game data."
+          fi
+          args+=(--notes "$notes")
+          "${args[@]}"

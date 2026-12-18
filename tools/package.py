@@ -81,6 +81,10 @@ LICENSES = [
     ("sha1-steve-reid.txt", "licenses/sha1-steve-reid.txt"),
     ("ProggyClean-MIT.txt", "licenses/ProggyClean-MIT.txt"),
     ("glad-khronos.txt", "licenses/glad-khronos.txt"),
+    ("recomp-achievements-1.0.txt", "licenses/recomp-achievements-1.0.txt"),
+    ("rcheevos-MIT.txt", "licenses/rcheevos-MIT.txt"),
+    ("cjson-MIT.txt", "licenses/cjson-MIT.txt"),
+    ("puff-Mark-Adler-zlib.txt", "licenses/puff-Mark-Adler-zlib.txt"),
 ]
 
 README_TXT = """FourSwordsRecomp ({version})
@@ -556,8 +560,9 @@ def package_linux(args):
               "in Preferences > General (or set console_ui = 0 in settings.ini, or run with KQ9E_CONSOLE_UI=0).\n"
               "\nThe same build also ships as a single-file .AppImage. Use this tar.gz to extract into a folder you\n"
               "keep; use the AppImage if you would rather have one file. An AppImage runs from a read-only mount,\n"
-              "so give it a writable folder for the game, saves and settings:\n"
-              "    ./FourSwordsRecomp-<version>-linux-x64.AppImage --data ~/FourSwordsRecomp\n"
+              "but it now stores the game, saves and settings in a per-user writable folder\n"
+              "($XDG_DATA_HOME/FourSwordsRecomp, or ~/.local/share/FourSwordsRecomp) automatically, so no --data\n"
+              "flag is needed. Override it with --data <dir> if you want a different location.\n"
               "(RecompLauncher passes that folder itself.)\n",
         modkit=""), encoding="utf-8")
     if not (ROOT / "recomplauncher.json").is_file():

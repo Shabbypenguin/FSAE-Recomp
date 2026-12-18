@@ -16,7 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         squashfs-tools desktop-file-utils patchelf \
         libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
         libwayland-dev libxkbcommon-dev libegl-dev libgl-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev \
-        libudev-dev libdbus-1-dev \
+        libudev-dev libdbus-1-dev libcurl4-openssl-dev \
         xvfb xauth libgl1-mesa-dri libglx-mesa0 libegl1 \
     && rm -rf /var/lib/apt/lists/* \
     && pip3 install --no-cache-dir "cmake==3.31.6"
