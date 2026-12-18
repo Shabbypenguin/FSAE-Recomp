@@ -154,12 +154,12 @@ std::string local_ip() {
 }
 std::vector<std::filesystem::path> log_candidates(const std::string& root) {
     const auto pid = std::to_string(getpid());
-    return {std::filesystem::path(root) / "logs" / ("log-" + pid + ".txt"),
+    return {std::filesystem::path(root) / "logs" / ("log-" + pid + ".log"),
             std::filesystem::path(root) / "logs" / "crash.txt",
             std::filesystem::path(root) / "logs" / "rom-server.log",
             std::filesystem::path(root) / "logs" / "crash.prev",
             std::filesystem::path(root) / "logs" / "ntr-fatal.log",
-            std::filesystem::path(root) / ("log-" + pid + ".txt")};
+            std::filesystem::path(root) / ("log-" + pid + ".log")};
 }
 bool stat_candidate(const std::filesystem::path& path, struct stat& info) {
     return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;

@@ -97,8 +97,8 @@ The sources of evidence are:
   `hold frame ... away Pn`, and the harness's PASS/FAIL summary. Diagnostic switches
   (`KQ9E_NET_HASH_EVERY`, `KQ9E_NET_RBDBG`, `KQ9E_NET_WRTRACE`, `KQ9E_NET_LAG_MS`) are listed in
   [NETPLAY_TESTING.md](netplay.md) and in the netplay sources.
-- `logs/log-<pid>.txt` beside the executable (in the `logs/` folder, which keeps the
-  last 10 `log-<pid>.txt` files - each capped at 2 MiB, the current run's file never
+- `logs/log-<pid>.log` beside the executable (in the `logs/` folder, which keeps the
+  last 10 `log-<pid>.log` files - each capped at 2 MiB, the current run's file never
   pruned - and `ntr-fatal.log`, truncated at start when oversized; credential-style
   values and absolute paths in both logs are redacted to `<redacted>` / `<path>`):
   the current run's application log (one file per running instance, truncated at

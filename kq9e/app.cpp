@@ -6,7 +6,7 @@
 //   game/rom.nds                     your ROM (the game's data files are read from it)
 //   saves/kq9e.sav                   the save; saves/backups/ keeps the last 10 versions
 //   settings.ini                     preferences (Preferences menu)
-//   logs/log-<pid>.txt               one log per run
+//   logs/log-<pid>.log               one log per run
 //   mods/                            optional mod folders
 // The program itself, fonts/ and toolchain/ stay in the program folder.
 //
@@ -103,7 +103,7 @@ void prune_logs(const fs::path& log_dir, const std::string& current_name) {
         std::error_code file_ec;
         if (!it->is_regular_file(file_ec) || file_ec) continue;
         const std::string name = kq9e::path_to_utf8(it->path().filename());
-        if (!name.starts_with("log-") || !name.ends_with(".txt")) continue;
+        if (!name.starts_with("log-") || !name.ends_with(".log")) continue;
         const fs::file_time_type modified = it->last_write_time(file_ec);
         if (!file_ec) files.push_back({name, modified});
     }
@@ -3504,7 +3504,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         return false;
     }
 
-    // Runtime diagnostics into the same log-<pid>.txt the netplay layer writes: this is a windowed
+    // Runtime diagnostics into the same log-<pid>.log the netplay layer writes: this is a windowed
     // build, so stderr goes nowhere, and that file is what we ask a player to send back.
     void on_log(const char* line) override { log(std::string("[runtime] ") + line); }
 };
@@ -4488,7 +4488,7 @@ int main(int argc, char** argv) {
     if (!prepare_mode) {
         std::error_code log_ec;
         fs::create_directories(log_dir, log_ec);
-        const std::string current_log_name = "log-" + std::to_string(log_pid) + ".txt";
+        const std::string current_log_name = "log-" + std::to_string(log_pid) + ".log";
         app.log_file.open(log_dir / current_log_name, std::ios::trunc);
         prune_logs(log_dir, current_log_name);
         cap_existing_fatal_log(log_dir);
@@ -4627,7 +4627,7 @@ int main(int argc, char** argv) {
     options.music_volume = app.settings.music_volume;
     options.sfx_volume = app.settings.sfx_volume;
     options.low_health_volume = app.settings.low_health_volume;
-    options.diag_dir = kq9e::path_to_utf8(log_dir);  // ntr-fatal.log beside log-<pid>.txt, not in the working directory
+    options.diag_dir = kq9e::path_to_utf8(log_dir);  // ntr-fatal.log beside log-<pid>.log, not in the working directory
     options.ds_wifi_timer = false;  // the game's wireless play is hooked at the WM level: the DS Wi-Fi chip is never used
     options.video.renderer = (std::getenv("NTR_RENDERER") && std::string(std::getenv("NTR_RENDERER")) == "melonds")
                                  ? ntr::Renderer::Software

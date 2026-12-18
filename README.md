@@ -56,9 +56,7 @@ and the game text: USA supports English, French and Spanish; Europe supports Eng
 German, Italian and Spanish. It starts from your system language, is saved as `language` in
 `settings.ini`, applies to the interface immediately, and takes effect for game text the next
 time the game starts. `KQ9E_UI_LANGUAGE=en|fr|de|it|es` (or `1`..`5`) overrides it for one run
-without saving, for screenshots and tests. The interface is being translated screen by screen:
-the console UI (home, Preferences, online rooms) is translated, and anything not yet
-translated stays English.
+without saving, for screenshots and tests. The interface is fully translated: console UI, desktop menus and Preferences, the Online window, the setup screen and filter names are available in English, French, German, Italian and Spanish, and follow the single Language setting immediately (game text takes effect on next start).
 
 If your dump fails these checks it is not one of the supported regional DSiWare releases,
 or it is encrypted in a form where its header cannot be read.
@@ -82,7 +80,7 @@ game/rom.nds           your ROM copy (the game's data is read from it)
 saves/kq9e.sav         your save
 saves/backups/         the last 10 save versions
 settings.ini           preferences
-logs/                  run logs beside the executable: the last 10 log-<pid>.txt
+logs/                  run logs beside the executable: the last 10 log-<pid>.log
                        files (one per running instance, truncated at start, each
                        capped at 2 MiB; the current run's file is never pruned)
                        and ntr-fatal.log (truncated at start when oversized);
@@ -97,7 +95,10 @@ not under `Program Files`.
 With `--data <dir>` on the command line, or when `RECOMPLAUNCHER_DATA` is set,
 everything the program creates goes into that folder instead (the program, its fonts
 and its bundled compiler stay where they are). The RecompLauncher manifest
-(`recomplauncher.json`) uses this.
+(`recomplauncher.json`) uses this. The run log is `logs/log-<pid>.log` (a `.log`,
+so RecompLauncher's crash reports pick it up automatically). The interface language
+is chosen in game (Preferences > General; region-filtered: USA English/French/Spanish,
+Europe all five) - the manifest does not list a language setting.
 
 **Updating from an earlier build.** The generated module embeds the SHA-1 and config id
 of the ROM it was built from (module ABI version 3), and the runtime checks them at

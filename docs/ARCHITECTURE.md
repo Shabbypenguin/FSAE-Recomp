@@ -232,7 +232,7 @@ for headings and Inconsolata for monospace, so the UI does not read Windows font
   `--mods-dir` (`--mods` is accepted too) remains the option for mods.
 - **Files beside the executable**: `game/kq9e_game.dll`, `game/rom.nds`, `game/manifest.ini`,
   `saves/kq9e.sav`, `saves/backups/`, `settings.ini`, `logs/` (the last 10
-  `log-<pid>.txt` files, each capped at 2 MiB and the current run's file never
+  `log-<pid>.log` files, each capped at 2 MiB and the current run's file never
   pruned, plus `ntr-fatal.log`, truncated at start when oversized;
   credential-style values and absolute paths in both logs are redacted), `mods/` (`kq9e/paths.cpp`,
   [README.md](../README.md)).

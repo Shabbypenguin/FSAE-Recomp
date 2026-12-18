@@ -24,7 +24,7 @@ initialization completed (it does not reach or exercise the setup screen). We
 therefore launch it under ``SDL_VIDEO_DRIVER=dummy`` / ``SDL_AUDIODRIVER=dummy``,
 poll stderr for the ``renderer: <name>`` line that ``app.cpp`` emits once the
 renderer exists (with a deadline), then terminate it and verify that it also
-wrote its startup line to ``logs/log-<pid>.txt`` and created ``settings.ini``.
+wrote its startup line to ``logs/log-<pid>.log`` and created ``settings.ini``.
 
 Usage
 -----
@@ -93,9 +93,9 @@ def main():
         env["SDL_VIDEODRIVER"] = "dummy"
 
         def find_log():
-            # Logs now live in the logs/ subfolder beside the exe (logs/log-<pid>.txt);
+            # Logs now live in the logs/ subfolder beside the exe (logs/log-<pid>.log);
             # keep the old root glob as a fallback for older builds.
-            cands = list((work / "logs").glob("log*.txt")) + list(work.glob("log*.txt"))
+            cands = list((work / "logs").glob("log*.log")) + list((work / "logs").glob("log*.txt")) + list(work.glob("log*.log")) + list(work.glob("log*.txt"))
             if not cands:
                 return work / "log.txt"
             return max(cands, key=lambda p: p.stat().st_mtime)

@@ -106,6 +106,6 @@ again instead of crashing.
   language/UI blocks are ignored by design.
 
 Note: A GUI desync banner (regions 1/3/5) was seen once in early beta, not reproduced since,
-including in recent real two-machine netplay testing. If it recurs, `logs/log-<pid>.txt`
+including in recent real two-machine netplay testing. If it recurs, `logs/log-<pid>.log`
 (one of the last 10 retained, each capped at 2 MiB) carries a desync report to
 capture the differing regions.

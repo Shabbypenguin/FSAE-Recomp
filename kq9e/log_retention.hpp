@@ -18,7 +18,7 @@ inline std::vector<std::string> select_log_files_to_prune(
     const std::vector<TimedLogFile>& files, const std::string& current_name, size_t keep_count = 10) {
     std::vector<TimedLogFile> candidates;
     for (const TimedLogFile& file : files) {
-        if (file.name.starts_with("log-") && file.name.ends_with(".txt"))
+        if (file.name.starts_with("log-") && file.name.ends_with(".log"))
             candidates.push_back(file);
     }
     std::sort(candidates.begin(), candidates.end(), [](const TimedLogFile& a, const TimedLogFile& b) {

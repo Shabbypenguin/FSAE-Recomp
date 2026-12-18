@@ -139,26 +139,26 @@ int main() {
         using Clock = std::filesystem::file_time_type;
         const Clock base_time{};
         const std::vector<kq9e::logs::TimedLogFile> files{
-            {"log-00.txt", base_time + std::chrono::hours(0)},
-            {"log-01.txt", base_time + std::chrono::hours(1)},
-            {"log-02.txt", base_time + std::chrono::hours(2)},
-            {"log-03.txt", base_time + std::chrono::hours(3)},
-            {"log-04.txt", base_time + std::chrono::hours(4)},
-            {"log-05.txt", base_time + std::chrono::hours(5)},
-            {"log-06.txt", base_time + std::chrono::hours(6)},
-            {"log-07.txt", base_time + std::chrono::hours(7)},
-            {"log-08.txt", base_time + std::chrono::hours(8)},
-            {"log-09.txt", base_time + std::chrono::hours(9)},
-            {"log-10.txt", base_time + std::chrono::hours(10)},
-            {"log-11.txt", base_time + std::chrono::hours(11)},
+            {"log-00.log", base_time + std::chrono::hours(0)},
+            {"log-01.log", base_time + std::chrono::hours(1)},
+            {"log-02.log", base_time + std::chrono::hours(2)},
+            {"log-03.log", base_time + std::chrono::hours(3)},
+            {"log-04.log", base_time + std::chrono::hours(4)},
+            {"log-05.log", base_time + std::chrono::hours(5)},
+            {"log-06.log", base_time + std::chrono::hours(6)},
+            {"log-07.log", base_time + std::chrono::hours(7)},
+            {"log-08.log", base_time + std::chrono::hours(8)},
+            {"log-09.log", base_time + std::chrono::hours(9)},
+            {"log-10.log", base_time + std::chrono::hours(10)},
+            {"log-11.log", base_time + std::chrono::hours(11)},
             {"ntr-fatal.log", base_time + std::chrono::hours(12)},
         };
-        CHECK(kq9e::logs::select_log_files_to_prune(files, "log-00.txt") ==
-              std::vector<std::string>{"log-01.txt"});
+        CHECK(kq9e::logs::select_log_files_to_prune(files, "log-00.log") ==
+              std::vector<std::string>{"log-01.log"});
         const std::vector<kq9e::logs::TimedLogFile> tied{
-            {"log-b.txt", base_time}, {"log-c.txt", base_time}, {"log-a.txt", base_time}};
-        CHECK(kq9e::logs::select_log_files_to_prune(tied, "log-c.txt", 1) ==
-              std::vector<std::string>{"log-b.txt"});
+            {"log-b.log", base_time}, {"log-c.log", base_time}, {"log-a.log", base_time}};
+        CHECK(kq9e::logs::select_log_files_to_prune(tied, "log-c.log", 1) ==
+              std::vector<std::string>{"log-b.log"});
     }
     write_text(path, "[keyboard]\nA = F1\n[gamepad]\nB = touchpad\n");
     const kq9e::Settings reserved_bindings = kq9e::load_settings(path);
