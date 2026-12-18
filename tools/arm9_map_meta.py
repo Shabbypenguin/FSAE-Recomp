@@ -255,12 +255,13 @@ def render_room_preview(workspace_dir, entry_name, meta, configs):
             tile_bytes = tile_bytes + b"\x00" * (32768 - len(tile_bytes))
         tile_bytes = tile_bytes[:32768]
     else:
+        # For 63x63 rooms (group >= 0), `meta_entry + 1` is the room map table.
+        # `meta_entry` itself is NOT an overlay layer for these rooms - drawing it
+        # on top (transparently) jumbles the preview. Use the single layer only.
         low_entry = meta_entry + 1
-        high_entry = meta_entry
         low_path = zelmap_dir / ("%04d.bin" % low_entry)
-        high_path = zelmap_dir / ("%04d.bin" % high_entry)
         low_bytes = low_path.read_bytes()
-        high_bytes = high_path.read_bytes() if high_path.is_file() else None
+        high_bytes = None
         tile_candidates = []
         for te in tile_entries:
             tp = zelmap_dir / ("%04d.bin" % te)
