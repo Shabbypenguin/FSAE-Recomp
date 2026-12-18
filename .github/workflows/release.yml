@@ -71,7 +71,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/FourSwordsRecomp-*-windows-x64.zip
+          path: |
+            dist/FourSwordsRecomp-*-windows-x64.zip
+            dist/FourSwordsModkit-*-windows-x64.exe
           if-no-files-found: error
 
   linux:

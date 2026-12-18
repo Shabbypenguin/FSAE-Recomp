@@ -113,7 +113,7 @@ This product uses a **native 2D renderer**.
 - [x] Eighteen tests are configured in the full Windows build (counted on Windows; 17 on Linux without the Windows-only `ui_smoke`), every configured test ROM-free, including `ui_smoke` (Windows), the `console_ui`, `update_check` and `tcc` tests, and the `melonds_patch` guard; the reduced `KQ9E_BUILD_GAME=OFF` build configures thirteen ([README.md](../README.md), [TESTING.md](testing/README.md))
 - [x] `tools/package.py windows` builds a zip with the program, compiler and licences
 - [x] `python tools/package.py linux` builds one self-contained portable Linux package in Docker, written out as a tar.gz and an AppImage (builds and passes 17/17 tests under xvfb in the build image; not boot-tested on hardware)
-- [x] `.github/workflows/release.yml` drafts a `v<ver>` release (tag matches `VERSION`) with the four assets (Windows zip, Linux tar.gz, Linux AppImage, PS5 FPKG) and `SHA256SUMS.txt`
+- [x] `.github/workflows/release.yml` drafts a `v<ver>` release (tag matches `VERSION`) with the five assets (Windows zip, standalone modkit exe, Linux tar.gz, Linux AppImage, PS5 FPKG) and `SHA256SUMS.txt`
 - [x] Package scan plus `tools/check_no_game_data.py` guard
 - [ ] Boot-verify the Linux packages on hardware and publish a draft release
 - [x] Update checker ([PACKAGING.md](PACKAGING.md)): one background GitHub releases check at

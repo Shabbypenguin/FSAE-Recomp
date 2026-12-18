@@ -401,6 +401,7 @@ The `ui_smoke` test (Windows only) runs `FourSwordsRecomp` under SDL's dummy vid
 Release assets (named from `VERSION`, `<ver>`):
 
 - `FourSwordsRecomp-<ver>-windows-x64.zip` (Windows x64)
+- `FourSwordsModkit-<ver>-windows-x64.exe` (Windows x64 modkit, also inside the Windows zip)
 - `FourSwordsRecomp-<ver>-linux-x64.tar.gz` (portable Linux x64)
 - `FourSwordsRecomp-<ver>-linux-x64.AppImage` (the same Linux build as a single file)
 - `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (PS5 FPKG, bare package)
@@ -423,7 +424,7 @@ escape (reproducibility is not guaranteed with it), not part of a release build.
 The PS5 FPKG is built from the assembled title output (`build/ps5/PPSA98002/dist/PPSA98002/`)
 with `fpkg-cli` (see [docs/PACKAGING.md](docs/PACKAGING.md)). GitHub Actions builds these
 assets (`.github/workflows/build.yml`); `release.yml` drafts a release for a `v<ver>` tag
-(tag must match `VERSION`) with the four assets and `SHA256SUMS.txt`.
+(tag must match `VERSION`) with the five assets and `SHA256SUMS.txt`.
 
 This project does not use upstream melonDS's CMake: `third_party/CMakeLists.txt`
 compiles an explicit source list that has no ARM JIT emitter and does not define

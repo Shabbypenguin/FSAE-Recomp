@@ -1,6 +1,7 @@
 # Status
 
 Version **0.6.0** (`VERSION`). Release assets (named from `VERSION`): `FourSwordsRecomp-<ver>-windows-x64.zip`,
+`FourSwordsModkit-<ver>-windows-x64.exe` (also inside the Windows zip),
 `FourSwordsRecomp-<ver>-linux-x64.tar.gz` and `FourSwordsRecomp-<ver>-linux-x64.AppImage` (one Linux build,
 shipped twice), and `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (PS5 FPKG). Every build starts in the
 controller-first Console UI; Preferences > General turns it off for the windowed desktop UI. Packages

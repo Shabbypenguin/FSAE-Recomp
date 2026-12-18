@@ -18,6 +18,7 @@ python tools/package.py linux --no-build                      # package the last
 Release assets (named from `VERSION`, `<ver>`):
 
 - `FourSwordsRecomp-<ver>-windows-x64.zip`
+- `FourSwordsModkit-<ver>-windows-x64.exe` (standalone modkit exe, also inside the Windows zip)
 - `FourSwordsRecomp-<ver>-linux-x64.tar.gz` (portable Linux build)
 - `FourSwordsRecomp-<ver>-linux-x64.AppImage` (the same build as a single file)
 - `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg` (bare FPKG, no zip)
@@ -35,7 +36,8 @@ version `PYINSTALLER_VERSION` in `tools/package.py`, into `build/pkg-modkit-exe`
 automatically, including with `--no-build`, if missing or outdated), `clang.exe`,
 `lld-link.exe`, `ld.lld.exe` and clang's own headers from an LLVM install, plus `LICENSE`,
 `NOTICE.md` and the licence texts, writes a `README.txt`, scans the stage for ROMs, saves
-and generated game code, and produces `dist/FourSwordsRecomp-<version>-windows-x64.zip`.
+and generated game code, and produces `dist/FourSwordsRecomp-<version>-windows-x64.zip` plus the
+standalone `dist/FourSwordsModkit-<version>-windows-x64.exe` (also inside the zip).
 
 The packager pins LLVM 22.1.8 and will download and SHA-256-check that release into a cache if `--llvm-dir`
 is not given. `--allow-llvm-version` is a development-only escape: it permits a locally installed LLVM of
@@ -82,7 +84,7 @@ The release workflow renames the produced package to `FourSwordsRecomp-<ver>-ps5
 `ps5/branding/keystone` is a generated placeholder (not a Sony key).
 
 `.github/workflows/build.yml` builds the platform packages. `.github/workflows/release.yml` runs on a
-`v<ver>` tag (the tag must match `VERSION`) and drafts a release with the four assets and
+`v<ver>` tag (the tag must match `VERSION`) and drafts a release with the five assets and
 `SHA256SUMS.txt`. Nothing is published until that draft is released manually.
 
 ## 1. Goal
@@ -210,8 +212,8 @@ Harkinian, sm64coopdx) is recorded in [RESEARCH.md](research/RESEARCH.md). No cu
 
 The workflow (`.github/workflows/release.yml`, on a `v<ver>` tag matching `VERSION`) builds the
 release assets, checks the Windows package holds no game data (`tools/package.py` scanning plus the
-guard), writes `SHA256SUMS.txt`, and creates a **draft** pre-release with the four assets (Windows
-zip, Linux tar.gz, Linux AppImage, PS5 FPKG). It never receives a ROM. Nothing is
+guard), writes `SHA256SUMS.txt`, and creates a **draft** pre-release with the five assets (Windows
+zip, standalone modkit exe, Linux tar.gz, Linux AppImage, PS5 FPKG). It never receives a ROM. Nothing is
 published until the draft is released manually.
 
 ## 7. Linux and Steam Deck work this implies
@@ -247,7 +249,7 @@ ImGui on SDL3's renderer and keeps its files beside the executable.
 4. Update check and banner: done (`kq9e/update_check.cpp`; notice only, nothing downloaded).
 5. Windows/Linux packages and draft-release workflow: implemented (`tools/package.py`,
    `.github/workflows/build.yml`, `.github/workflows/release.yml`); the Linux tar.gz and AppImage are experimental and
-   not boot-tested here. Release drafts attach the four assets + `SHA256SUMS.txt`.
+   not boot-tested here. Release drafts attach the five assets + `SHA256SUMS.txt`.
 6. PS5 title/FPKG: assembled by `ps5/build-title.sh` and packaged with `fpkg-cli` (beta;
    on-console setup/build flow in bring-up/testing).
 7. Copyright guard and package scan: done (`tools/check_no_game_data.py`, `tools/package.py scan`).

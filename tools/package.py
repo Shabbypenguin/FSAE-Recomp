@@ -414,6 +414,9 @@ def package_windows(args):
     stage.mkdir(parents=True)
     shutil.copy2(exe, stage / "FourSwordsRecomp.exe")
     shutil.copy2(modkit_exe, stage / "FourSwordsModkit.exe")
+    (ROOT / "dist").mkdir(parents=True, exist_ok=True)
+    modkit_out = ROOT / "dist" / f"FourSwordsModkit-{version}-windows-x64.exe"
+    shutil.copy2(modkit_exe, modkit_out)
     pdb = build_dir / "kq9e" / "FourSwordsRecomp.pdb"
     if pdb.exists() and args.with_pdb:
         shutil.copy2(pdb, stage / "FourSwordsRecomp.pdb")  # (alpha only: crash reports show source lines with it; excluded by default since beta)
@@ -433,6 +436,7 @@ def package_windows(args):
     out = ROOT / "dist" / f"FourSwordsRecomp-{version}-windows-x64.zip"
     zip_dir(stage, out)
     print(f"\n{out} ({out.stat().st_size / 1e6:.1f} MB)")
+    print(f"{modkit_out} ({modkit_out.stat().st_size / 1e6:.1f} MB)")
 
 
 IMAGE = "kq9e-linux-build"
