@@ -223,7 +223,7 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
         text(dl,body_font,small_size,notice_at,IM_COL32(240,215,131,255),notice.c_str());
         const ImVec2 notice_size(text_width(body_font,small_size,notice.c_str()),small_size);
         const ImVec2 notice_max(notice_at.x+notice_size.x,notice_at.y+notice_size.y);
-        const bool notice_hovered = ImGui::IsMouseHoveringRect(notice_at, notice_max);
+        const bool notice_hovered = ImGui::IsMouseHoveringRect(notice_at, notice_max, false);
         if (notice_hovered) dl->AddRect(notice_at, notice_max, IM_COL32(255,235,170,190));
         if (notice_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !update_url.empty())
             SDL_OpenURL(std::string(update_url).c_str());
@@ -427,7 +427,7 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
         text(dl,body,14*s,at,IM_COL32(240,215,131,255),notice.c_str());
         check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},body,14*s,at,notice.c_str());
         const ImVec2 hi(at.x+nw,at.y+14*s);
-        if(ImGui::IsMouseHoveringRect(at,hi)) {
+        if(ImGui::IsMouseHoveringRect(at,hi,false)) {
             dl->AddRect(at,hi,IM_COL32(255,235,170,190));
             if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)&&!update_url.empty())
                 SDL_OpenURL(std::string(update_url).c_str());
@@ -438,6 +438,7 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
     const float tab_ws[]={132*s,132*s,170*s,150*s};
     float total=0; for(float w:tab_ws) total+=w; total+=3*gap;
     float tx=o.x+(z.x-total)*.5f;
+    const ImVec2 mouse=ImGui::GetIO().MousePos;
     for(int i=0;i<4;++i) {
         const ImVec2 lo(tx,tab_y),hi(tx+tab_ws[i],tab_y+tab_h);
         const bool selected=state.tab==i;
@@ -446,7 +447,7 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
         const ImVec2 at=centered(lo,tab_ws[i],tab_h,tabs[i],title,15*s);
         text(dl,title,15*s,at,selected?IM_COL32(255,232,165,255):dark,tabs[i]);
         check_text(g_layout_stats,o,{o.x+z.x,o.y+z.y},title,15*s,at,tabs[i]);
-        if(ImGui::IsMouseHoveringRect(lo,hi)&&ImGui::IsMouseClicked(ImGuiMouseButton_Left)) state.tab=i;
+        if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)&&mouse.x>=lo.x&&mouse.x<=hi.x&&mouse.y>=lo.y&&mouse.y<=hi.y) state.tab=i;
         tx+=tab_ws[i]+gap;
     }
     const float px=o.x+48*s, py=o.y+170*s, pw=z.x-96*s, ph=z.y-286*s-bottom_inset;
@@ -458,7 +459,6 @@ PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
     const int row_end=std::min(int(rows.size()),state.scroll+visible);
     const float row_h=std::min(66*s,std::max(44*s,(ph-70*s)/float(std::max(1,row_end-state.scroll))));
     const float row_x=px+22*s,row_w=pw-44*s;
-    const ImVec2 mouse=ImGui::GetIO().MousePos;
     const ImVec2 md=ImGui::GetIO().MouseDelta;
     const bool moved=std::abs(md.x)>.1f||std::abs(md.y)>.1f;
     std::vector<ImVec4> row_bounds;
@@ -841,7 +841,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
         ImGui::SameLine(0,6.f*scale);
         const ImVec2 cap_at=ImGui::GetCursorScreenPos();
         draw->AddText(font_body(),caption_size,ImVec2(cap_at.x,cap_at.y+(size.y-cap_ts.y)*.5f),
-                      IM_COL32(239,225,185,255),caption);
+                      IM_COL32(76,58,34,255),caption);
         ImGui::Dummy(ImVec2(cap_ts.x,size.y));
         record();
     };
