@@ -132,6 +132,7 @@ def check_console_layout(outpath):
     if not report.is_file():
         return [f"console layout report missing: {report}"]
     values = {}
+    floats = {}
     for line in report.read_text(encoding="utf-8", errors="replace").splitlines():
         if "=" in line:
             key, value = line.split("=", 1)
@@ -140,12 +141,27 @@ def check_console_layout(outpath):
                     values[key] = int(value)
                 except ValueError:
                     pass
+            if key in ("panel_bottom", "hint_line"):
+                try:
+                    floats[key] = float(value)
+                except ValueError:
+                    pass
     missing = {"OVERLAP_COUNT", "text_outside_content", "outside_safe"} - values.keys()
     if missing:
         return [f"console layout report incomplete ({', '.join(sorted(missing))}): {report}"]
-    print(f"  layout: overlaps={values['OVERLAP_COUNT']} text_outside={values['text_outside_content']} outside_safe={values['outside_safe']}")
-    return [f"console layout failed: {report} ({key}={value})"
-            for key, value in values.items() if value != 0]
+    failures = [f"console layout failed: {report} ({key}={value})"
+                for key, value in values.items() if value != 0]
+    if "panel_bottom" in floats and "hint_line" in floats:
+        pb = floats["panel_bottom"]
+        hl = floats["hint_line"]
+        print(f"  layout: overlaps={values['OVERLAP_COUNT']} text_outside={values['text_outside_content']} "
+              f"outside_safe={values['outside_safe']} panel_bottom={pb:.1f} hint_line={hl:.1f}")
+        if pb > hl - 1:
+            failures.append(f"console setup panel crosses hint divider: {report} "
+                            f"(panel_bottom={pb:.1f} hint_line={hl:.1f})")
+    else:
+        print(f"  layout: overlaps={values['OVERLAP_COUNT']} text_outside={values['text_outside_content']} outside_safe={values['outside_safe']}")
+    return failures
 
 
 def main():

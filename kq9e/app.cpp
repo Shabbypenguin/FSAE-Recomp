@@ -4092,8 +4092,15 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
         const float panel_w = console_setup
             ? std::min(920.f * ui, std::max(1.f, vp->WorkSize.x - 48.f * ui))
             : std::min(540.f * ui, std::max(1.f, vp->WorkSize.x - 24.f * ui));
-        const float panel_h = std::max(1.f, std::min((console_setup ? 900.f : 620.f) * ui,
-                                  vp->WorkSize.y - (console_setup ? 144.f : 64.f) * ui));
+        float panel_h;
+        if (console_setup) {
+            const float s = std::max(0.25f, std::min(vp->Size.x / 1280.f, vp->Size.y / 800.f));
+            const float hint_bottom_offset = std::max(24.f * s, vp->Size.y * 0.05f);
+            const float line_offset = hint_bottom_offset + 39.f * s;
+            panel_h = std::max(1.f, std::min(900.f * ui, vp->Size.y - 2.f * (line_offset + 16.f * s)));
+        } else {
+            panel_h = std::max(1.f, std::min(620.f * ui, vp->WorkSize.y - 64.f * ui));
+        }
         if (console_setup) {
             ImDrawList* background = ImGui::GetBackgroundDrawList();
             kq9e::console_ui::draw_backdrop(background, vp->Pos, vp->Size,
@@ -4101,9 +4108,15 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
             kq9e::draw_compass_emblem(background,
                 ImVec2(vp->Pos.x + vp->Size.x * .5f, vp->Pos.y + 26.f * ui), 14.f * ui);
         }
-        ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f,
-                                       vp->WorkPos.y + vp->WorkSize.y * 0.5f),
-                                ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        if (console_setup) {
+            ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f,
+                                           vp->Pos.y + vp->Size.y * 0.5f),
+                                    ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        } else {
+            ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f,
+                                           vp->WorkPos.y + vp->WorkSize.y * 0.5f),
+                                    ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        }
         ImGui::SetNextWindowSize(ImVec2(panel_w, panel_h), ImGuiCond_Always);
         const bool first_setup_frame = !setup_window_focused;
         if (first_setup_frame) {
@@ -4516,6 +4529,14 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
                    << "OVERLAP_COUNT=" << overlaps << "\n"
                    << "text_outside_content=" << text_outside_content << "\n"
                    << "outside_safe=0\n";
+            if (console_setup) {
+                const float rs = std::max(0.25f, std::min(vp->Size.x / 1280.f, vp->Size.y / 800.f));
+                const float r_hint_bottom_offset = std::max(24.f * rs, vp->Size.y * 0.05f);
+                const float r_hint_line = vp->Pos.y + vp->Size.y - r_hint_bottom_offset - 39.f * rs;
+                const float r_panel_bottom = vp->Pos.y + vp->Size.y * 0.5f + panel_h * 0.5f;
+                report << "panel_bottom=" << r_panel_bottom << "\n"
+                       << "hint_line=" << r_hint_line << "\n";
+            }
         }
         ImGui::EndChild();
         if (console_setup) {
