@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cctype>
+#include <cstdint>
 #include <filesystem>
 
 namespace kq9e {
@@ -288,20 +289,83 @@ void heading_small_caps(const char* text, bool title) {
     ImVec2 pos = ImGui::GetCursorScreenPos();
     float x = pos.x;
     const float y = pos.y;
-    for (const char* p = text; *p; ++p) {
-        unsigned char c = static_cast<unsigned char>(*p);
-        const bool lower = std::islower(c) != 0;
-        ImFont* f = lower ? small : full;
-        const float size = f->FontSize;
-        char buf[2] = { static_cast<char>(lower ? std::toupper(c) : c), 0 };
-        if (c == ' ') {
+    for (const char* p = text; *p; ) {
+        // Decode one UTF-8 codepoint.
+        unsigned char b0 = static_cast<unsigned char>(*p);
+        uint32_t cp = b0;
+        int len = 1;
+        if (b0 < 0x80) {
+            cp = b0; len = 1;
+        } else if ((b0 & 0xE0) == 0xC0 && (static_cast<unsigned char>(p[1]) & 0xC0) == 0x80) {
+            cp = (b0 & 0x1F);
+            cp = (cp << 6) | (static_cast<unsigned char>(p[1]) & 0x3F);
+            len = 2;
+        } else if ((b0 & 0xF0) == 0xE0 && (static_cast<unsigned char>(p[1]) & 0xC0) == 0x80 &&
+                   (static_cast<unsigned char>(p[2]) & 0xC0) == 0x80) {
+            cp = (b0 & 0x0F);
+            cp = (cp << 6) | (static_cast<unsigned char>(p[1]) & 0x3F);
+            cp = (cp << 6) | (static_cast<unsigned char>(p[2]) & 0x3F);
+            len = 3;
+        } else if ((b0 & 0xF8) == 0xF0 && (static_cast<unsigned char>(p[1]) & 0xC0) == 0x80 &&
+                   (static_cast<unsigned char>(p[2]) & 0xC0) == 0x80 && (static_cast<unsigned char>(p[3]) & 0xC0) == 0x80) {
+            cp = (b0 & 0x07);
+            cp = (cp << 6) | (static_cast<unsigned char>(p[1]) & 0x3F);
+            cp = (cp << 6) | (static_cast<unsigned char>(p[2]) & 0x3F);
+            cp = (cp << 6) | (static_cast<unsigned char>(p[3]) & 0x3F);
+            len = 4;
+        } else {
+            cp = b0; len = 1;
+        }
+
+        if (cp == 0x20) {  // space
             x += full_size * 0.35f;
+            p += len;
             continue;
         }
+
+        // Decide whether this is a lowercase letter that becomes small caps, and the codepoint
+        // to actually render (uppercase counterpart for lowercase letters).
+        bool lower = false;
+        uint32_t render_cp = cp;
+        if (cp >= 'a' && cp <= 'z') {
+            lower = true; render_cp = cp - 32;
+        } else if (cp >= 0x00E0 && cp <= 0x00FF && cp != 0x00F7) {
+            if (cp == 0x00DF) {  // ß: no simple uppercase; render as-is in the full font
+                lower = false; render_cp = cp;
+            } else {
+                lower = true; render_cp = cp - 0x20;
+            }
+        }
+        // everything else (ASCII uppercase, Latin-1 uppercase, symbols, ß, ×, ÷) renders as-is in full font
+
+        ImFont* f = lower ? small : full;
+        const float size = f->FontSize;
+
+        // Encode render_cp as UTF-8 into buf.
+        char buf[8];
+        int n = 0;
+        if (render_cp < 0x80) {
+            buf[n++] = static_cast<char>(render_cp);
+        } else if (render_cp < 0x800) {
+            buf[n++] = static_cast<char>(0xC0 | (render_cp >> 6));
+            buf[n++] = static_cast<char>(0x80 | (render_cp & 0x3F));
+        } else if (render_cp < 0x10000) {
+            buf[n++] = static_cast<char>(0xE0 | (render_cp >> 12));
+            buf[n++] = static_cast<char>(0x80 | ((render_cp >> 6) & 0x3F));
+            buf[n++] = static_cast<char>(0x80 | (render_cp & 0x3F));
+        } else {
+            buf[n++] = static_cast<char>(0xF0 | (render_cp >> 18));
+            buf[n++] = static_cast<char>(0x80 | ((render_cp >> 12) & 0x3F));
+            buf[n++] = static_cast<char>(0x80 | ((render_cp >> 6) & 0x3F));
+            buf[n++] = static_cast<char>(0x80 | (render_cp & 0x3F));
+        }
+        buf[n] = 0;
+
         ImVec2 ts = f->CalcTextSizeA(size, FLT_MAX, 0.0f, buf);
         const float ypos = lower ? y + (full_size - size) : y;
         dl->AddText(f, size, ImVec2(x, ypos), IM_COL32(0xE2, 0xC1, 0x63, 255), buf);
         x += ts.x;
+        p += len;
     }
     const float rule_start = x + 8.f * ui;
     const float rule_end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
@@ -384,9 +448,15 @@ bool begin_themed_window(const char* id, const char* title, bool* open,
     if (title_tag) {
         float title_w = kq9e::font_title()->CalcTextSizeA(title_font_size, FLT_MAX, 0.0f, title).x;
         const float tag_font_size = kq9e::font_mono()->FontSize;
-        const float tag_y = wpos.y + (title_h - tag_font_size) * 0.5f;
-        dl->AddText(kq9e::font_mono(), tag_font_size, ImVec2(wpos.x + 34.f * ui + title_w + 8.f * ui, tag_y),
-                    IM_COL32(0x93, 0x8D, 0x7A, 255), title_tag);
+        const float tag_w = kq9e::font_mono()->CalcTextSizeA(tag_font_size, FLT_MAX, 0.0f, title_tag).x;
+        const float tag_x = wpos.x + 34.f * ui + title_w + 8.f * ui;
+        // Only render the tag when it fits before the close button, so long translations
+        // don't clip it into the title bar.
+        if (tag_x + tag_w <= wpos.x + wsz.x - close_sz - 4.f * ui) {
+            const float tag_y = wpos.y + (title_h - tag_font_size) * 0.5f;
+            dl->AddText(kq9e::font_mono(), tag_font_size, ImVec2(tag_x, tag_y),
+                        IM_COL32(0x93, 0x8D, 0x7A, 255), title_tag);
+        }
     }
     ImGui::SetCursorPos(ImVec2(ImGui::GetStyle().WindowPadding.x, title_h + ImGui::GetStyle().WindowPadding.y));
 

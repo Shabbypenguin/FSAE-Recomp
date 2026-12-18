@@ -2321,7 +2321,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.f * ui, 6.f * ui));
                 if (ImGui::BeginChild("##sl", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
                     ImDrawList* cdl = ImGui::GetWindowDrawList();
-                    kq9e::heading_small_caps("Screen Layout");
+                    kq9e::heading_small_caps(kq9e::tr("Screen Layout"));
                     if (ImGui::BeginTable("layouts", 2, ImGuiTableFlags_SizingStretchSame)) {
                         ImGui::TableSetupColumn("##c0", ImGuiTableColumnFlags_WidthStretch);
                         ImGui::TableSetupColumn("##c1", ImGuiTableColumnFlags_WidthStretch);
@@ -2416,7 +2416,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f * ui, 8.f * ui));
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.f * ui, 6.f * ui));
                 if (ImGui::BeginChild("##ws", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
-                    kq9e::heading_small_caps("Window & Scaling");
+                    kq9e::heading_small_caps(kq9e::tr("Window & Scaling"));
                     changed |= ImGui::Checkbox(kq9e::tr("Fullscreen (F11)"), &settings.fullscreen);
                     float _fs_w = ImGui::CalcTextSize("Fullscreen (F11)").x + ImGui::GetStyle().FramePadding.x * 2.f + 28.f * ui +
                                   ImGui::CalcTextSize("Whole-number scaling only (sharpest)").x + ImGui::GetStyle().FramePadding.x * 2.f;
@@ -2434,7 +2434,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f * ui, 8.f * ui));
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.f * ui, 6.f * ui));
                 if (ImGui::BeginChild("##sf", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
-                    kq9e::heading_small_caps("Screen Filter & Handheld Shaders");
+                    kq9e::heading_small_caps(kq9e::tr("Screen Filter & Handheld Shaders"));
                     if (filters.available()) {
                         int f = settings.filter;
                         float filter_w = ImGui::CalcTextSize(kq9e::filter_name(kq9e::ScreenFilter(f))).x + em * 4.f;
@@ -2498,7 +2498,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f * ui, 8.f * ui));
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.f * ui, 6.f * ui));
                 if (ImGui::BeginChild("##audio", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
-                    kq9e::heading_small_caps("Master Output");
+                    kq9e::heading_small_caps(kq9e::tr("Master Output"));
                     if (ImGui::BeginTable("audio_gains", 2, ImGuiTableFlags_SizingFixedFit)) {
                         ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, em * 11.5f);
                         ImGui::TableSetupColumn("Gain", ImGuiTableColumnFlags_WidthStretch);
@@ -2561,7 +2561,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     }
                     record_item("Netplay name field");
                     ImGui::Dummy(ImVec2(0,8.f*ui));
-                    kq9e::heading_small_caps("Menu Behaviour");
+                    kq9e::heading_small_caps(kq9e::tr("Menu Behaviour"));
                     changed |= ImGui::Checkbox(kq9e::tr("Pause the game while menus are open"), &settings.pause_in_menus);
                     ImGui::PushTextWrapPos(0.f);
                     ImGui::TextDisabled("%s", kq9e::tr("While a window, dropdown or file dialog is open, the game waits (not online)."));
@@ -2598,7 +2598,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         record_item("Restart now button");
                     }
                     ImGui::Dummy(ImVec2(0, 10.f * ui));
-                    kq9e::heading_small_caps("Online Play");
+                    kq9e::heading_small_caps(kq9e::tr("Online Play"));
                     {
                         if (ImGui::Checkbox(kq9e::tr("Allow direct connections"), &settings.direct)) {
                             kq9e::net::set_direct(settings.direct);
@@ -2680,7 +2680,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                 kq9e::pad_family_name(kq9e::pad_family(SDL_GetGamepadType(p))));
         }
         { ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]); ImGui::TextWrapped("%s", kq9e::tr("Touch screen: the mouse on the bottom screen, or a PS4/PS5 touchpad (slide to aim, press to touch).")); ImGui::PopStyleColor(); }
-        kq9e::heading_small_caps("Hotkeys");
+        kq9e::heading_small_caps(kq9e::tr("Hotkeys"));
         if (ImGui::BeginTable("hotkeys", 2)) {
             ImGui::TableSetupColumn("key", ImGuiTableColumnFlags_WidthFixed, em * 6);
             const std::string swap = swap_hint();

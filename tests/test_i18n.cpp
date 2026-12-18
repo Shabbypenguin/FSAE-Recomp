@@ -4,6 +4,7 @@
 #include "i18n_common.hpp"   // registers the shared table
 #include "i18n_console.hpp"  // registers the console UI table
 #include "i18n_app.hpp"      // registers the desktop app table
+#include "i18n_online.hpp"   // registers the online UI table
 
 #include <algorithm>
 #include <cstdio>

@@ -87,9 +87,7 @@ inline const Translation kTable[] = {
 
     // Seat table. The "#", "%d ms" and "%d/4" cells are numbers and stay as they are; "Host", "direct"
     // and "relay" come from i18n_console.hpp.
-    {"Player", "Joueur", "Spieler", "Giocatore", "Jugador"},
     {"Ping", "Ping", "Ping", "Ping", "Ping"},
-    {"Link", "Lien", "Pfad", "Link", "Enlace"},
     {"(you)", "(vous)", "(du)", "(tu)", "(tú)"},
     {"away", "absent", "weg", "assente", "ausente"},
     {" [mod mismatch]", " [mods différents]", " [Mod-Konflikt]", " [mod diverse]", " [mods distintos]"},

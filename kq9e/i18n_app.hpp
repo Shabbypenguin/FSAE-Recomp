@@ -169,6 +169,13 @@ inline const Translation kTable[] = {
     {"Whole-number scaling only", "Mise à l'échelle entière uniquement", "Nur ganzzahlige Skalierung", "Solo scala intera", "Solo escala entera"},
     {"Whole-number scaling only (sharpest)", "Mise à l'échelle entière uniquement (le plus net)", "Nur ganzzahlige Skalierung (schärfste)", "Solo scala intera (più nitida)", "Solo escala entera (más nítida)"},
     {"Writing the game's code", "Écriture du code du jeu", "Schreibe den Spielcode", "Scrittura del codice del gioco", "Escribiendo el código del juego"},
+    {"Hotkeys", "Raccourcis clavier", "Tastenkürzel", "Tasti rapidi", "Atajos de teclado"},
+    {"Master Output", "Sortie principale", "Hauptausgang", "Uscita principale", "Salida principal"},
+    {"Menu Behaviour", "Comportement du menu", "Menüverhalten", "Comportamento del menu", "Comportamiento del menú"},
+    {"Online Play", "Jeu en ligne", "Online-Spiel", "Gioco online", "Juego en línea"},
+    {"Screen Filter & Handheld Shaders", "Filtre d'écran et shaders portables", "Bildschirmfilter & Handheld-Shader", "Filtro schermo e shader portatili", "Filtro de pantalla y shaders portátiles"},
+    {"Screen Layout", "Disposition de l'écran", "Bildschirmlayout", "Disposizione dello schermo", "Disposición de la pantalla"},
+    {"Window & Scaling", "Fenêtre et mise à l'échelle", "Fenster & Skalierung", "Finestra e scala", "Ventana y escala"},
     {"the recompiled game could not be loaded (delete the game folder to run setup again)", "le jeu recompilé n'a pas pu être chargé (supprimez le dossier game pour relancer la configuration)", "das recompilierte Spiel konnte nicht geladen werden (lösche den game-Ordner, um das Setup erneut auszuführen)", "il gioco ricompilato non ha potuto essere caricato (elimina la cartella game per rieseguire il setup)", "no se pudo cargar el juego recompilado (borra la carpeta game para volver a ejecutar la configuración)"},
 };
 
