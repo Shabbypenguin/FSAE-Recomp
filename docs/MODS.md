@@ -48,9 +48,10 @@ The fastest way to make a mod is to let `modkit` unpack your own dump into an ed
 workspace, edit only the files you want, and build a per-entry mod folder from the diff.
 The Windows release package ships `FourSwordsModkit.exe` next to `FourSwordsRecomp.exe` (built
 with PyInstaller, pinned version in `tools/package.py`); it needs no Python install.
-Double-clicking `FourSwordsModkit.exe` (no arguments) opens a small window that walks
-through the same steps: extract your ROM into a workspace, open the `edit/` folder, and
-build a mod. The commands below are the scripting/CLI form and stay available unchanged.
+Double-clicking `FourSwordsModkit.exe` (no arguments) — or, from a source tree,
+`python tools/modkit.py gui` — opens a small window that walks through the same steps:
+extract your ROM into a workspace, open the `edit/` folder, and build a mod. The commands
+below are the scripting/CLI form and stay available unchanged.
 
 From a source tree, use `python tools/modkit.py` (or build the exe with
 `tools/build_modkit_exe.ps1`).
@@ -87,6 +88,36 @@ What gets converted for editing:
 | `zeldat.bin` palette chunks (entries `0000..0145`, BGR555) | `edit/palettes/zeldat.bin/<entry>.json` (`#rrggbb` colour lists) |
 | `zeldat.bin` tile chunks (entries `0146..0658` except `0638`/`0639`) and `zeldat_us_*.bin` (all entries) | `edit/tilesheets/<file>/<entry>.png` (4bpp, 16 tiles/row, indexed PNG whose palette index == colour index) |
 | Top-level NitroFS files with no converter (`knife_sound.bin`, `pat.bin`, ...) | `edit/raw/<file>` |
+
+### Editing dialogue and text
+
+Each `.kmsg` file becomes `edit/text/<file>.json`: a `format`/`version`/`unk`
+header plus `entries`, one per message slot. Each entry is
+`{"id": <slot>, "strings": {...}}`, where `strings` maps a language slot to
+that message's text. Slot keys are `jp` (slot 0, UTF-16LE), `en_us`, `en_eu`,
+`de`, `fr_eu`, `fr_us`, `es_eu`, `es_us`, `it` and `unused9`; only slots
+present in your dump appear. Edit the string values, keep every `id` and the
+header fields as they are — adding, removing or duplicating an `id` aborts
+the build — and save as UTF-8.
+
+Strings carry inline tags the game understands; keep them where they are:
+
+- `{nl}` line break, `{page}` page break, `{end}` end marker
+- `{wait:N}` pause, `{pause:N}` delay/speed, `{color:N}` text colour
+- `{choice}` … `{/choice}` choice block
+- `{ruby:...}` … `{/ruby}` ruby text (slot 0 `jp` only)
+- `{cmd:N[:a,b,...]}` any other raw command, passed through verbatim
+
+A literal brace is written doubled: `{{` or `}}`.
+
+`build` diffs the JSON against the original and writes only the changed
+strings to `entries/<kmsg>/patch.json`, one `{"id": ..., "strings": {...}}`
+per changed message. At startup the runtime re-encodes those strings and
+rebuilds the whole `.kmsg` table with fresh offsets, so a string may be
+longer or shorter than the original — the patcher has no length cap (whether
+the text box fits it is a rendering question, not a file-format one), and
+clearing a string to empty drops that language's text. GUI and CLI builds
+produce the same `patch.json`.
 
 The terrain preview PNG is now the composed room art: a 16 px/metatile render built
 from the ARM9-derived map metadata (cfg -> tileset group + 2x2 metatile tables +

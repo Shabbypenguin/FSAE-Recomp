@@ -498,7 +498,7 @@ The easiest route is the modkit workspace tool: double-click `FourSwordsModkit.e
 | `tests/` | Unit tests |
 | `docs/` | [Documentation index](docs/README.md): guides, testing procedures and measured notes |
 | `ps5/` | PS5 title build script, SDL3 shim and branding/packaging helpers |
-| `third_party/` | melonDS (vendored snapshot, patched at configure time), SDL3 (fetched at configure time from GitHub), Dear ImGui, TinyCC |
+| `third_party/` | melonDS (vendored snapshot, patched at configure time), SDL3 (fetched at configure time from GitHub), Dear ImGui, TinyCC, rl-achievements (RetroAchievements SDK with rcheevos/cJSON), puff (inflate for zipped dumps) |
 
 ## Contributing
 
