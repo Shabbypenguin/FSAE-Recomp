@@ -176,6 +176,6 @@ add_custom_command(TARGET FourSwordsRecomp POST_BUILD
 
 # Developer tool (Linux): screen filters drawn offscreen into image files.
 if(NOT WIN32)
-  add_executable(filter-preview tools/filter_preview.cpp screen_filter.cpp)
+  add_executable(filter-preview tools/filter_preview.cpp screen_filter.cpp i18n.cpp)
   target_link_libraries(filter-preview PRIVATE SDL3::SDL3-static)
 endif()
