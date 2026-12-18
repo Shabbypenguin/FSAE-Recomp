@@ -231,6 +231,7 @@ def main():
         from PIL import Image, ImageDraw
         for scene, refname in ONLINE_REFERENCES.items():
             cap_path = outdir / "{}_scale2.png".format(scene)
+            # Local-only reference PNGs (untracked); missing refs are skipped.
             ref_path = root / "design" / "png" / refname
             if not cap_path.is_file() or not ref_path.is_file():
                 print("missing comparison input: " + str(cap_path if not cap_path.is_file() else ref_path), file=sys.stderr)

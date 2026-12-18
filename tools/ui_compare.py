@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare scale-2 UI captures against the design reference PNGs."""
+"""Compare scale-2 UI captures against local reference PNGs (optional; see --ref-dir)."""
 
 import argparse
 import sys
@@ -35,6 +35,8 @@ def main():
 
     root = Path(__file__).resolve().parent.parent
     capdir = Path(args.capture_dir)
+    # References are a local-only, untracked aid; when absent the tool
+    # falls back to copying the capture alone (below).
     refdir = Path(args.ref_dir) if args.ref_dir else (root / "design" / "png")
     outdir = Path(args.out_dir) if args.out_dir else capdir
     outdir.mkdir(parents=True, exist_ok=True)

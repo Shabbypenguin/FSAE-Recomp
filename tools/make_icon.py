@@ -16,7 +16,7 @@ RES = ROOT / "kq9e" / "res"
 
 SIZES = [16, 24, 32, 48, 64, 128, 256]
 
-# Four-crystal compass emblem (16x16 viewBox) from design/preferences-comp.html.
+# Four-crystal compass emblem (16x16 viewBox) from the preferences mockup.
 POLYS = [
     ([(8, 1), (11, 6), (8, 8), (5, 6)], "#38a856"),   # north, green
     ([(15, 8), (10, 11), (8, 8), (10, 5)], "#cf443c"),  # east, red
