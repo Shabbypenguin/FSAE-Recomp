@@ -77,5 +77,22 @@ void set_hold(bool hold);
 std::vector<Notice> drain_notices();
 std::vector<Achievement> list();
 
+// Map a RetroAchievements logical ("queried") address to a real console address.
+// Returns false for out-of-range addresses. On success, `available` is the number
+// of bytes remaining in that region from `logical`.
+inline bool map_logical_address(uint32_t logical, uint32_t& real, uint32_t& available) {
+    if (logical < 0x01000000u) {
+        real = 0x02000000u + logical;
+        available = 0x01000000u - logical;
+        return true;
+    }
+    if (logical >= 0x01000000u && logical < 0x01004000u) {
+        real = 0x0E000000u + (logical - 0x01000000u);
+        available = 0x01004000u - logical;
+        return true;
+    }
+    return false;
+}
+
 }  // namespace ra
 }  // namespace kq9e

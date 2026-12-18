@@ -352,9 +352,14 @@ bool supported_dump(const std::vector<uint8_t>& bytes) {
 
 std::vector<uint8_t> read_rom_source(const fs::path& rom_source, std::string& error) {
     error.clear();
+    std::string ext = lower_ext(rom_source);
+    if (ext == ".zip") {
+        std::error_code ec;
+        auto sz = fs::file_size(rom_source, ec);
+        if (!ec && sz > 64u * 1024u * 1024u) { error = "ZIP archive too large."; return {}; }
+    }
     std::vector<uint8_t> data = read_all(rom_source);
     if (data.empty()) { error = "Cannot read " + path_to_utf8(rom_source) + "."; return {}; }
-    std::string ext = lower_ext(rom_source);
     if (ext != ".zip") return data;
     std::vector<kq9e::ZipEntry> entries;
     if (const std::string zerr = kq9e::zip_extract_all(data, entries); !zerr.empty()) { error = zerr; return {}; }

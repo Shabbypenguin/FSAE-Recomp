@@ -13,6 +13,7 @@ inline const Translation kTable[] = {
     {"Username", "Nom d'utilisateur", "Benutzername", "Nome utente", "Nombre de usuario"},
     {"Sign In", "Se connecter", "Anmelden", "Accedi", "Iniciar sesión"},
     {"Signed in as %s", "Connecté en tant que %s", "Angemeldet als %s", "Accesso effettuato come %s", "Sesión iniciada como %s"},
+    {"Signed in as", "Connecté en tant que", "Angemeldet als", "Accesso effettuato come", "Sesión iniciada como"},
     {"Sign Out", "Se déconnecter", "Abmelden", "Esci", "Cerrar sesión"},
     {"Casual mode (softcore)", "Mode décontracté (softcore)", "Freizeitmodus (Softcore)", "Modalità casual (softcore)", "Modo casual (softcore)"},
     {"Achievements...", "Succès...", "Erfolge...", "Obiettivi...", "Logros..."},

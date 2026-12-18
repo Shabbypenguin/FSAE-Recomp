@@ -229,6 +229,7 @@ uint32_t crc32_calc(const uint8_t* data, size_t size) {
 }
 
 constexpr size_t kMaxEntryBytes = 32u * 1024u * 1024u;
+constexpr size_t kMaxTotalBytes = 64u * 1024u * 1024u;
 constexpr size_t kMaxEntries = 10000;
 }  // namespace
 
@@ -238,24 +239,38 @@ std::string zip_extract_all(const std::vector<uint8_t>& archive, std::vector<Zip
 
     // Find End of Central Directory record.
     size_t eocd = (size_t)-1;
-    const size_t search_start = archive.size() >= 65557 ? archive.size() - 65557 : 0;
-    for (size_t i = archive.size(); i-- > search_start; ) {
-        if (i + 4 <= archive.size() && le32(archive.data() + i) == 0x06054b50u) { eocd = i; break; }
+    size_t lo = (archive.size() >= 22 + 65535) ? (archive.size() - 22 - 65535) : 0;
+    for (size_t i = archive.size() - 22; ; --i) {
+        if (le32(archive.data() + i) == 0x06054b50u) {
+            const uint16_t clen = le16(archive.data() + i + 20);
+            if ((size_t)i + 22 + clen <= archive.size()) { eocd = i; break; }
+        }
+        if (i == lo) break;
     }
     if (eocd == (size_t)-1) return "Not a ZIP archive.";
 
+    const uint16_t disk_num = le16(archive.data() + eocd + 4);
+    const uint16_t cd_disk = le16(archive.data() + eocd + 6);
+    const uint16_t entries_on_disk = le16(archive.data() + eocd + 8);
     const uint16_t num_entries = le16(archive.data() + eocd + 10);
     const uint32_t cd_size = le32(archive.data() + eocd + 12);
     const uint32_t cd_off = le32(archive.data() + eocd + 16);
-    if (num_entries == 0xFFFFu || cd_off == 0xFFFFFFFFu) return "ZIP64 is not supported.";
+    const uint16_t comment_len = le16(archive.data() + eocd + 20);
+    if (disk_num != 0 || cd_disk != 0) return "ZIP multi-disk archives are not supported.";
+    if (entries_on_disk != num_entries) return "ZIP central directory is damaged.";
+    if (num_entries == 0xFFFFu || cd_off == 0xFFFFFFFFu || cd_size == 0xFFFFFFFFu) return "ZIP64 is not supported.";
     if (num_entries > kMaxEntries) return "Too many entries in ZIP archive.";
     if ((size_t)cd_off + cd_size > archive.size()) return "ZIP central directory is damaged.";
+    if ((size_t)cd_off + cd_size > eocd) return "ZIP central directory is damaged.";
+    if ((size_t)eocd + 22 + comment_len > archive.size()) return "ZIP central directory is damaged.";
 
     struct Meta { std::string name; uint16_t method; uint32_t crc; uint64_t csize; uint64_t usize; uint32_t local_off; bool is_dir; };
     std::vector<Meta> metas;
     metas.reserve(num_entries);
     size_t pos = cd_off;
+    uint64_t total_declared = 0;
     for (uint16_t i = 0; i < num_entries; ++i) {
+        if (pos + 46 > cd_off + cd_size) return "ZIP central directory is damaged.";
         if (pos + 46 > archive.size()) return "ZIP central directory is damaged.";
         if (le32(archive.data() + pos) != 0x02014b50u) return "ZIP central directory is damaged.";
         const uint16_t flags = le16(archive.data() + pos + 8);
@@ -269,20 +284,31 @@ std::string zip_extract_all(const std::vector<uint8_t>& archive, std::vector<Zip
         const uint32_t local_off = le32(archive.data() + pos + 42);
         if (flags & 0x1u) return "Encrypted ZIP entries are not supported.";
         if (name_len == 0) return "ZIP entry has no name.";
+        if (pos + 46 + name_len + extra_len + comment_len > cd_off + cd_size) return "ZIP central directory is damaged.";
         if (pos + 46 + name_len + extra_len + comment_len > archive.size()) return "ZIP central directory is damaged.";
         std::string name(reinterpret_cast<const char*>(archive.data() + pos + 46), name_len);
-        // strip trailing slash handling
+        if (name.find('\0') != std::string::npos) return "ZIP entry name is invalid.";
         bool is_dir = (!name.empty() && name.back() == '/');
+        if (method != 0 && method != 8) return "Unsupported ZIP compression method.";
         if (usize > kMaxEntryBytes) return "ZIP entry too large.";
-        if (local_off >= archive.size()) return "ZIP local header is damaged.";
+        if (method == 0 && (uint64_t)csize != (uint64_t)usize) return "ZIP entry size mismatch.";
+        if (!is_dir) {
+            if (total_declared + usize > kMaxTotalBytes) return "ZIP archive too large.";
+            total_declared += usize;
+        }
+        if (local_off >= (uint32_t)archive.size()) return "ZIP local header is damaged.";
+        // reject local_off pointing into central directory
+        if ((size_t)local_off >= cd_off && (size_t)local_off < cd_off + cd_size) return "ZIP local header is damaged.";
         Meta m{name, method, crc, csize, usize, local_off, is_dir};
         metas.push_back(m);
         pos += 46 + name_len + extra_len + comment_len;
+        if (pos > cd_off + cd_size) return "ZIP central directory is damaged.";
     }
 
+    size_t cumulative = 0;
     for (const auto& m : metas) {
         // read local header
-        if (m.local_off + 30 > archive.size()) return "ZIP local header is damaged.";
+        if ((size_t)m.local_off + 30 > archive.size()) return "ZIP local header is damaged.";
         if (le32(archive.data() + m.local_off) != 0x04034b50u) return "ZIP local header is damaged.";
         const uint16_t lflags = le16(archive.data() + m.local_off + 6);
         const uint16_t lmethod = le16(archive.data() + m.local_off + 8);
@@ -291,6 +317,8 @@ std::string zip_extract_all(const std::vector<uint8_t>& archive, std::vector<Zip
         if (lflags & 0x1u) return "Encrypted ZIP entries are not supported.";
         if (lmethod != m.method) return "ZIP entry method mismatch.";
         size_t data_off = (size_t)m.local_off + 30 + lname_len + lextra_len;
+        if (data_off > archive.size()) return "ZIP entry data is damaged.";
+        if (m.csize > archive.size() - data_off) return "ZIP entry data is damaged.";
         if (data_off + m.csize > archive.size()) return "ZIP entry data is damaged.";
 
         ZipEntry e;
@@ -298,7 +326,12 @@ std::string zip_extract_all(const std::vector<uint8_t>& archive, std::vector<Zip
         e.is_dir = m.is_dir;
         if (m.is_dir) { out.push_back(e); continue; }
 
+        if (cumulative + (size_t)m.usize > kMaxTotalBytes) return "ZIP archive too large.";
+        cumulative += (size_t)m.usize;
+
         if (m.method == 0) {
+            if (m.csize != m.usize) return "ZIP entry size mismatch.";
+            if (m.usize > kMaxEntryBytes) return "ZIP entry too large.";
             e.data.assign(archive.data() + data_off, archive.data() + data_off + m.csize);
         } else if (m.method == 8) {
             if (m.usize > kMaxEntryBytes) return "ZIP entry too large.";
@@ -314,10 +347,8 @@ std::string zip_extract_all(const std::vector<uint8_t>& archive, std::vector<Zip
             return "Unsupported ZIP compression method.";
         }
 
-        if (m.usize > 0 && m.crc != 0) {
-            uint32_t c = crc32_calc(e.data.data(), e.data.size());
-            if (c != m.crc) return "ZIP entry CRC mismatch.";
-        }
+        uint32_t c = crc32_calc(e.data.data(), e.data.size());
+        if (c != m.crc) return "ZIP entry CRC mismatch.";
         out.push_back(std::move(e));
     }
     return {};

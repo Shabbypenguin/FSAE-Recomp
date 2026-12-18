@@ -52,18 +52,19 @@ int main(int argc, char** argv) {
     auto good=fixture();
     const auto good_err=kq9e::cia_extract_rom(good,out,3,3);
     if(!good_err.empty()) std::fprintf(stderr,"%s\n",good_err.c_str());
-    assert(good_err.empty());
-    assert((out==std::vector<uint8_t>{'a','b','c'}));
+    if(!good_err.empty()){std::fprintf(stderr,"good_err not empty\n");return 1;}
+    if(!(out==std::vector<uint8_t>{'a','b','c'})){std::fprintf(stderr,"out mismatch\n");return 2;}
     auto damaged=good; damaged[damaged.size()-64]^=1;
-    assert(kq9e::cia_extract_rom(damaged,out,3,3)=="This CIA is damaged.");
+    if(!(kq9e::cia_extract_rom(damaged,out,3,3)=="This CIA is damaged.")){std::fprintf(stderr,"damaged mismatch\n");return 3;}
     auto encrypted=fixture(true);
-    assert(kq9e::cia_extract_rom(encrypted,out,3,3).find("content is encrypted")!=std::string::npos);
+    if(!(kq9e::cia_extract_rom(encrypted,out,3,3).find("content is encrypted")!=std::string::npos)){std::fprintf(stderr,"encrypted mismatch\n");return 4;}
     auto truncated=good; truncated.pop_back();
-    assert(!kq9e::cia_extract_rom(truncated,out,3,3).empty());
+    if(kq9e::cia_extract_rom(truncated,out,3,3).empty()){std::fprintf(stderr,"truncated accepted\n");return 5;}
     auto oversized=good; put32(oversized,8,0xffffffff);
-    assert(!kq9e::cia_extract_rom(oversized,out,3,3).empty());
+    if(kq9e::cia_extract_rom(oversized,out,3,3).empty()){std::fprintf(stderr,"oversized accepted\n");return 6;}
     auto overflow=good; put64(overflow,24,UINT64_MAX);
-    assert(!kq9e::cia_extract_rom(overflow,out,3,3).empty());
+    if(kq9e::cia_extract_rom(overflow,out,3,3).empty()){std::fprintf(stderr,"overflow accepted\n");return 7;}
     auto plain=std::vector<uint8_t>{1,2,3};
-    assert(kq9e::cia_extract_rom(plain,out,3,3).empty() && out==plain);
+    if(!(kq9e::cia_extract_rom(plain,out,3,3).empty() && out==plain)){std::fprintf(stderr,"plain mismatch\n");return 8;}
+    return 0;
 }

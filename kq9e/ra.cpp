@@ -36,7 +36,12 @@ std::vector<Achievement> g_list;
 extern "C" uint32_t ra_read_cb(uint32_t address, uint8_t* buffer, uint32_t num_bytes, void* ud) {
     auto* rt = static_cast<ntr::Runtime*>(ud);
     if (!rt || !buffer || num_bytes == 0) return 0;
-    return rt->read_memory(address, buffer, num_bytes);
+    uint32_t real = 0, available = 0;
+    if (!map_logical_address(address, real, available)) return 0;
+    uint32_t n = num_bytes;
+    if (n > available) n = available;
+    if (n == 0) return 0;
+    return rt->read_memory(real, buffer, n);
 }
 
 extern "C" void ra_notice_cb(const rl_ra_notice_t* notice, void* ud) {

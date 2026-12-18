@@ -1594,19 +1594,26 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             case 0: console_osk_shift = !console_osk_shift; break;
                             case 1: osk_space(); break;
                             case 2: osk_backspace(); break;
-                            case 3: console_osk_open = false; console_prefs_edit = CPE_None; SDL_StopTextInput(window); break;
+                            case 3: console_prefs_edit_before.clear(); console_osk_open = false; console_prefs_edit = CPE_None; SDL_StopTextInput(window); break;
                         }
                     }
                 }
                 if (osk_pressed(x)) osk_backspace();
                 if (osk_pressed(y)) osk_space();
-                if (osk_pressed(start)) { console_osk_open = false; console_prefs_edit = CPE_None; SDL_StopTextInput(window); }
+                if (osk_pressed(start)) { console_prefs_edit_before.clear(); console_osk_open = false; console_prefs_edit = CPE_None; SDL_StopTextInput(window); }
                 if (osk_pressed(b)) {
-                    if (settings.player_name != console_prefs_edit_before) {
-                        settings.player_name = console_prefs_edit_before;
-                        kq9e::net::set_player_name(settings.player_name);
-                        settings_changed();
+                    if (console_prefs_edit == CPE_PlayerName) {
+                        if (settings.player_name != console_prefs_edit_before) {
+                            settings.player_name = console_prefs_edit_before;
+                            kq9e::net::set_player_name(settings.player_name);
+                            settings_changed();
+                        }
+                    } else if (console_prefs_edit == CPE_RaUser) {
+                        std::snprintf(ra_user_buf.data(), ra_user_buf.size(), "%s", console_prefs_edit_before.c_str());
+                    } else if (console_prefs_edit == CPE_RaPass) {
+                        std::snprintf(ra_pass_buf.data(), ra_pass_buf.size(), "%s", console_prefs_edit_before.c_str());
                     }
+                    console_prefs_edit_before.clear();
                     console_osk_open = false;
                     console_prefs_edit = CPE_None;
                     SDL_StopTextInput(window);
@@ -2030,12 +2037,15 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                 kq9e::net::set_player_name(settings.player_name);
                                 settings_changed();
                             }
-                        } else {
-                            // revert not tracked; leave as is
+                        } else if (console_prefs_edit == CPE_RaUser) {
+                            std::snprintf(ra_user_buf.data(), ra_user_buf.size(), "%s", console_prefs_edit_before.c_str());
+                        } else if (console_prefs_edit == CPE_RaPass) {
+                            std::snprintf(ra_pass_buf.data(), ra_pass_buf.size(), "%s", console_prefs_edit_before.c_str());
                         }
                     }
                     if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER ||
                         e.key.key == SDLK_ESCAPE) {
+                        console_prefs_edit_before.clear();
                         console_prefs_edit = CPE_None;
                         SDL_StopTextInput(window);
                         continue;
@@ -3233,7 +3243,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             if (!ra_signin_error.empty())
                                 rows.push_back({PrefRowType::Info, kq9e::tr("Sign-in error"), ra_signin_error, 0, ""});
                         } else {
-                            rows.push_back({PrefRowType::Info, kq9e::tr("Signed in as %s"), kq9e::ra::user(), 0, ""});
+                            rows.push_back({PrefRowType::Info, kq9e::tr("Signed in as"), kq9e::ra::user(), 0, ""});
                             rows.push_back({PrefRowType::Button, kq9e::tr("Sign Out"), "", 0, kq9e::tr("Sign out of RetroAchievements")});
                             rows.push_back({PrefRowType::Button, kq9e::tr("Achievements"), "", 0, kq9e::tr("View achievements")});
                         }
@@ -3399,6 +3409,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             std::snprintf(ra_pass_buf.data(), ra_pass_buf.size(), "%s", console_prefs_edit_before.c_str());
                         }
                     }
+                    console_prefs_edit_before.clear();
                     console_prefs_edit = CPE_None;
                     SDL_StopTextInput(window);
 #ifdef __PROSPERO__

@@ -3,6 +3,8 @@
 #include <cstring>
 #include <vector>
 
+#include "ra.hpp"
+
 #include "rl_achievements.h"
 #include "rl_retroachievements.h"
 #include "rc_consoles.h"
@@ -51,6 +53,20 @@ int main() {
     if (std::strcmp(hash, expected) != 0) {
         std::fprintf(stderr, "hash mismatch: got %s expected %s\n", hash, expected);
         return 3;
+    }
+    // Address mapping checks.
+    {
+        uint32_t real, avail;
+        // 0 -> 0x02000000
+        if (!kq9e::ra::map_logical_address(0x00000000u, real, avail) || real != 0x02000000u) { std::fprintf(stderr, "map 0 failed\n"); return 4; }
+        // 0x00FFFFFF -> 0x02FFFFFF avail 1
+        if (!kq9e::ra::map_logical_address(0x00FFFFFFu, real, avail) || real != 0x02FFFFFFu || avail != 1) { std::fprintf(stderr, "map end main failed\n"); return 5; }
+        // 0x01000000 -> 0x0E000000
+        if (!kq9e::ra::map_logical_address(0x01000000u, real, avail) || real != 0x0E000000u) { std::fprintf(stderr, "map dtcm start failed\n"); return 6; }
+        // 0x01003FFF -> 0x0E003FFF avail 1
+        if (!kq9e::ra::map_logical_address(0x01003FFFu, real, avail) || real != 0x0E003FFFu || avail != 1) { std::fprintf(stderr, "map dtcm end failed\n"); return 7; }
+        // 0x01004000 -> false
+        if (kq9e::ra::map_logical_address(0x01004000u, real, avail)) { std::fprintf(stderr, "map oob dtcm should fail\n"); return 8; }
     }
     std::printf("ra: available=1 hash=%s OK\n", hash);
     return 0;
