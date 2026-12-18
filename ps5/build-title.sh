@@ -281,7 +281,7 @@ cp "$root/third_party/blip-buf/blip_buf.c" "$root/third_party/blip-buf/blip_buf.
 # ---- RetroAchievements SDK (rl-achievements; Recomp Achievements License 1.0) ----
 # Stage only the files we build (NOT rl_ra_http.c); the app supplies HTTP via kq9e::http_request.
 mkdir -p "$app/src/ra/third_party/cjson" "$app/src/ra/third_party/rcheevos"
-cp "$root/third_party/rl-achievements/src/rl_achievements.c" "$root/third_party/rl-achievements/src/rl_ra.c" "$app/src/ra/"
+cp "$root/third_party/rl-achievements/src/rl_achievements.c" "$root/third_party/rl-achievements/src/rl_ra.c" "$root/third_party/rl-achievements/src/rl_internal.h" "$app/src/ra/"
 cp -a "$root/third_party/rl-achievements/third_party/cjson/." "$app/src/ra/third_party/cjson/"
 cp -a "$root/third_party/rl-achievements/third_party/rcheevos/." "$app/src/ra/third_party/rcheevos/"
 # Headers -> inc_ra (mirrors CMake include dirs).
@@ -302,7 +302,7 @@ for root, _, files in os.walk(src):
             shutil.copy2(os.path.join(root, name), out)
 PY
 # Assertions.
-[[ -s "$app/src/ra/rl_achievements.c" && -s "$app/src/ra/rl_ra.c" ]] || { echo "missing staged rl_achievements sources" >&2; exit 2; }
+[[ -s "$app/src/ra/rl_achievements.c" && -s "$app/src/ra/rl_ra.c" && -s "$app/src/ra/rl_internal.h" ]] || { echo "missing staged rl_achievements sources" >&2; exit 2; }
 [[ ! -e "$app/src/ra/rl_ra_http.c" ]] || { echo "rl_ra_http.c must NOT be staged" >&2; exit 2; }
 echo "==> rl-achievements staged"
 
