@@ -68,10 +68,10 @@ symptom, the cause in one sentence, and the workaround (or that there is none).
 - **Cause:** Native audio is the default and its output stage uses band-limited resampling,
   so it differs from melonDS's output by design and is judged at signal level.
 - **Workaround:** Compare audio at signal level, not byte level. A fallback to melonDS audio
-  for unsupported voices is counted and fails a run by default unless explicitly allowed
-  (`NTR_SPU_ALLOW_FALLBACK=1`).
+  for an unmodeled voice is counted but non-fatal in normal play. It only fails an explicit
+  evidence run (`NTR_SPU` set) unless `NTR_SPU_ALLOW_FALLBACK=1` is set.
 - **Impact:** Cosmetic for supported voices; degraded-but-playable (melonDS audio) if an
-  unsupported voice occurs.
+  unmodeled voice occurs.
 
 **Grouped volume limits:** Preferences → Audio separates only Music (including fanfares and
 jingles), Sound effects and the low-health warning beep. The other ~279 sound effects cannot

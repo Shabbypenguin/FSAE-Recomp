@@ -288,6 +288,7 @@ void SpuShadow::start(State& s, int type) {
     s.timer = s.timerReload;
     if (type == 3) s.pos = -1;
     else s.pos = -3;
+    s.noiseVal = 0x7FFF;
     s.curSample = 0;
     s.fifoReadPos = 0;
     s.fifoWritePos = 0;
@@ -367,6 +368,14 @@ T SpuShadow::fifoReadData(State& s) {
     return ret;
 }
 
+void SpuShadow::log_unsupported_detail(std::uint32_t idx) {
+    if (unsupported_detail_logged_) return;
+    unsupported_detail_logged_ = true;
+    const State& s = states_[idx];
+    ntr::log("spu shadow: unsupported voice detail (ch %u): type=%u repeat=%u cnt=%08x srcAddr=%08x loopPos=%08x length=%08x\n",
+             idx, (s.cnt >> 29) & 0x3, (s.cnt >> 27) & 0x3, s.cnt, s.srcAddr, s.loopPos, s.length);
+}
+
 bool SpuShadow::run(std::uint32_t idx, std::uint32_t cycles, std::uint32_t cnt, std::uint32_t srcAddr, std::uint16_t timerReload,
                     std::uint32_t loopPos, std::uint32_t length, std::uint8_t volume, std::uint8_t volumeShift,
                     bool keyOn, std::int32_t* outShadow) {
@@ -385,29 +394,16 @@ bool SpuShadow::run(std::uint32_t idx, std::uint32_t cycles, std::uint32_t cnt, 
     if (pan_[idx] == 127) pan_[idx]++;
 
     std::uint32_t type = (cnt >> 29) & 0x3;
-    std::uint32_t repeat = (cnt >> 27) & 0x3;
     if (!(cnt & (1u << 31))) sound_group_[idx] = SoundGroup::Unknown;
 
 
+    // Mirror melonDS SPUChannel::DoRun / Run<type> eligibility:
+    //   - disabled channel -> 0
+    //   - (type < 3) with (Length+LoopPos) < 16 -> 0
+    //   - type 3 on channels < 8 -> 0 (DoRun's default case; still supported)
     bool eligible = true;
-    bool unsupported_type = false;
     if (!(cnt & (1u << 31))) eligible = false;
-    if (eligible) {
-        if (type == 2) {
-            // ADPCM
-            if (repeat != 1 && repeat != 2) {
-                eligible = false;
-                supported_ = false;  // manual repeat unsupported
-            }
-            if (length == 0 || loopPos > UINT32_MAX - length || (length + loopPos) < 16) eligible = false;
-        } else if (type == 3 && idx >= 8 && idx <= 13) {
-            // pulse / PSG: no length/repeat handling
-        } else {
-            eligible = false;
-            unsupported_type = true;
-        }
-    }
-    if (unsupported_type) supported_ = false;
+    else if (type < 3 && (length + loopPos) < 16) eligible = false;
 
     if (keyOn) {
         if (idx == (std::uint32_t)channel_ && channel_ >= 0) {
@@ -433,27 +429,78 @@ bool SpuShadow::run(std::uint32_t idx, std::uint32_t cycles, std::uint32_t cnt, 
     }
 
     if (keyOn) start(states_[idx], type);
+    if (!supported_) {
+        log_unsupported_detail(idx);
+        shadow_result_[idx] = 0;
+        *outShadow = 0;
+        return false;
+    }
 
     State& st = states_[idx];
-    bool ok = true;
     looped_this_run_ = false;
 
-    if (type == 3) {
-        // pulse / PSG
-        st.timer += cycles;
-        while (st.timer >> 16) {
-            st.timer = st.timerReload + (st.timer - 0x10000);
-            st.pos++;
-            std::uint32_t duty = (st.cnt >> 24) & 0x7;
-            st.curSample = kPsgTable[duty][st.pos & 0x7];
-            if (!(st.cnt & (1u << 31))) break;
-        }
-    } else {
-        // ADPCM
-        st.timer += cycles;
-        while (st.timer >> 16) {
-            st.timer = st.timerReload + (st.timer - 0x10000);
+    st.timer += cycles;
+    while (st.timer >> 16) {
+        st.timer = st.timerReload + (st.timer - 0x10000);
 
+        if (type == 3) {
+            if (idx >= 14) {
+                // Noise (type 3, channels 14-15)
+                if (st.noiseVal & 0x1) {
+                    st.noiseVal = (st.noiseVal >> 1) ^ 0x6000;
+                    st.curSample = -0x7FFF;
+                } else {
+                    st.noiseVal >>= 1;
+                    st.curSample = 0x7FFF;
+                }
+            } else if (idx >= 8) {
+                // Pulse / PSG (type 3, channels 8-13)
+                st.pos++;
+                std::uint32_t duty = (st.cnt >> 24) & 0x7;
+                st.curSample = kPsgTable[duty][st.pos & 0x7];
+            } else {
+                // type 3 on channels < 8: DoRun's default case returns 0
+                st.curSample = 0;
+            }
+        } else if (type == 0) {
+            // PCM8
+            st.pos++;
+            if (st.pos >= 0) {
+                if (static_cast<std::uint32_t>(st.pos) >= (st.loopPos + st.length)) {
+                    std::uint32_t rmode = (st.cnt >> 27) & 0x3;
+                    if (rmode & 1) {
+                        st.pos = (std::int32_t)st.loopPos;
+                        looped_this_run_ = true;
+                    } else if (rmode & 2) {
+                        st.curSample = 0;
+                        st.cnt &= ~(1u << 31);
+                        break;
+                    }
+                    // manual repeat (0): melonDS falls through and reads the next byte
+                }
+                std::int8_t val = static_cast<std::int8_t>(fifoReadData<std::uint8_t>(st));
+                st.curSample = static_cast<std::int16_t>(val << 8);
+            }
+        } else if (type == 1) {
+            // PCM16
+            st.pos++;
+            if (st.pos >= 0) {
+                if (static_cast<std::uint32_t>(st.pos << 1) >= (st.loopPos + st.length)) {
+                    std::uint32_t rmode = (st.cnt >> 27) & 0x3;
+                    if (rmode & 1) {
+                        st.pos = (std::int32_t)(st.loopPos >> 1);
+                        looped_this_run_ = true;
+                    } else if (rmode & 2) {
+                        st.curSample = 0;
+                        st.cnt &= ~(1u << 31);
+                        break;
+                    }
+                    // manual repeat (0): melonDS falls through and reads the next sample
+                }
+                st.curSample = fifoReadData<std::int16_t>(st);
+            }
+        } else {
+            // ADPCM (type 2)
             st.pos++;
             if (st.pos < 8) {
                 if (st.pos == 0) {
@@ -477,10 +524,8 @@ bool SpuShadow::run(std::uint32_t idx, std::uint32_t cycles, std::uint32_t cnt, 
                         st.curSample = 0;
                         st.cnt &= ~(1u << 31);
                         break;
-                    } else {
-                        ok = false;
-                        break;
                     }
+                    // manual repeat (0): melonDS falls through keeping the last ADPCMVal
                 } else {
                     if (!(st.pos & 0x1)) st.adpcmCurByte = fifoReadData<std::uint8_t>(st);
                     else st.adpcmCurByte >>= 4;
@@ -510,21 +555,19 @@ bool SpuShadow::run(std::uint32_t idx, std::uint32_t cycles, std::uint32_t cnt, 
                 }
                 st.curSample = (std::int16_t)st.adpcmVal;
             }
-            if (!(st.cnt & (1u << 31))) break;
-            if (!ok) {
-                supported_ = false;
-                shadow_result_[idx] = 0;
-                *outShadow = 0;
-                return false;
-            }
-            if (!supported_) {
-                *outShadow = 0;
-                return false;
-            }
+        }
+
+        if (!(st.cnt & (1u << 31))) break;
+        if (!supported_) {
+            log_unsupported_detail(idx);
+            shadow_result_[idx] = 0;
+            *outShadow = 0;
+            return false;
         }
     }
 
-    if (!ok || !supported_) {
+    if (!supported_) {
+        log_unsupported_detail(idx);
         shadow_result_[idx] = 0;
         *outShadow = 0;
         return false;
@@ -577,7 +620,7 @@ int SpuShadow::finish_compare() const {
         for (int i = 0; i < 16; i++) if (channel_nonzero_ref_[i] > 0) nonzero_channels++;
         std::uint64_t per_channel_mm = 0;
         for (int i = 0; i < 16; i++) per_channel_mm += channel_mismatches_[i];
-        if (!supported_) reason = "unsupported key-on or format";
+        if (!supported_) reason = "unsupported key-on or format (sample-memory read failure)";
         else if (mix_total_ == 0) reason = "no mix comparisons (zero coverage)";
         else if (mix_nonzero_ref_ == 0) reason = "no nonzero reference mix ticks";
         else if (nonzero_channels < 2) reason = "fewer than 2 channels with nonzero reference output";
@@ -596,7 +639,7 @@ int SpuShadow::finish_compare() const {
         return 0;
     }
     const char* reason = nullptr;
-    if (!supported_) reason = "unsupported key-on or format (repeat 0 / manual repeat / unsupported RAM)";
+    if (!supported_) reason = "unsupported key-on or format (sample-memory read failure)";
     else if (total_ == 0) reason = "no comparisons (zero coverage)";
     else if (nonzero_ref_ticks_ == 0) reason = "no nonzero reference ticks";
     else if (mismatches_ != 0) reason = "mismatches";

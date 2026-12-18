@@ -2745,8 +2745,14 @@ int RuntimeImpl::run() {
             (unsigned long long)spu_native_fallback_frames_,
             (unsigned long long)spu_native_unsupported_frames_,
             (unsigned long long)spu_native_empty_frames_);
+        // Falling back to melonDS audio is non-fatal for normal default playback. It only fails an
+        // explicit evidence run: the user asked for native audio (NTR_SPU set) and did not opt into
+        // accepting melonDS audio, so the WAV/audio identity evidence is invalid.
+        const char* spu_env = std::getenv("NTR_SPU");
         const char* allow = std::getenv("NTR_SPU_ALLOW_FALLBACK");
-        if (spu_native_fallback_frames_ != 0 && !(allow && std::strcmp(allow, "1") == 0)) {
+        const bool explicit_spu = (spu_env != nullptr);
+        const bool allow_fallback = (allow && std::strcmp(allow, "1") == 0);
+        if (spu_native_fallback_frames_ != 0 && explicit_spu && !allow_fallback) {
             log("spu native: FAIL: fallback made WAV/audio identity evidence invalid; set NTR_SPU_ALLOW_FALLBACK=1 to accept melonDS audio\n");
             if (exit_code_ == 0) exit_code_ = 1;
         }

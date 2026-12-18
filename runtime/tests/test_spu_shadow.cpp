@@ -95,9 +95,9 @@ int run_unsupported_spu_fixture() {
     // Matching nonzero coverage first, so unsupported is the only failing condition.
     ntr::SpuShadow::post_run(&shadow, 0, 0x10000u, 5, 5);
     std::int32_t cur = 0;
-    constexpr std::uint32_t kUnsupportedRepeat0 = (1u << 31) | (2u << 29);  // repeat 0 (manual repeat)
-    ntr::SpuShadow::pre_run(&shadow, 0, 0x10000u, kUnsupportedRepeat0 | 100u, 0x02000000u, 0, 0, 16, 100, 0, true,
-                            &cur);
+    constexpr std::uint32_t kPcm8 = (1u << 31) | (0u << 29);  // PCM8
+    // srcAddr 0x08000000 is outside valid sample memory -> FIFO read fails -> unsupported.
+    ntr::SpuShadow::pre_run(&shadow, 0, 0x10000u, kPcm8 | 100u, 0x08000000u, 0, 0, 16, 100, 0, true, &cur);
     return shadow.finish_compare();
 }
 
@@ -149,37 +149,96 @@ int test_spu_shadow_pulse() {
     return failures;
 }
 
-int test_spu_shadow_unsupported_type() {
+int test_spu_shadow_pcm8() {
     int failures = 0;
-    // PCM8
-    {
-        frame_counter = 0;
-        ntr::SpuShadow shadow(mem_read, nullptr, &frame_counter, 0);
-        std::int32_t sh = 0;
-        constexpr std::uint32_t kPcm8 = (1u << 31) | (0u << 29);
-        bool ok = ntr::SpuShadow::pre_run(&shadow, 0, 0x10000u, kPcm8 | 100u, 0x02000000u, 0, 0, 16, 100, 0, true, &sh);
-        CHECK(!ok);
-        CHECK(shadow.supported() == false);
+    // PCM8: sign-extended byte reads, val << 8, loop repeat.
+    for (int i = 0; i < 256; i++) ram[i] = 0;
+    ram[0] = 0x04030201u;  // bytes 01 02 03 04
+    ram[1] = 0x08070605u;  // bytes 05 06 07 08
+    ram[2] = 0x0C0B0A09u;  // bytes 09 0A 0B 0C
+    ram[3] = 0xFFFEFDFCu;  // bytes FC FD FE FF (sign extension)
+    frame_counter = 0;
+    ntr::SpuShadow shadow(mem_read, nullptr, &frame_counter, 0);
+    constexpr std::uint32_t kPcm8Loop = (1u << 31) | (0u << 29) | (1u << 27);  // PCM8, loop repeat
+    std::int32_t sh = 0;
+    // two skipped samples (pos -3 -> -2 -> -1), then bytes 01..0F; pos 16 wraps to loopPos 0.
+    const std::int32_t expected[19] = {
+        0, 0,
+        0x0100, 0x0200, 0x0300, 0x0400, 0x0500, 0x0600, 0x0700, 0x0800,
+        0x0900, 0x0A00, 0x0B00, 0x0C00, -0x0400, -0x0300, -0x0200, -0x0100,
+        0x0100};
+    for (int i = 0; i < 19; i++) {
+        if (i % 5 == 0) frame_counter++;
+        bool ok = ntr::SpuShadow::pre_run(&shadow, 0, 0x10000u, kPcm8Loop, 0x02000000u, 0, 0, 16, 1, 0, (i == 0), &sh);
+        CHECK(ok);
+        CHECK(sh == expected[i]);
+        ntr::SpuShadow::post_run(&shadow, 0, 0x10000u, sh, sh);
     }
-    // PCM16
-    {
-        frame_counter = 0;
-        ntr::SpuShadow shadow(mem_read, nullptr, &frame_counter, 0);
-        std::int32_t sh = 0;
-        constexpr std::uint32_t kPcm16 = (1u << 31) | (1u << 29);
-        bool ok = ntr::SpuShadow::pre_run(&shadow, 0, 0x10000u, kPcm16 | 100u, 0x02000000u, 0, 0, 16, 100, 0, true, &sh);
-        CHECK(!ok);
-        CHECK(shadow.supported() == false);
+    CHECK(shadow.loops() > 0);
+    CHECK(shadow.supported());
+    return failures;
+}
+
+int test_spu_shadow_pcm16() {
+    int failures = 0;
+    // PCM16: little-endian s16 reads (no shift), loop repeat.
+    for (int i = 0; i < 256; i++) ram[i] = 0;
+    ram[0] = 0x00020001u;  // s16 0x0001, 0x0002
+    ram[1] = 0x00040003u;  // s16 0x0003, 0x0004
+    ram[2] = 0xFFFF0005u;  // s16 0x0005, 0xFFFF (-1)
+    ram[3] = 0x00070006u;  // s16 0x0006, 0x0007
+    frame_counter = 0;
+    ntr::SpuShadow shadow(mem_read, nullptr, &frame_counter, 0);
+    constexpr std::uint32_t kPcm16Loop = (1u << 31) | (1u << 29) | (1u << 27);  // PCM16, loop repeat
+    std::int32_t sh = 0;
+    // two skipped samples, then s16 samples 1..7; pos 8 wraps (8*2 >= length 16) to sample 0.
+    const std::int32_t expected[11] = {0, 0, 1, 2, 3, 4, 5, -1, 6, 7, 1};
+    for (int i = 0; i < 11; i++) {
+        if (i % 5 == 0) frame_counter++;
+        bool ok = ntr::SpuShadow::pre_run(&shadow, 0, 0x10000u, kPcm16Loop, 0x02000000u, 0, 0, 16, 1, 0, (i == 0), &sh);
+        CHECK(ok);
+        CHECK(sh == expected[i]);
+        ntr::SpuShadow::post_run(&shadow, 0, 0x10000u, sh, sh);
     }
-    // noise (type 3 on a noise-capable channel 14)
-    {
-        frame_counter = 0;
-        ntr::SpuShadow shadow(mem_read, nullptr, &frame_counter, 14);
-        std::int32_t sh = 0;
-        constexpr std::uint32_t kNoise = (1u << 31) | (3u << 29);
-        bool ok = ntr::SpuShadow::pre_run(&shadow, 14, 0x10000u, kNoise | 100u, 0x02000000u, 0, 0, 16, 100, 0, true, &sh);
-        CHECK(!ok);
-        CHECK(shadow.supported() == false);
+    CHECK(shadow.loops() > 0);
+    CHECK(shadow.supported());
+    return failures;
+}
+
+int test_spu_shadow_noise() {
+    int failures = 0;
+    frame_counter = 0;
+    ntr::SpuShadow shadow(mem_read, nullptr, &frame_counter, 14);
+    constexpr std::uint32_t kNoise = (1u << 31) | (3u << 29);  // enabled, type 3 (noise on ch 14)
+    std::int32_t sh = 0;
+    // melonDS noise LFSR: NoiseVal = 0x7FFF; if LSB set -> (NoiseVal>>1)^0x6000 and out=-0x7FFF,
+    // else NoiseVal >>= 1 and out=+0x7FFF. The seeded low bits produce 14 -0x7FFF samples first.
+    for (int i = 0; i < 30; i++) {
+        if (i % 5 == 0) frame_counter++;
+        bool ok = ntr::SpuShadow::pre_run(&shadow, 14, 0x10000u, kNoise, 0x02000000u, 0, 0, 16, 1, 0, (i == 0), &sh);
+        CHECK(ok);
+        const std::int32_t expect = (i < 14 || i == 28) ? -0x7FFF : 0x7FFF;
+        CHECK(sh == expect);
+        ntr::SpuShadow::post_run(&shadow, 14, 0x10000u, sh, sh);
     }
+    CHECK(shadow.supported());
+    return failures;
+}
+
+int test_spu_shadow_type3_low() {
+    int failures = 0;
+    // type 3 on a channel < 8 is melonDS DoRun's default case: returns 0, still supported.
+    frame_counter = 0;
+    ntr::SpuShadow shadow(mem_read, nullptr, &frame_counter, 0);
+    constexpr std::uint32_t kType3 = (1u << 31) | (3u << 29);  // enabled, type 3 on channel 0 (<8)
+    std::int32_t sh = 0;
+    for (int i = 0; i < 4; i++) {
+        if (i % 2 == 0) frame_counter++;
+        bool ok = ntr::SpuShadow::pre_run(&shadow, 0, 0x10000u, kType3, 0x02000000u, 0, 0, 16, 1, 0, (i == 0), &sh);
+        CHECK(ok);
+        CHECK(sh == 0);
+        ntr::SpuShadow::post_run(&shadow, 0, 0x10000u, sh, sh);
+    }
+    CHECK(shadow.supported());
     return failures;
 }

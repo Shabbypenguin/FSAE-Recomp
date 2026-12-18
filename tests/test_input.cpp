@@ -144,7 +144,10 @@ extern int test_spu_shadow();
 extern int test_spu_shadow_finish_compare();
 extern int run_unsupported_spu_fixture();
 extern int test_spu_shadow_pulse();
-extern int test_spu_shadow_unsupported_type();
+extern int test_spu_shadow_pcm8();
+extern int test_spu_shadow_pcm16();
+extern int test_spu_shadow_noise();
+extern int test_spu_shadow_type3_low();
 #endif
 
 int main(int argc, char** argv) {
@@ -169,7 +172,10 @@ int main(int argc, char** argv) {
     failures += test_spu_shadow();
     failures += test_spu_shadow_finish_compare();
     failures += test_spu_shadow_pulse();
-    failures += test_spu_shadow_unsupported_type();
+    failures += test_spu_shadow_pcm8();
+    failures += test_spu_shadow_pcm16();
+    failures += test_spu_shadow_noise();
+    failures += test_spu_shadow_type3_low();
 #endif
     test_tap_is_seen();
     test_mashing_is_seen();

@@ -1,11 +1,12 @@
-// Native SPU shadow comparator (M9): an optional, single-channel ADPCM/pulse shadow that runs in parallel with
+// Native SPU shadow comparator (M9): an optional, single-channel shadow that runs in parallel with
 // melonDS's SPU and compares its per-channel result against the reference, plus an optional full-mixer
 // comparison (all 16 channels -> L/R) when NTR_SPU_CHANNEL=-1 / NTR_SPU_MIX=1. Enabled only by
 // NTR_SPU=compare; default authoritative melonDS (no tap work beyond a null check).
 //
-// Scope: ADPCM (type 2) and pulse/PSG (type 3, channels 8-13). PCM8/PCM16/noise are not implemented and
-// are reported as unsupported if encountered in mixer mode. Reverb, capture, microphone and DSP output
-// are out of scope. Pre-pan for per-channel; full pan+master volume for mixer mode.
+// Scope: PCM8 (type 0), PCM16 (type 1), ADPCM (type 2), pulse/PSG (type 3, channels 8-13) and noise
+// (type 3, channels 14-15), mirroring melonDS's SPUChannel. Type 3 on channels < 8 returns 0 (melonDS
+// DoRun's default case). Reverb, capture, microphone and DSP output are out of scope. Pre-pan for
+// per-channel; full pan+master volume for mixer mode.
 #pragma once
 
 #include <array>
@@ -87,6 +88,7 @@ private:
         std::uint32_t timer = 0;
         std::int32_t pos = 0;
         std::int16_t curSample = 0;
+        std::uint16_t noiseVal = 0;
         std::int32_t adpcmVal = 0, adpcmIndex = 0, adpcmValLoop = 0, adpcmIndexLoop = 0;
         std::uint8_t adpcmCurByte = 0;
         std::uint32_t fifo[8] = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -102,6 +104,7 @@ private:
     void start(State& s, int type);
     void fifoBufferData(State& s, bool& ok);
     template <typename T> T fifoReadData(State& s);
+    void log_unsupported_detail(std::uint32_t idx);
 
     MemReadFn mem_read_ = nullptr;
     void* mem_ctx_ = nullptr;
@@ -127,6 +130,7 @@ private:
     bool supported_ = true;
     bool had_ = false;
     bool generation_valid_ = false;
+    bool unsupported_detail_logged_ = false;
 
     std::uint64_t total_ = 0, mismatches_ = 0, nonzero_ref_ticks_ = 0, loops_ = 0, frame_boundaries_ = 0,
                    matching_after_loop_frame_ = 0, mixer_tick_ = 0;

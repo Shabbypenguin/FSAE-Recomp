@@ -32,16 +32,17 @@ per-channel (or full-mixer) result against the reference. It is opt-in and does 
 - Selector: `NTR_SPU_CHANNEL=0..15`, default `0` (single channel), or `-1` for full-mixer mode. Only one
   channel is shadowed at a time in single mode.
 - Scope: read-only, single channel, pre-pan only for the per-channel mode. Supported per-channel formats:
-  ADPCM (type 2, all channels) and pulse/PSG (type 3, channels 8-13). PCM8, PCM16 and noise are
-  unsupported and mark the shadow unsupported (nonzero exit). No capture, DSi or resampling
-  parity is provided or claimed.
+  PCM8 (type 0), PCM16 (type 1), ADPCM (type 2, all channels), pulse/PSG (type 3, channels 8-13) and
+  noise (type 3, channels 14-15), mirroring melonDS's `SPUChannel`. Type 3 on channels < 8 returns 0.
+  No capture, DSi or resampling parity is provided or claimed.
 - Mixer mode: set `NTR_SPU_CHANNEL=-1` (or `NTR_SPU_MIX=1`) to compare the full 16-channel mix
   (sum, per-channel pan, master volume, mixer output select, bias, mute) against melonDS mixed
   L/R output at the same tick. The tap is before `Degrade10Bit`, so 10-bit degrade is not compared.
-  All channels must be ADPCM or pulse; any other format marks the shadow unsupported.
-- Repeat modes: auto-loop and one-shot only. Repeat mode 0 (manual repeat) is unsupported and marks
-  the shadow unsupported, causing a nonzero exit. Reading sample memory outside
-  `[0x02000000,0x03000000)` is likewise unsupported and causes a nonzero exit.
+  Every channel is modeled (PCM8, PCM16, ADPCM, PSG and noise); a sample-memory read failure still
+  marks the shadow unsupported.
+- Repeat modes: auto-loop (1), one-shot (2) and manual (0) all mirror melonDS. Manual repeat keeps
+  emitting the last sample (or reads past the buffer, exactly as melonDS does). Reading sample memory
+  outside `[0x02000000,0x03000000)` is unsupported and marks the shadow unsupported.
 - Interpolation: only interpolation=None is supported. Enabled interpolation is not detected by
   this gate.
 - Rollback must be OFF (`KQ9E_NET_ROLLBACK=0`) for a meaningful comparison: the shadow decoder
@@ -50,9 +51,8 @@ per-channel (or full-mixer) result against the reference. It is opt-in and does 
   implementations is not caught. Future independent hardware vectors per format are the way to catch
   those.
 - Exit status: `RuntimeImpl::run()` propagates a nonzero result when `SpuShadow::finish_compare()` fails
-  (an unsupported repeat mode or sample-memory read, zero coverage, no nonzero reference ticks, or
-  any mismatch), while preserving any existing nonzero exit code. The destructor still prints the
-  shadow statistics.
+  (a sample-memory read failure, zero coverage, no nonzero reference ticks, or any mismatch), while
+  preserving any existing nonzero exit code. The destructor still prints the shadow statistics.
 
 ## Native SPU output stage (NTR_SPU=native)
 
@@ -115,9 +115,10 @@ exactly where it was, so this slice does not move the mixer oracle.
   the top of the passband. (An earlier revision of this document said "aliases above roughly 16 kHz";
   that was the wrong mechanism for this direction of conversion.) blip-buf's windowed sinc suppresses
   those images; the linear interpolation it replaced did not.
-- An unsupported channel format selects melonDS audio for the whole buffer and the rest of the
-  session, avoiding a mid-buffer splice. Native mode counts fallback frames and fails at exit by
-  default; set `NTR_SPU_ALLOW_FALLBACK=1` to accept melonDS audio for a game with unsupported voices.
+- An unmodeled voice (a sample-memory read failure) selects melonDS audio for the whole buffer and
+  the rest of the session, avoiding a mid-buffer splice. Native mode counts fallback frames. The
+  fallback is non-fatal for normal default playback (exit code 0); it only fails an explicit
+  evidence run where `NTR_SPU` is set, unless `NTR_SPU_ALLOW_FALLBACK=1` accepts melonDS audio.
   `NTR_SPU=compare` remains the gate for format support.
 - A native audio identity comparison is meaningful only when the reported fallback-frame counter is zero; otherwise melonDS samples may have supplied the output.
 - The 47 kHz SPU setting (`MixInterval` 704) is not handled; like interpolation and capture it is
