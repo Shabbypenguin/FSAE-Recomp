@@ -169,8 +169,16 @@ play. CPU use is negligible.
 **Multiplayer → Online play...** opens a side window:
 
 - **Your name** and **Relay**: a saved list of relays (name, host, port) with Add / Edit / Remove, stored in the
-  `[online]` section of `settings.ini` with the last one used. The default is the public relay
-  (`shabbyflix.xyz:27400`); players can add a local relay (`127.0.0.1`) themselves.
+  `[online]` section of `settings.ini` with the last one used. The list has two kinds of entry:
+  - *Official* relays (`official_relay =` lines, labelled "(official)" in the window and "Official" on the
+    console page) come from the project's `relays.json`, fetched from the repository on each start and cached as
+    `relays.json` beside `settings.ini`. They are read-only — Edit and Delete refuse them — and are replaced
+    whenever the published list changes. Without a usable fetch or cache the built-in `shabbyflix.xyz:27400`
+    is used; a list published for a different `kProtocol` is ignored entirely.
+  - *User* relays (`relay =` lines) are the ones the player adds, for example a local relay (`127.0.0.1`).
+    They are kept across list updates, in order, after the official entries; only a user entry whose host and
+    port duplicate an official one is dropped. The selected relay is tracked by host:port, so a list update
+    does not silently move the player to another relay.
 - **Rooms on this relay**: name, host, players (n/4), open or locked, refreshed every 3 s. Join (or double-click)
   asks for the password when the room is locked; **Create room...** takes a name and an optional password.
 - **In a room**: seats with names, the room host and each player's ping as the relay measures it, the input delay

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "protocol": 5,
+  "relays": [
+    { "name": "Four Swords relay", "host": "shabbyflix.xyz", "port": 27400 }
+  ]
+}

@@ -78,8 +78,9 @@ struct Settings {
     struct Relay {
         std::string name, host;
         uint16_t port = 27400;
+        bool official = false;   // from the project's relay list: shown read-only, updated automatically
     };
-    std::vector<Relay> relays;   // saved relays; the first run gets a placeholder entry
+    std::vector<Relay> relays;   // official relays first, then the player's own
     int relay_index = 0;         // the one last used
     bool direct = false;         // online: direct connections (shares this player's address with others who allow them)
     bool rollback = false;       // online rollback remains available but is disabled in the desktop app

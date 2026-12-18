@@ -182,6 +182,7 @@ mkdir -p "$app/src/kq9e/netplay" "$app/src/kq9e/res"
 kq9e_cpp=(
   app.cpp app_settings.cpp paths.cpp online_ui.cpp screen_filter.cpp setup.cpp cia.cpp
   ui_shot.cpp ui_theme.cpp console_ui.cpp rom_server.cpp kq9e_hooks.cpp module_loader.cpp update_check.cpp
+  http_client.cpp relay_directory.cpp
   mods.cpp archive_patch.cpp
 )
 kq9e_net_cpp=(netplay/wm_net.cpp netplay/net_client.cpp)

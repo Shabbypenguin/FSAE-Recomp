@@ -226,10 +226,11 @@ std::string pad_input_label(PadInput p, PadFamily f) {
 Settings::Settings() {
     reset_keys();
     reset_pad();
-    // The project's public relay is the default. Players can add local or other relays in the
-    // Multiplayer window; the list is saved to settings.ini.
+    // The project's public relay is the default; the boot-time relay list replaces it with whatever
+    // the repository publishes. Players can add local or other relays in the Multiplayer window;
+    // the list is saved to settings.ini.
     relays = {
-        {"Four Swords relay", "shabbyflix.xyz", 27400},
+        {"Four Swords relay", "shabbyflix.xyz", 27400, true},
     };
 }
 
@@ -308,10 +309,11 @@ Settings load_settings(const std::filesystem::path& path, uint8_t default_langua
             else if (key == "relay_index") s.relay_index = to_int(val, 0, 0, 63);
             else if (key == "direct") s.direct = val == "on" || val == "1";
             else if (key == "rollback") s.rollback = false;  // retired desktop setting; ignore legacy values
-            else if (key == "relay") {
+            else if (key == "relay" || key == "official_relay") {
                 if (!relays_read) s.relays.clear();
                 relays_read = true;
                 Settings::Relay r;
+                r.official = key == "official_relay";
                 const size_t a = val.find('|'), b = a == std::string::npos ? a : val.find('|', a + 1);
                 r.name = trim(val.substr(0, a));
                 if (a != std::string::npos) r.host = trim(val.substr(a + 1, b == std::string::npos ? b : b - a - 1));
@@ -345,9 +347,25 @@ bool save_settings(const std::filesystem::path& path, const Settings& s) {
         out << "# Four Swords Recomp preferences (also editable in the program: Preferences menu)\n\n";
         out << "[general]\npause_in_menus = " << s.pause_in_menus << "\nconsole_ui = " << s.console_ui
             << "\nlanguage = " << int(s.language) << "\n\n";
-        out << "# Online play. relay = name | host | port (one line per saved relay)\n[online]\nname = " << s.player_name
-            << "\nrelay_index = " << s.relay_index << "\nrollback = off\ndirect = " << (s.direct ? "on" : "off") << "\n";
-        for (const auto& r : s.relays) out << "relay = " << r.name << " | " << r.host << " | " << r.port << "\n";
+        // Official relays (from the project's relay list) are written first and read back read-only;
+        // relay_index counts through the file's entries in that order.
+        std::vector<const Settings::Relay*> ordered;
+        ordered.reserve(s.relays.size());
+        for (const auto& r : s.relays) if (r.official) ordered.push_back(&r);
+        for (const auto& r : s.relays) if (!r.official) ordered.push_back(&r);
+        int saved_index = s.relay_index;
+        if (!s.relays.empty()) {
+            const Settings::Relay* chosen = &s.relays[size_t(std::clamp(s.relay_index, 0, int(s.relays.size()) - 1))];
+            for (size_t i = 0; i < ordered.size(); ++i)
+                if (ordered[i] == chosen) { saved_index = int(i); break; }
+        }
+        out << "# Online play. relay = name | host | port (one line per saved relay); official_relay lines\n"
+               "# come from the project's relay list and are replaced on every start.\n[online]\nname = "
+            << s.player_name
+            << "\nrelay_index = " << saved_index << "\nrollback = off\ndirect = " << (s.direct ? "on" : "off") << "\n";
+        for (const auto* r : ordered)
+            out << (r->official ? "official_relay = " : "relay = ") << r->name << " | " << r->host << " | " << r->port
+                << "\n";
         out << "\n";
         out << "[video]\nlayout = " << layout_key(s.layout) << "\nswap_screens = " << s.swap_screens
             << "\ninteger_scale = " << s.integer_scale << "\nsmooth = " << s.smooth << "\nfilter = " << s.filter

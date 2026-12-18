@@ -14,7 +14,7 @@ namespace kq9e {
 struct OnlineSeat { int seat; std::string name; int ping_ms; bool host; bool is_you; int link; };
 struct OnlineRoom { std::string name; std::string host; int players; int max_players; bool locked; bool playing; };
 struct OnlineChatLine { std::string who, text; bool system; };
-struct OnlineRelay { std::string name; std::string host; uint16_t port; };
+struct OnlineRelay { std::string name; std::string host; uint16_t port; bool official = false; };
 struct OnlineSnapshot {
     std::vector<OnlineRelay> relays; int relay_index; std::string relay_name; std::string relay_addr;
     bool relay_ok; bool relay_failed; bool relay_heard = false; uint64_t relay_silent_ms = 0;
@@ -38,6 +38,9 @@ public:
     bool add_relay(const std::string& name, const std::string& host, int port);
     bool save_relay(int edit_index, const std::string& name, const std::string& host, int port);
     bool remove_relay(int index);
+    // The relay list was rebuilt from the project's relay list: clamp the selection and, when not in
+    // a room, reconnect if the selected relay is no longer the connected one.
+    void relays_changed();
     void join_room(int index);
     void prepare_password_room(int index);
     void join_room_password(const std::string& password);

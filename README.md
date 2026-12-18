@@ -434,6 +434,13 @@ build, but players may use different game languages. USA and Europe players stil
 share a room — the game's own wireless layer filters by a game ID that differs between
 regions — so cross-region play is impossible for now.
 
+The public relay list comes from this repository's [`relays.json`](relays.json), fetched once
+on each start and cached beside `settings.ini`. Those entries are marked **(official)** and are
+read-only in the program: they are replaced whenever the published list changes. When the fetch
+fails the cached list is used, and with no cache at all the built-in `shabbyflix.xyz:27400`.
+A list published for another protocol version is ignored. Relays you add yourself are never
+touched by any of this.
+
 To host your own relay instead, run `kq9e-relay.exe --port 27400` and add `127.0.0.1` in
 the same window; the relay list is saved to `settings.ini`.
 

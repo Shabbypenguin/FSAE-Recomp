@@ -129,9 +129,24 @@ if(Python3_Interpreter_FOUND)
 endif()
 
 # Update-check: pure semver/JSON parsing (no network; ROM-free).
-add_executable(test_update_check test_update_check.cpp ${PROJECT_SOURCE_DIR}/kq9e/update_check.cpp)
+add_executable(test_update_check test_update_check.cpp ${PROJECT_SOURCE_DIR}/kq9e/update_check.cpp
+               ${PROJECT_SOURCE_DIR}/kq9e/http_client.cpp)
 target_include_directories(test_update_check PRIVATE ${PROJECT_SOURCE_DIR}/kq9e)
 if(WIN32)
   target_link_libraries(test_update_check PRIVATE winhttp)
 endif()
 add_test(NAME update_check COMMAND test_update_check)
+
+# Relay list: parsing/validation, the on-disk cache, and the official/user merge (no network).
+if(TARGET SDL3::SDL3-static)
+    add_executable(test_relays test_relays.cpp ${PROJECT_SOURCE_DIR}/kq9e/relay_directory.cpp
+                   ${PROJECT_SOURCE_DIR}/kq9e/http_client.cpp ${PROJECT_SOURCE_DIR}/kq9e/app_settings.cpp)
+    target_include_directories(test_relays PRIVATE ${PROJECT_SOURCE_DIR}/kq9e ${PROJECT_SOURCE_DIR}/runtime/include)
+    # The relays.json published at the repo root must parse against this build's protocol version.
+    target_compile_definitions(test_relays PRIVATE KQ9E_SHIPPED_RELAYS_JSON="${PROJECT_SOURCE_DIR}/relays.json")
+    target_link_libraries(test_relays PRIVATE SDL3::SDL3-static ntr_common)
+    if(WIN32)
+      target_link_libraries(test_relays PRIVATE winhttp)
+    endif()
+    add_test(NAME relays COMMAND test_relays)
+endif()

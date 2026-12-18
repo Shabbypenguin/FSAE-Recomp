@@ -100,7 +100,8 @@ void copy_to(char* dst, size_t n, const std::string& s) {
     dst[safe.size()] = '\0';
 }
 std::string relay_label(const Settings::Relay& r) {
-    return (r.name.empty() ? r.host : r.name) + "  (" + r.host + ":" + std::to_string(r.port) + ")";
+    return (r.name.empty() ? r.host : r.name) + "  (" + r.host + ":" + std::to_string(r.port) + ")" +
+           (r.official ? " (official)" : "");
 }
 struct SeatRow {
     int seat = 0;
@@ -327,7 +328,7 @@ void OnlineWindow::use_relay(int index) {
 OnlineSnapshot OnlineWindow::snapshot() const {
     OnlineSnapshot out{};
     out.relays.reserve(settings_.relays.size());
-    for (const auto& r : settings_.relays) out.relays.push_back({r.name, r.host, r.port});
+    for (const auto& r : settings_.relays) out.relays.push_back({r.name, r.host, r.port, r.official});
     out.relay_index = settings_.relay_index;
     if (!settings_.relays.empty()) {
         const auto& r = settings_.relays[size_t(std::clamp(settings_.relay_index, 0, int(settings_.relays.size()) - 1))];
@@ -375,7 +376,9 @@ bool OnlineWindow::add_relay(const std::string& name, const std::string& host, i
 bool OnlineWindow::save_relay(int edit_index, const std::string& name, const std::string& host, int port) {
     if (host.empty() || port < 1 || port > 65535 || edit_index < -1 ||
         (edit_index >= 0 && edit_index >= int(settings_.relays.size()))) return false;
-    Settings::Relay r{name, host, uint16_t(port)};
+    // Official relays come from the project's relay list and are replaced on every start.
+    if (edit_index >= 0 && settings_.relays[size_t(edit_index)].official) return false;
+    Settings::Relay r{name, host, uint16_t(port), false};
     if (edit_index >= 0) settings_.relays[size_t(edit_index)] = r;
     else { settings_.relays.push_back(r); edit_index = int(settings_.relays.size()) - 1; }
     save_();
@@ -386,12 +389,31 @@ bool OnlineWindow::save_relay(int edit_index, const std::string& name, const std
 
 bool OnlineWindow::remove_relay(int index) {
     if (index < 0 || index >= int(settings_.relays.size()) || settings_.relays.size() <= 1) return false;
+    if (settings_.relays[size_t(index)].official) return false;
     settings_.relays.erase(settings_.relays.begin() + index);
     settings_.relay_index = 0;
     save_();
     net::client().close();
     use_relay(0);
     return true;
+}
+
+void OnlineWindow::relays_changed() {
+    if (settings_.relays.empty()) settings_.relays = Settings().relays;
+    settings_.relay_index = std::clamp(settings_.relay_index, 0, int(settings_.relays.size()) - 1);
+    NetClient& c = net::client();
+    const bool in_room = c.room_state() != NetClient::RoomState::None &&
+                         c.room_state() != NetClient::RoomState::Refused;
+    const Settings::Relay& r = settings_.relays[size_t(settings_.relay_index)];
+    const std::string key = r.host + ":" + std::to_string(r.port);
+    // A live room keeps its connection: the new list applies the next time the player picks a relay.
+    if (!in_room && !(c.is_open() && c.relay() == key)) {
+        c.close();
+        attempted_relay_.clear();
+        relay_open_failed_ = false;
+        use_relay(settings_.relay_index);
+    }
+    save_();
 }
 
 void OnlineWindow::join_room(int index) {
@@ -698,6 +720,8 @@ void OnlineWindow::draw_relays() {
         want_relay_ = true;
     }
     ImGui::SameLine();
+    const bool official_selected = settings_.relays[size_t(idx)].official;
+    ImGui::BeginDisabled(official_selected);
     if (ImGui::SmallButton("Edit")) {
         editing_relay_ = idx;
         const auto& r = settings_.relays[size_t(idx)];
@@ -706,6 +730,9 @@ void OnlineWindow::draw_relays() {
         relay_port_ = r.port;
         want_relay_ = true;
     }
+    ImGui::EndDisabled();
+    if (official_selected && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Official relays are updated automatically");
     ImGui::EndDisabled();
     const Settings::Relay& relay = settings_.relays[size_t(idx)];
     const std::string relay_key = relay.host + ":" + std::to_string(relay.port);
@@ -1299,9 +1326,12 @@ void OnlineWindow::draw_popups() {
         ImGui::InputInt("##relay-port", &relay_port_, 0);
         log_modal_item_width("Relay.Port");
         relay_port_ = std::clamp(relay_port_, 1, 65535);
-        ImGui::BeginDisabled(relay_host_[0] == 0);
+        // Official relays come from the project's relay list: neither Save nor Remove applies to them.
+        const bool editing_official = editing_relay_ >= 0 && editing_relay_ < int(settings_.relays.size()) &&
+                                      settings_.relays[size_t(editing_relay_)].official;
+        ImGui::BeginDisabled(relay_host_[0] == 0 || editing_official);
         if (primary_button("Save")) {
-            Settings::Relay r{relay_name_, relay_host_, uint16_t(relay_port_)};
+            Settings::Relay r{relay_name_, relay_host_, uint16_t(relay_port_), false};
             if (editing_relay_ >= 0 && editing_relay_ < int(settings_.relays.size())) settings_.relays[size_t(editing_relay_)] = r;
             else {
                 settings_.relays.push_back(r);
@@ -1314,7 +1344,7 @@ void OnlineWindow::draw_popups() {
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (editing_relay_ >= 0 && settings_.relays.size() > 1 && ImGui::Button("Remove")) {
+        if (editing_relay_ >= 0 && !editing_official && settings_.relays.size() > 1 && ImGui::Button("Remove")) {
             settings_.relays.erase(settings_.relays.begin() + editing_relay_);
             settings_.relay_index = 0;
             save_();

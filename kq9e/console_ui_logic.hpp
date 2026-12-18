@@ -166,6 +166,8 @@ constexpr int step_prefs_option(int value, int delta, int count) {
 constexpr bool relay_delete_needs_confirmation(int relay_count) {
     return relay_count > 1;
 }
+// Shown when the player tries to edit or delete a relay that came from the project's relay list.
+constexpr const char* kOfficialRelayNotice = "Official relays are updated automatically.";
 enum class RequestProgress { Pending, Succeeded, Failed, TimedOut };
 constexpr RequestProgress request_progress(bool in_room, std::string_view notice,
                                            std::string_view prior_notice,

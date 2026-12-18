@@ -826,7 +826,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
             const auto& relay=snapshot.relays[i];
             const bool selected=int(i)==state.selection;
             const std::string label=(selected?"> ":"  ")+relay.name+"    "+relay.host+":"+std::to_string(relay.port)+
-                (int(i)==snapshot.relay_index?"   Default":"");
+                (int(i)==snapshot.relay_index?"   Default":"")+(relay.official?"   Official":"");
             ImGui::PushStyleColor(ImGuiCol_Text,selected?IM_COL32(255,232,165,255):IM_COL32(76,58,34,255));
             if(ImGui::Selectable(label.c_str(),selected,0,ImVec2(0,34.f*scale))) state.selection=int(i);
             ImGui::PopStyleColor();

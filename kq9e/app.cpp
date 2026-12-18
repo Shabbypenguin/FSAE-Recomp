@@ -54,6 +54,7 @@
 #include "log_redaction.hpp"
 #include "log_retention.hpp"
 #include "paths.hpp"
+#include "relay_directory.hpp"
 #include "res/icon_png.h"
 #include "screen_filter.hpp"
 #include "ui_theme.hpp"
@@ -536,6 +537,10 @@ public:
     kq9e::UpdateChecker update_checker;
     kq9e::UpdateResult update_result;
     bool update_result_logged = false;
+    // The project's public relay list: cache on disk, one background fetch per run.
+    kq9e::RelayDirectory relay_directory;
+    uint64_t applied_relay_generation = 0;
+    bool relay_error_logged = false;
 
     bool init() {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) return fail("SDL_Init failed");
@@ -615,6 +620,19 @@ public:
         io.FontGlobalScale = (1.f / kq9e::font_supersample()) / std::max(1.f, SDL_GetWindowPixelDensity(window));
         ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
         ImGui_ImplSDLRenderer3_Init(renderer);
+        // The project's relay list, before anything draws: the cache (or the built-in entry) is read
+        // synchronously and merged into the saved relays; the network fetch runs in the background.
+        relay_directory.init(data_dir / "relays.json", kq9e::net::kProtocol);
+        {
+            const auto relays = relay_directory.poll();
+            applied_relay_generation = relays.generation;
+            if (kq9e::merge_official_relays(settings, relays.official) &&
+                !kq9e::save_settings(settings_path, settings))
+                log("relays: could not save settings.ini");
+            log("relays: " + std::to_string(relays.official.size()) + " official from " + relays.source);
+        }
+        // Screenshots must not depend on the network.
+        if (!std::getenv("KQ9E_UI_SHOT")) relay_directory.start_remote();
         next_frame = SDL_GetTicksNS();
         return true;
     }
@@ -1368,16 +1386,20 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 std::snprintf(d.relay_port.data(),d.relay_port.size(),"27400");
                 d.focus=0; d.applied_focus=-1;
                 close_online_dialog(OnlineDialog::RelayForm);
-            } else if(pressed(y)&&count) {
-                d.edit_index=d.selection;
-                d.focus=0; d.applied_focus=-1;
+            } else if(pressed(y)&&count&&d.selection>=0&&d.selection<count) {
                 const auto& r=snap.relays[size_t(d.selection)];
-                std::snprintf(d.relay_name.data(),d.relay_name.size(),"%s",r.name.c_str());
-                std::snprintf(d.relay_host.data(),d.relay_host.size(),"%s",r.host.c_str());
-                std::snprintf(d.relay_port.data(),d.relay_port.size(),"%u",unsigned(r.port));
-                close_online_dialog(OnlineDialog::RelayForm);
-            } else if(pressed(start)&&count) {
-                if(count==1) d.error="Keep at least one relay.";
+                if(r.official) d.error=kq9e::console_ui::kOfficialRelayNotice;
+                else {
+                    d.edit_index=d.selection;
+                    d.focus=0; d.applied_focus=-1;
+                    std::snprintf(d.relay_name.data(),d.relay_name.size(),"%s",r.name.c_str());
+                    std::snprintf(d.relay_host.data(),d.relay_host.size(),"%s",r.host.c_str());
+                    std::snprintf(d.relay_port.data(),d.relay_port.size(),"%u",unsigned(r.port));
+                    close_online_dialog(OnlineDialog::RelayForm);
+                }
+            } else if(pressed(start)&&count&&d.selection>=0&&d.selection<count) {
+                if(snap.relays[size_t(d.selection)].official) d.error=kq9e::console_ui::kOfficialRelayNotice;
+                else if(count==1) d.error="Keep at least one relay.";
                 else if(kq9e::console_ui::relay_delete_needs_confirmation(count))
                     close_online_dialog(OnlineDialog::DeleteRelay);
             }
@@ -3239,6 +3261,28 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 if (events.back) close_console_prefs();
     }
 
+    // A newer official relay list (from the cache at boot, or the background fetch) replaces the
+    // official entries in settings.ini; the player's own relays are left alone.
+    void apply_relay_directory() {
+        const auto relays = relay_directory.poll();
+        if (relays.generation == applied_relay_generation) {
+            if (!relays.error.empty() && !relay_error_logged) {
+                relay_error_logged = true;
+                log("relays: fetch failed: " + relays.error);
+            }
+            return;
+        }
+        applied_relay_generation = relays.generation;
+        relay_error_logged = false;
+        const size_t count = relays.official.size();
+        log("relays: official list from " + relays.source + " (" + std::to_string(count) +
+            (count == 1 ? " entry)" : " entries)"));
+        if (!kq9e::merge_official_relays(settings, relays.official)) return;
+        if (!kq9e::save_settings(settings_path, settings)) log("relays: could not save settings.ini");
+        online.relays_changed();
+        if (console_online && settings.console_ui) online.refresh_rooms();
+    }
+
     void render() {
         const auto update = update_checker.poll();
         if (update.state == kq9e::UpdateState::Available && !update_result_logged) {
@@ -3249,6 +3293,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             update_result_logged = true;
         }
         update_result = update;
+        apply_relay_directory();
         if (const char* forced = std::getenv("KQ9E_UI_UPDATE_TAG"); forced && *forced) {
             update_result.state = kq9e::UpdateState::Available;
             update_result.latest_tag = forced;

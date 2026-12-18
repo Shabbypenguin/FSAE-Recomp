@@ -4,23 +4,13 @@
 #include <cstdlib>
 #include <sstream>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#include <winhttp.h>
-#endif
-
-#if !defined(_WIN32) && defined(KQ9E_HAVE_CURL)
-#include <curl/curl.h>
-#endif
+#include "http_client.hpp"
 
 namespace kq9e {
 namespace {
+
+constexpr const char* kLatestReleaseUrl =
+    "https://api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest";
 
 std::string trim_ascii(const std::string& s) {
     size_t a = 0;
@@ -42,167 +32,6 @@ bool parse_int_strict(const std::string& s, int& out) {
     out = value;
     return true;
 }
-
-#ifdef _WIN32
-struct WinHttpHandle {
-    HINTERNET h = nullptr;
-    WinHttpHandle() = default;
-    explicit WinHttpHandle(HINTERNET v) : h(v) {}
-    ~WinHttpHandle() { if (h) WinHttpCloseHandle(h); }
-    WinHttpHandle(const WinHttpHandle&) = delete;
-    WinHttpHandle& operator=(const WinHttpHandle&) = delete;
-    WinHttpHandle(WinHttpHandle&& o) noexcept : h(o.h) { o.h = nullptr; }
-    WinHttpHandle& operator=(WinHttpHandle&& o) noexcept {
-        if (this != &o) { if (h) WinHttpCloseHandle(h); h = o.h; o.h = nullptr; }
-        return *this;
-    }
-    explicit operator bool() const { return h != nullptr; }
-};
-
-bool http_get_github_latest(std::string& body, std::string& error) {
-    body.clear();
-    error.clear();
-
-    WinHttpHandle session(WinHttpOpen(L"FourSwordsRecomp/1.0",
-                                      WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                      WINHTTP_NO_PROXY_NAME,
-                                      WINHTTP_NO_PROXY_BYPASS, 0));
-    if (!session) {
-        error = "WinHttpOpen failed";
-        return false;
-    }
-
-    // Timeouts (ms): resolve, connect, send, receive.
-    WinHttpSetTimeouts(session.h, 4000, 4000, 4000, 4000);
-
-    WinHttpHandle connect(WinHttpConnect(session.h, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
-    if (!connect) {
-        error = "WinHttpConnect failed";
-        return false;
-    }
-
-    WinHttpHandle request(WinHttpOpenRequest(connect.h, L"GET",
-                                             L"/repos/Shabbypenguin/FSAE-Recomp/releases/latest",
-                                             nullptr, WINHTTP_NO_REFERER,
-                                             WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                             WINHTTP_FLAG_SECURE));
-    if (!request) {
-        error = "WinHttpOpenRequest failed";
-        return false;
-    }
-
-    const wchar_t* headers =
-        L"User-Agent: FourSwordsRecomp\r\n"
-        L"Accept: application/vnd.github+json\r\n";
-    if (!WinHttpSendRequest(request.h, headers, static_cast<DWORD>(-1L),
-                            WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
-        error = "WinHttpSendRequest failed";
-        return false;
-    }
-
-    if (!WinHttpReceiveResponse(request.h, nullptr)) {
-        error = "WinHttpReceiveResponse failed";
-        return false;
-    }
-
-    DWORD status = 0;
-    DWORD status_size = sizeof(status);
-    if (!WinHttpQueryHeaders(request.h,
-                             WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                             WINHTTP_HEADER_NAME_BY_INDEX,
-                             &status, &status_size, WINHTTP_NO_HEADER_INDEX)) {
-        error = "WinHttpQueryHeaders failed";
-        return false;
-    }
-    if (status != 200) {
-        error = "HTTP status " + std::to_string(static_cast<unsigned long>(status));
-        // Still read body for completeness? not necessary.
-        return false;
-    }
-
-    for (;;) {
-        DWORD available = 0;
-        if (!WinHttpQueryDataAvailable(request.h, &available)) {
-            error = "WinHttpQueryDataAvailable failed";
-            return false;
-        }
-        if (available == 0) break;
-        std::string chunk;
-        chunk.resize(available);
-        DWORD read = 0;
-        if (!WinHttpReadData(request.h, &chunk[0], available, &read)) {
-            error = "WinHttpReadData failed";
-            return false;
-        }
-        chunk.resize(read);
-        body += chunk;
-        // Guard against absurdly large responses.
-        if (body.size() > 1024 * 1024) {
-            error = "response too large";
-            return false;
-        }
-    }
-    return true;
-}
-#elif defined(KQ9E_HAVE_CURL)
-size_t curl_write_cb(char* ptr, size_t size, size_t nmemb, void* userdata) {
-    const size_t total = size * nmemb;
-    auto* out = static_cast<std::string*>(userdata);
-    if (!out) return 0;
-    if (out->size() + total > 1024 * 1024) return 0;
-    out->append(ptr, total);
-    return total;
-}
-
-bool http_get_github_latest(std::string& body, std::string& error) {
-    body.clear();
-    error.clear();
-    CURL* curl = curl_easy_init();
-    if (!curl) {
-        error = "curl_easy_init failed";
-        return false;
-    }
-    struct curl_slist* headers = nullptr;
-    headers = curl_slist_append(headers, "User-Agent: FourSwordsRecomp");
-    headers = curl_slist_append(headers, "Accept: application/vnd.github+json");
-
-    curl_easy_setopt(curl, CURLOPT_URL,
-                     "https://api.github.com/repos/Shabbypenguin/FSAE-Recomp/releases/latest");
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 4000L);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 4000L);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
-
-    const CURLcode res = curl_easy_perform(curl);
-    long status = 0;
-    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-    curl_slist_free_all(headers);
-    curl_easy_cleanup(curl);
-
-    if (res != CURLE_OK) {
-        error = std::string("curl: ") + curl_easy_strerror(res);
-        body.clear();
-        return false;
-    }
-    if (status != 200) {
-        error = "HTTP status " + std::to_string(status);
-        body.clear();
-        return false;
-    }
-    return true;
-}
-#else
-bool http_get_github_latest(std::string& body, std::string& error) {
-    body.clear();
-    error = "update check not available (no HTTP backend)";
-    return false;
-}
-#endif
 
 } // namespace
 
@@ -427,7 +256,7 @@ bool UpdateChecker::started() const {
 void UpdateChecker::run(std::string current_version) {
     std::string body;
     std::string error;
-    if (!http_get_github_latest(body, error)) {
+    if (!http_get(kLatestReleaseUrl, "application/vnd.github+json", body, error)) {
         UpdateResult r;
         r.state = UpdateState::Failed;
         r.error = error.empty() ? "HTTP request failed" : error;
