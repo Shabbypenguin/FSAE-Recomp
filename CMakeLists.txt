@@ -74,6 +74,10 @@ option(KQ9E_CONSOLE_UI_DEFAULT "Start the controller-first console UI by default
 add_library(blip_buf STATIC third_party/blip-buf/blip_buf.c)
 target_include_directories(blip_buf SYSTEM PUBLIC third_party/blip-buf)
 
+# RetroAchievements SDK (Recomp Achievements License 1.0; rcheevos MIT, cJSON MIT).
+# Built unconditionally so ROM-free builds and tests can link it.
+add_subdirectory(${CMAKE_SOURCE_DIR}/third_party/rl-achievements ${CMAKE_BINARY_DIR}/rl_achievements)
+
 add_subdirectory(common)
 add_subdirectory(recompiler)
 add_subdirectory(tools)

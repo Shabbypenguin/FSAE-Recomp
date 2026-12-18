@@ -2428,6 +2428,35 @@ void RuntimeImpl::unregister_state(State* s) {
 
 uint32_t RuntimeImpl::state_nds_len(const State& s) const { return s.nds_len; }
 
+uint32_t RuntimeImpl::read_memory(uint32_t address, void* out, uint32_t len) {
+    if (!out || len == 0) return 0;
+    auto* dst = static_cast<uint8_t*>(out);
+    uint32_t read = 0;
+    // DTCM pseudo-region: 0x0E000000..0x0E003FFF -> ARM9 DTCM (16 KiB).
+    if (address >= 0x0E000000u && address < 0x0E004000u) {
+        for (uint32_t i = 0; i < len; i++) {
+            uint32_t a = address + i;
+            if (a >= 0x0E004000u) break;
+            uint32_t off = a - 0x0E000000u;
+            if (off >= melonDS::DTCMPhysicalSize) break;
+            dst[i] = nds ? nds->ARM9.DTCM[off] : 0;
+            read++;
+        }
+        return read;
+    }
+    // Main RAM region: 0x02000000..0x02FFFFFF -> ntr_rd8 per byte (honours ITCM/DTCM priority).
+    if (address >= 0x02000000u && address <= 0x02FFFFFFu) {
+        for (uint32_t i = 0; i < len; i++) {
+            uint32_t a = address + i;
+            if (a > 0x02FFFFFFu) break;
+            dst[i] = (uint8_t)ntr_rd8(&cpu, a);
+            read++;
+        }
+        return read;
+    }
+    return 0;
+}
+
 void RuntimeImpl::state_main(void* arg) {
     RuntimeImpl* self = static_cast<RuntimeImpl*>(arg);
     while (true) {

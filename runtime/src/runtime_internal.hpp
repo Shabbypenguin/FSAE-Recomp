@@ -265,6 +265,7 @@ public:
     bool save_state(State& s) override;
     void load_state(const State& s) override;
     uint32_t state_nds_len(const State& s) const override;
+    uint32_t read_memory(uint32_t address, void* out, uint32_t len) override;
 
     // Main-RAM page dirty tracking (4 KiB pages). Track only; does not change copies.
     std::array<uint8_t, 512> mainram_dirty{};

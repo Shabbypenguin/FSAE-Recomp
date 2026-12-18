@@ -155,7 +155,7 @@ grep -Fq '[[ $source == src/tcc/*.c ]] && args+=(-DONE_SOURCE=0 -DTCC_TARGET_X86
 
 # ---- source layout ---------------------------------------------------------
 mkdir -p "$app/src" "$app/include" "$app/vendor" "$app/inc_rt" "$app/inc_imgui" "$app/inc_melon" \
-         "$app/inc_melon_gen" "$app/inc_blip" "$app/inc_sdl" "$app/inc_gl" "$app/inc_gen" "$app/inc_shim" "$app/inc_tcc" "$app/inc_tcc/include" "$app/inc_tcc/shim"
+         "$app/inc_melon_gen" "$app/inc_blip" "$app/inc_sdl" "$app/inc_gl" "$app/inc_gen" "$app/inc_shim" "$app/inc_tcc" "$app/inc_tcc/include" "$app/inc_tcc/shim" "$app/inc_ra" "$app/inc_ra/third_party/cjson" "$app/inc_ra/third_party/rcheevos/include" "$app/inc_ra/third_party/rcheevos/src"
 
 # ps5-opengl native app glue (same as PokeMMO).
 cp "$glsrc/native-app/runtime_shims.c" "$app/src/runtime_shims.c"
@@ -182,7 +182,7 @@ mkdir -p "$app/src/kq9e/netplay" "$app/src/kq9e/res"
 kq9e_cpp=(
   app.cpp app_settings.cpp i18n.cpp paths.cpp online_ui.cpp screen_filter.cpp setup.cpp cia.cpp zip_file.cpp
   ui_shot.cpp ui_theme.cpp console_ui.cpp rom_server.cpp kq9e_hooks.cpp module_loader.cpp update_check.cpp
-  http_client.cpp relay_directory.cpp
+  http_client.cpp relay_directory.cpp ra.cpp
   mods.cpp archive_patch.cpp
 )
 kq9e_net_cpp=(netplay/wm_net.cpp netplay/net_client.cpp)
@@ -277,6 +277,34 @@ rm -f "$app/src/runtime/third_party_aes/aes.c"
 # blip-buf (band-limited resampler).
 mkdir -p "$app/src/blip"
 cp "$root/third_party/blip-buf/blip_buf.c" "$root/third_party/blip-buf/blip_buf.h" "$app/src/blip/"
+
+# ---- RetroAchievements SDK (rl-achievements; Recomp Achievements License 1.0) ----
+# Stage only the files we build (NOT rl_ra_http.c); the app supplies HTTP via kq9e::http_request.
+mkdir -p "$app/src/ra/third_party/cjson" "$app/src/ra/third_party/rcheevos"
+cp "$root/third_party/rl-achievements/src/rl_achievements.c" "$root/third_party/rl-achievements/src/rl_ra.c" "$app/src/ra/"
+cp -a "$root/third_party/rl-achievements/third_party/cjson/." "$app/src/ra/third_party/cjson/"
+cp -a "$root/third_party/rl-achievements/third_party/rcheevos/." "$app/src/ra/third_party/rcheevos/"
+# Headers -> inc_ra (mirrors CMake include dirs).
+cp "$root"/third_party/rl-achievements/include/*.h "$app/inc_ra/"
+cp -a "$root/third_party/rl-achievements/third_party/cjson/"*.h "$app/inc_ra/third_party/cjson/"
+# rcheevos include + src headers.
+cp -a "$root/third_party/rl-achievements/third_party/rcheevos/include/." "$app/inc_ra/third_party/rcheevos/include/"
+# src headers (recursive) so relative includes resolve.
+python3 - "$root/third_party/rl-achievements/third_party/rcheevos/src" "$app/inc_ra/third_party/rcheevos/src" <<'PY'
+import os, shutil, sys
+src, dst = sys.argv[1], sys.argv[2]
+for root, _, files in os.walk(src):
+    for name in files:
+        if name.endswith(('.h', '.hpp')):
+            rel = os.path.relpath(os.path.join(root, name), src)
+            out = os.path.join(dst, rel)
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            shutil.copy2(os.path.join(root, name), out)
+PY
+# Assertions.
+[[ -s "$app/src/ra/rl_achievements.c" && -s "$app/src/ra/rl_ra.c" ]] || { echo "missing staged rl_achievements sources" >&2; exit 2; }
+[[ ! -e "$app/src/ra/rl_ra_http.c" ]] || { echo "rl_ra_http.c must NOT be staged" >&2; exit 2; }
+echo "==> rl-achievements staged"
 
 # ---- TinyCC (vendored, compiled in for on-console module recompilation) ----
 # 12 sources (no tccpe.c - PE target not enabled; SysV x86-64 only).
@@ -562,9 +590,9 @@ compiler_runtime=$("${PS5_CLANG:-clang-18}" --print-resource-dir)/lib/linux/libc
 #   provided as a default in the copied glib.h (see patch above) to avoid quoted-define escaping.
 # - No WIN32-only slirp defs (_WINSOCK_DEPRECATED_NO_WARNINGS) on PS5.
 {
-    printf 'APP_INCLUDE_PATHS = include inc_rt inc_imgui inc_melon inc_melon/net inc_melon/net/libslirp/src inc_melon/net/libslirp/glib inc_melon_gen inc_blip inc_sdl inc_gl inc_gen inc_shim inc_tcc\n'
+    printf 'APP_INCLUDE_PATHS = include inc_rt inc_imgui inc_melon inc_melon/net inc_melon/net/libslirp/src inc_melon/net/libslirp/glib inc_melon_gen inc_blip inc_sdl inc_gl inc_gen inc_shim inc_tcc inc_ra inc_ra/third_party/cjson inc_ra/third_party/rcheevos/include inc_ra/third_party/rcheevos/src\n'
     printf 'APP_STATIC_ARCHIVES = vendor/libps5_opengl_group.a\n'
-    printf 'APP_DEFINITIONS = GL_GLEXT_PROTOTYPES=1 SDL_MAIN_HANDLED=1 ARCHITECTURE_x86_64=1 OGLRENDERER_ENABLED=1 KQ9E_CONSOLE_UI_DEFAULT=1 LIBSLIRP_STATIC_BUILD=1 BUILDING_LIBSLIRP=1\n'
+    printf 'APP_DEFINITIONS = GL_GLEXT_PROTOTYPES=1 SDL_MAIN_HANDLED=1 ARCHITECTURE_x86_64=1 OGLRENDERER_ENABLED=1 KQ9E_CONSOLE_UI_DEFAULT=1 LIBSLIRP_STATIC_BUILD=1 BUILDING_LIBSLIRP=1 RC_DISABLE_LUA=1 RL_ACH_WITH_RA=1 RC_CLIENT_SUPPORTS_HASH=1 RC_HASH_NO_ENCRYPTED=1 RC_HASH_NO_ZIP=1\n'
 } > "$app/.env"
 
 # ---- private SDK copy + AGC import stubs -----------------------------------

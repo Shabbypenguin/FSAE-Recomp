@@ -26,6 +26,12 @@ target_include_directories(test_zip PRIVATE ${PROJECT_SOURCE_DIR}/kq9e)
 target_link_libraries(test_zip PRIVATE ntr_common)
 add_test(NAME zip COMMAND test_zip)
 
+# RetroAchievements SDK: availability + rcheevos NDS hash (no ROM, no network).
+add_executable(test_ra test_ra.cpp)
+target_include_directories(test_ra PRIVATE ${PROJECT_SOURCE_DIR}/third_party/rl-achievements/third_party/rcheevos/include)
+target_link_libraries(test_ra PRIVATE rl_achievements)
+add_test(NAME ra COMMAND test_ra)
+
 # AES, against the published test vectors (no game data).
 add_executable(test_aes test_aes.cpp)
 target_link_libraries(test_aes PRIVATE ntr_common)

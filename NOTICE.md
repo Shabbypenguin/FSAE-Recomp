@@ -33,6 +33,9 @@ sponsored or endorsed by Nintendo.
 | Selawik (Microsoft, bundled in `assets/fonts/`; unmodified, "Selawik" is a reserved font name) | UI body font | SIL OFL 1.1 |
 | TeX Gyre Pagella Bold (GUST e-foundry; converted from CFF OTF to TrueType and renamed "KQ9E Pagella Bold" for stb_truetype, see `assets/fonts/SOURCES.md`) | UI heading font | GUST Font License (LPPL 1.3c) |
 | Inconsolata (Google Fonts, bundled in `assets/fonts/`) | UI monospace font | SIL OFL 1.1 |
+| Recomp Achievements SDK (`third_party/rl-achievements/`) | RetroAchievements support (casual mode) | Recomp Achievements License 1.0; built without `rl_ra_http.c` — the app supplies its own HTTP via `kq9e::http_request` |
+| rcheevos (bundled in `third_party/rl-achievements/third_party/rcheevos/`) | RetroAchievements client/runtime and ROM hashing | MIT; text in `licenses/rcheevos-MIT.txt` |
+| cJSON (bundled in `third_party/rl-achievements/third_party/cjson/`) | JSON parsing for the SDK | MIT; text in `licenses/cjson-MIT.txt` |
 
 This repository collects the extracted licence texts noted above in a `licenses/`
 folder at the repository root. Release packages include the full licence texts in

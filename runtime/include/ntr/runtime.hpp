@@ -212,6 +212,12 @@ public:
     virtual void load_state(const State&) {}
     // Size of the serialised melonDS machine blob inside a state, in bytes (0 if not applicable).
     virtual uint32_t state_nds_len(const State&) const { return 0; }
+    // Read guest memory at DS console addresses (0x02000000..0x02FFFFFF main RAM, 0x0E000000..0x0E003FFF
+    // DTCM pseudo-region used by RetroAchievements). Call only from Host::on_frame (emulation thread, not
+    // during a rollback re-run). Returns the number of bytes read; 0 for an unmapped address.
+    virtual uint32_t read_memory(uint32_t address, void* out, uint32_t len) {
+        (void)address; (void)out; (void)len; return 0;
+    }
     // Guest threads that end are kept this many frames (a state that old can still be loaded). 0: freed at once.
     virtual void set_state_window(int frames) { (void)frames; }
 };

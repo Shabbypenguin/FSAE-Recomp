@@ -141,11 +141,12 @@ if(WIN32)
   target_compile_options(FourSwordsRecomp PRIVATE "$<$<COMPILE_LANGUAGE:RC>:/I${CMAKE_CURRENT_BINARY_DIR}>")
 endif()
 target_include_directories(FourSwordsRecomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/runtime/include ${CMAKE_SOURCE_DIR}/runtime/src
-                           ${CMAKE_SOURCE_DIR}/third_party/melonDS/src ${CMAKE_CURRENT_BINARY_DIR})
+                           ${CMAKE_SOURCE_DIR}/third_party/melonDS/src ${CMAKE_SOURCE_DIR}/third_party/rl-achievements/include ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(FourSwordsRecomp PRIVATE kq9e_mods kq9e_netplay ntr_recomp ntr_runtime ntr_common kq9e_imgui SDL3::SDL3-static)
 # Update check (background GitHub release poll; no auto-download) and the public relay list, both
 # over the shared HTTPS GET in http_client.cpp.
-target_sources(FourSwordsRecomp PRIVATE update_check.cpp http_client.cpp relay_directory.cpp)
+target_sources(FourSwordsRecomp PRIVATE update_check.cpp http_client.cpp relay_directory.cpp ra.cpp)
+target_link_libraries(FourSwordsRecomp PRIVATE rl_achievements)
 if(WIN32)
   target_link_libraries(FourSwordsRecomp PRIVATE winhttp shell32)
 else()
