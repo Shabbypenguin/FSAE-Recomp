@@ -2151,7 +2151,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
             if (ImGui::MenuItem(kq9e::tr("Exit"))) quit = true;
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Multiplayer")) {
+        if (ImGui::BeginMenu(kq9e::tr("Multiplayer"))) {
             online.menu_items();
             ImGui::EndMenu();
         }
@@ -2244,7 +2244,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         float pref_w = std::min(640.f * kq9e::ui_scale(), std::max(1.f, vp->WorkSize.x - 16.f));
         float pref_h = std::min((vp->WorkSize.x < 700.f * kq9e::ui_scale() ? 720.f : 560.f) * kq9e::ui_scale(),
                                 std::max(1.f, vp->WorkSize.y - 16.f));
-        if (!kq9e::begin_themed_window("##prefs", "PREFERENCES", &show_prefs, ImVec2(pref_w, pref_h),
+        if (!kq9e::begin_themed_window("##prefs", kq9e::tr("PREFERENCES"), &show_prefs, ImVec2(pref_w, pref_h),
                                        ImGuiWindowFlags_NoResize,
                                        nullptr, ImGuiCond_Always)) {
             return;
@@ -2261,7 +2261,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         static int selected_tab = TabVideo;
         if (open_tab != TabNone) { selected_tab = open_tab; open_tab = TabNone; }
 
-        const char* tab_names[4] = {"Video", "Audio", "Controls", "General"};
+        const char* tab_names[4] = {kq9e::tr("Video"), kq9e::tr("Audio"), kq9e::tr("Controls"), kq9e::tr("General")};
         ImU32 tab_gems[4] = {IM_COL32(0x38,0xA8,0x56,255), IM_COL32(0xCF,0x44,0x3C,255), IM_COL32(0x3C,0x78,0xD0,255), IM_COL32(0x8C,0x52,0xC4,255)};
         ImFont* tab_font = kq9e::font_heading();
         float tab_text_size = tab_font->FontSize;
@@ -2325,7 +2325,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     if (ImGui::BeginTable("layouts", 2, ImGuiTableFlags_SizingStretchSame)) {
                         ImGui::TableSetupColumn("##c0", ImGuiTableColumnFlags_WidthStretch);
                         ImGui::TableSetupColumn("##c1", ImGuiTableColumnFlags_WidthStretch);
-                        const char* labels[4] = {"Stacked", "Side by side", "Single screen", "Large + small"};
+                        const char* labels[4] = {kq9e::tr("Stacked"), kq9e::tr("Side by side"),
+                                                 kq9e::tr("Single screen"), kq9e::tr("Large + small")};
                         for (int i = 0; i < 4; i++) {
                             ImGui::TableNextColumn();
                             ImGui::PushID(200 + i);
@@ -2466,12 +2467,15 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             ImGui::SameLine(0, 8.f * ui);
                             ImGui::TextUnformatted(kq9e::tr("Filter strength"));
                         }
-                        ImGui::TextDisabled("%s", kq9e::filter_help(kq9e::ScreenFilter(settings.filter)));
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+                        ImGui::TextWrapped("%s", kq9e::filter_help(kq9e::ScreenFilter(settings.filter)));
+                        ImGui::PopStyleColor();
                         ImGui::Separator();
                         if (true) {
                             if (ImGui::Checkbox(kq9e::tr("Smooth pixels (filtered)"), &settings.smooth)) changed = true;
                             record_item("Smooth pixels checkbox");
-                            float help_w = ImGui::CalcTextSize("Applies plain linear texture filtering when Filter is set to None.").x;
+                            const char* smooth_help = kq9e::tr("Applies plain linear texture filtering when Filter is set to None.");
+                            float help_w = ImGui::CalcTextSize(smooth_help).x;
                             float help_x = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - help_w;
                             if (ImGui::GetContentRegionAvail().x >= help_w + ImGui::CalcTextSize("Smooth pixels (filtered)").x + 48.f * ui &&
                                 help_x > ImGui::GetCursorPosX() + em) {
@@ -2482,7 +2486,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                                 ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x, next_y));
                             }
                             ImGui::PushTextWrapPos(ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x);
-                            ImGui::TextWrapped("%s", kq9e::tr("Applies plain linear texture filtering when Filter is set to None."));
+                            ImGui::TextWrapped("%s", smooth_help);
                             ImGui::PopTextWrapPos();
                             record_item("Smooth pixels helper");
                         }
@@ -2684,11 +2688,11 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if (ImGui::BeginTable("hotkeys", 2)) {
             ImGui::TableSetupColumn("key", ImGuiTableColumnFlags_WidthFixed, em * 6);
             const std::string swap = swap_hint();
-            const char* rows[][2] = {{"F1", "Preferences"},
-                                     {"F2", "Next screen layout"},
-                                     {swap.c_str(), "Swap screens (change above)"},
-                                     {"F11", "Fullscreen (also Alt+Enter)"},
-                                     {"Esc", "Menu bar in fullscreen, close windows"}};
+            const char* rows[][2] = {{"F1", kq9e::tr("Preferences")},
+                                     {"F2", kq9e::tr("Next screen layout")},
+                                     {swap.c_str(), kq9e::tr("Swap screens (change above)")},
+                                     {"F11", kq9e::tr("Fullscreen (also Alt+Enter)")},
+                                     {"Esc", kq9e::tr("Menu bar in fullscreen, close windows")}};
             for (auto& r : rows) {
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(r[0]);
@@ -2703,7 +2707,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         if (show_about) {
             const float em = ImGui::GetFontSize();
             center_next(std::min(em * 36, 960.f), em * 14);
-            if (ImGui::Begin("About", &show_about, ImGuiWindowFlags_NoCollapse)) {
+            if (ImGui::Begin(kq9e::tr("About"), &show_about, ImGuiWindowFlags_NoCollapse)) {
                 g_debug_items.clear();
                 const ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
                 const ImVec2 pad = ImGui::GetStyle().WindowPadding;

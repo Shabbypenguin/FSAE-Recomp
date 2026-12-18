@@ -133,7 +133,7 @@ int draw_seat_table(const std::vector<SeatRow>& rows, bool local_is_host) {
     if (!ImGui::BeginTable("seats", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH))
         return kick_seat;
     const float cell_pad = ImGui::GetStyle().CellPadding.x * 2.f;
-    ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, em * 2.f - cell_pad);
+    ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, em * 2.5f - cell_pad);
     ImGui::TableSetupColumn(tr("Player"), ImGuiTableColumnFlags_WidthStretch, 1.f);
     ImGui::TableSetupColumn(tr("Ping"), ImGuiTableColumnFlags_WidthFixed, em * 5.f - cell_pad);
     ImGui::TableSetupColumn(tr("Link"), ImGuiTableColumnFlags_WidthFixed, em * 5.f - cell_pad);
