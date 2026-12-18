@@ -4,15 +4,6 @@ A native PC port of **Four Swords Anniversary Edition** (Nintendo DSiWare, 2011)
 made by statically recompiling the game: its ARM9 and ARM7 code is translated to C
 and compiled on your PC, not emulated.
 
-> **Status: beta, and honest about it.** The game boots through the title
-> screen, file select and the multiplayer lobby into the Chambers of Insight, with
-> two-player online play verified (delay-based; rollback is disabled in this release — see
-> Online play). It has not been played to completion.
-> A PS5 beta port (title `PPSA98002`) builds, installs and runs on a PS5, boots into
-> gameplay, and has verified online rooms and a PC↔PS5 two-player session over the
-> relay; it is still a beta, not a final release. See [STATUS.md](STATUS.md) for what is verified and what is not, and
-> [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) for its known limitations.
-
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 ## You need your own copy of the game
