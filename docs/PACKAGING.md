@@ -83,7 +83,7 @@ cmake; builds the frontend, engine, melonDS and TinyCC for the PS5 toolchain). O
 The release workflow renames the produced package to `FourSwordsRecomp-<ver>-ps5-PPSA98002.pkg`.
 `ps5/branding/keystone` is a generated placeholder (not a Sony key).
 
-`.github/workflows/build.yml` builds and runs the tests (and uploads only a PS5 artifact);
+`.github/workflows/build.yml` builds and runs the tests for Linux, Windows and PS5 (no artifacts uploaded);
 release packaging is in `.github/workflows/release.yml`, which runs on a
 `v<ver>` tag (the tag must match `VERSION`) and drafts a release with the five assets and
 `SHA256SUMS.txt`. Nothing is published until that draft is released manually.

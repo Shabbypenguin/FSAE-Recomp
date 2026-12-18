@@ -354,8 +354,8 @@ escape (reproducibility is not guaranteed with it), not part of a release build.
 
 The PS5 FPKG is built from the assembled title output (`build/ps5/PPSA98002/dist/PPSA98002/`)
 with `fpkg-cli` (see [docs/PACKAGING.md](docs/PACKAGING.md)). GitHub Actions builds and
-tests the code (`.github/workflows/build.yml` builds and runs the tests and uploads only
-a PS5 artifact); release packaging is in `.github/workflows/release.yml`, which drafts a
+tests the code (`.github/workflows/build.yml` builds and runs the tests for Linux, Windows
+and PS5; no artifacts are uploaded); release packaging is in `.github/workflows/release.yml`, which drafts a
 release for a `v<ver>` tag (tag must match `VERSION`) with the five assets and
 `SHA256SUMS.txt`.
 

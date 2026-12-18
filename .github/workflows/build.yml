@@ -94,9 +94,3 @@ jobs:
             test -s "build/ps5/PPSA98002/dist/PPSA98002/$f"
           done
           test -s "dist/FourSwordsRecomp-${ver}-ps5-PPSA98002.pkg"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ps5
-          path: dist/FourSwordsRecomp-*-ps5-PPSA98002.pkg
-          if-no-files-found: error
