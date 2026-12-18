@@ -27,6 +27,10 @@
 #include <cstring>
 #include <vector>
 
+// The screen filters as GLSL 330 core (generated from kq9e/shaders by build_gl.py; staged beside this file by
+// ps5/build-title.sh). Index = kq9e::ScreenFilter; 0 (None) is null.
+#include "screen_filter_glsl.h"
+
 struct SDL_Renderer {
     SDL_Window* window = nullptr;
     int output_w = 1920;
@@ -106,6 +110,31 @@ static GLuint g_ibo = 0;
 static GLuint g_white_tex = 0;
 
 static bool g_gl_ready = false;
+
+// --- screen filters (kq9e/screen_filter.cpp drives these through kq9e_ps5_filter_*) ---
+
+// kq9e::ScreenFilter::Sharp (1) .. ::DsColour (10); index 0 (None) has no program.
+static const int kFilterCount = 10;
+
+struct FilterProgram {
+    GLuint program = 0;
+    GLint u_screen = -1;
+    GLint u_scale = -1;
+    GLint u_tex = -1;
+    GLint p_src = -1;
+    GLint p_dst = -1;
+    GLint p_opts = -1;
+};
+
+static FilterProgram g_filters[kFilterCount + 1];
+static int g_filter_ok = 0;
+
+// The filter chosen for the next draw of g_filter_tex (one SDL_RenderTexture between begin() and end()).
+static int g_filter_active = 0;
+static SDL_Texture* g_filter_tex = nullptr;
+static float g_filter_strength = 0.0f;
+static float g_filter_dst_w = 0.0f;
+static float g_filter_dst_h = 0.0f;
 
 } // namespace
 
@@ -231,6 +260,67 @@ static bool init_gl() {
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    // Screen filters: one program per filter, same vertex stage as above but with the varying names the generated
+    // fragment shaders use. A filter that does not build is simply unavailable; the rest (and the app) carry on.
+    static const char* filter_vs_src =
+        "#version 330 core\n"
+        "layout(location=0) in vec2 aPos;\n"
+        "layout(location=1) in vec2 aUV;\n"
+        "layout(location=2) in vec4 aColor;\n"
+        "uniform vec2 uScreen;\n"
+        "uniform vec2 uScale;\n"
+        "out vec2 v_uv;\n"
+        "out vec4 v_color;\n"
+        "void main() {\n"
+        "  vec2 p = aPos * uScale;\n"
+        "  vec2 ndc = vec2(p.x / uScreen.x * 2.0 - 1.0, 1.0 - p.y / uScreen.y * 2.0);\n"
+        "  gl_Position = vec4(ndc, 0.0, 1.0);\n"
+        "  v_uv = aUV;\n"
+        "  v_color = aColor;\n"
+        "}\n";
+
+    g_filter_ok = 0;
+    for (int i = 1; i <= kFilterCount; i++) {
+        g_filters[i] = FilterProgram{};
+        const char* fs_filter = kScreenFilterGlsl[i];
+        if (!fs_filter) {
+            fprintf(stderr, "sdl3_shim: screen filter %d: no GLSL source\n", i);
+            continue;
+        }
+        GLuint fvs = compile_shader(GL_VERTEX_SHADER, filter_vs_src);
+        GLuint ffs = compile_shader(GL_FRAGMENT_SHADER, fs_filter);
+        if (!fvs || !ffs) {
+            fprintf(stderr, "sdl3_shim: screen filter %d: shader compile failed\n", i);
+            if (fvs) glDeleteShader(fvs);
+            if (ffs) glDeleteShader(ffs);
+            continue;
+        }
+        GLuint prog = glCreateProgram();
+        glAttachShader(prog, fvs);
+        glAttachShader(prog, ffs);
+        glLinkProgram(prog);
+        GLint linked = 0;
+        glGetProgramiv(prog, GL_LINK_STATUS, &linked);
+        glDeleteShader(fvs);
+        glDeleteShader(ffs);
+        if (!linked) {
+            char log[1024];
+            glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
+            fprintf(stderr, "sdl3_shim: screen filter %d: program link failed: %s\n", i, log);
+            glDeleteProgram(prog);
+            continue;
+        }
+        g_filters[i].program = prog;
+        g_filters[i].u_screen = glGetUniformLocation(prog, "uScreen");
+        g_filters[i].u_scale = glGetUniformLocation(prog, "uScale");
+        g_filters[i].u_tex = glGetUniformLocation(prog, "u_texture");
+        g_filters[i].p_src = glGetUniformLocation(prog, "P.src");
+        g_filters[i].p_dst = glGetUniformLocation(prog, "P.dst");
+        g_filters[i].p_opts = glGetUniformLocation(prog, "P.opts");
+        g_filter_ok++;
+    }
+    fprintf(stderr, "sdl3_shim: screen filters: %d/%d GL programs compiled\n", g_filter_ok, kFilterCount);
 
     g_gl_ready = true;
     return true;
@@ -399,6 +489,11 @@ static bool egl_bootstrap() {
 extern "C" {
 
 extern "C" void kq9e_ps5_set_window_size(int w, int h);
+
+// Defined at the end of this file (see "screen filters"), declared here for SDL_DestroyRenderer.
+bool kq9e_ps5_filter_available(void);
+bool kq9e_ps5_filter_begin(int filter, SDL_Texture* tex, float dst_w, float dst_h, float strength);
+void kq9e_ps5_filter_end(void);
 
 SDL_Renderer* SDL_CreateRenderer(SDL_Window* window, const char* name) {
     if (name && name[0] != '\0') {
@@ -1090,19 +1185,43 @@ bool SDL_RenderGeometryRaw(SDL_Renderer* renderer, SDL_Texture* texture,
 
     glBindVertexArray(renderer->vao);
 
-    glUseProgram(renderer->program);
     float vw = renderer->viewport_explicit ? (float)renderer->viewport.w : (float)renderer->output_w;
     float vh = renderer->viewport_explicit ? (float)renderer->viewport.h : (float)renderer->output_h;
     if (vw <= 0.0f) vw = 1.0f;
     if (vh <= 0.0f) vh = 1.0f;
-    if (renderer->u_screen >= 0)
-        glUniform2f(renderer->u_screen, vw, vh);
-    if (renderer->u_scale >= 0)
-        glUniform2f(renderer->u_scale, renderer->sx, renderer->sy);
-    if (renderer->u_has_tex >= 0)
-        glUniform1i(renderer->u_has_tex, texture ? 1 : 0);
-    if (renderer->u_tex >= 0)
-        glUniform1i(renderer->u_tex, 0);
+
+    // A screen filter applies to the one draw of the texture it was begun for; everything else takes the default
+    // program. Same uniforms for the shared vertex stage, plus the filter's Params block.
+    const bool use_filter = (g_filter_active >= 1 && g_filter_active <= kFilterCount && texture &&
+                             texture == g_filter_tex && g_filters[g_filter_active].program != 0);
+    if (use_filter) {
+        const FilterProgram& fp = g_filters[g_filter_active];
+        glUseProgram(fp.program);
+        if (fp.u_screen >= 0)
+            glUniform2f(fp.u_screen, vw, vh);
+        if (fp.u_scale >= 0)
+            glUniform2f(fp.u_scale, renderer->sx, renderer->sy);
+        if (fp.u_tex >= 0)
+            glUniform1i(fp.u_tex, 0);
+        const float tw = (float)((TextureImpl*)texture)->w;
+        const float th = (float)((TextureImpl*)texture)->h;
+        if (fp.p_src >= 0 && tw > 0.0f && th > 0.0f)
+            glUniform4f(fp.p_src, tw, th, 1.0f / tw, 1.0f / th);
+        if (fp.p_dst >= 0)
+            glUniform4f(fp.p_dst, g_filter_dst_w, g_filter_dst_h, 1.0f / g_filter_dst_w, 1.0f / g_filter_dst_h);
+        if (fp.p_opts >= 0)
+            glUniform4f(fp.p_opts, g_filter_strength, 0.0f, 0.0f, 0.0f);
+    } else {
+        glUseProgram(renderer->program);
+        if (renderer->u_screen >= 0)
+            glUniform2f(renderer->u_screen, vw, vh);
+        if (renderer->u_scale >= 0)
+            glUniform2f(renderer->u_scale, renderer->sx, renderer->sy);
+        if (renderer->u_has_tex >= 0)
+            glUniform1i(renderer->u_has_tex, texture ? 1 : 0);
+        if (renderer->u_tex >= 0)
+            glUniform1i(renderer->u_tex, 0);
+    }
 
     glActiveTexture(GL_TEXTURE0);
     GLuint tex = texture ? ((TextureImpl*)texture)->gl_tex : g_white_tex;
@@ -1170,6 +1289,7 @@ void SDL_DestroyTexture(SDL_Texture* texture) {
 
 void SDL_DestroyRenderer(SDL_Renderer* renderer) {
     if (!renderer) return;
+    kq9e_ps5_filter_end();
     if (renderer->vao) {
         glDeleteVertexArrays(1, &renderer->vao);
         renderer->vao = 0;
@@ -1201,6 +1321,9 @@ void SDL_DestroyRenderer(SDL_Renderer* renderer) {
         g_u_scale = -1;
         g_u_tex = -1;
         g_u_has_tex = -1;
+        // The GL objects died with the context; init_gl() rebuilds the filter programs on the next renderer.
+        for (FilterProgram& fp : g_filters) fp = FilterProgram{};
+        g_filter_ok = 0;
     }
 }
 
@@ -1283,6 +1406,34 @@ bool SDL_GetRenderTextureAddressMode(SDL_Renderer* renderer, SDL_TextureAddressM
 extern "C" void kq9e_ps5_surface_size(int* w, int* h) {
     if (w) *w = g_surface_w;
     if (h) *h = g_surface_h;
+}
+
+// ---------- screen filters (called by kq9e/screen_filter.cpp) ----------
+
+// True once the GL renderer is up and at least one filter program built.
+bool kq9e_ps5_filter_available(void) {
+    return g_gl_ready && g_filter_ok > 0;
+}
+
+// Select `filter` (kq9e::ScreenFilter, 1..10) for the next draw of `tex` into a dst_w x dst_h window rectangle.
+bool kq9e_ps5_filter_begin(int filter, SDL_Texture* tex, float dst_w, float dst_h, float strength) {
+    if (!g_gl_ready || filter < 1 || filter > kFilterCount || !tex) return false;
+    if (!g_filters[filter].program) return false;
+    if (!(dst_w > 0.0f) || !(dst_h > 0.0f)) return false;  // the shaders divide by both
+    g_filter_active = filter;
+    g_filter_tex = tex;
+    g_filter_strength = strength;
+    g_filter_dst_w = dst_w;
+    g_filter_dst_h = dst_h;
+    return true;
+}
+
+void kq9e_ps5_filter_end(void) {
+    g_filter_active = 0;
+    g_filter_tex = nullptr;
+    g_filter_strength = 0.0f;
+    g_filter_dst_w = 0.0f;
+    g_filter_dst_h = 0.0f;
 }
 
 } // extern "C"

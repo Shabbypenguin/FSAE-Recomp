@@ -559,7 +559,8 @@ public:
             }
         }
         // SDL's GPU renderer on Vulkan, for the screen filters (Preferences > Video); SDL's default renderer if that does
-        // not start (no Vulkan driver) or NTR_SDL_RENDERER=default.
+        // not start (no Vulkan driver) or NTR_SDL_RENDERER=default. The filters are initialised on whichever renderer is
+        // kept: the default one can carry them too (PS5's GL shim does).
         const char* want = std::getenv("NTR_SDL_RENDERER");
         if (!(want && std::string(want) == "default")) {
             SDL_SetHint(SDL_HINT_GPU_DRIVER, "vulkan");
@@ -568,10 +569,11 @@ public:
                 SDL_DestroyRenderer(renderer);
                 renderer = nullptr;
             }
-            if (!renderer) SDL_Log("screen filters unavailable (no Vulkan): %s", SDL_GetError());
         }
         if (!renderer) renderer = SDL_CreateRenderer(window, nullptr);
         if (!renderer) return fail("renderer could not start");
+        if (!filters.available() && !filters.init(renderer))
+            SDL_Log("screen filters unavailable (no Vulkan): %s", SDL_GetError());
         SDL_Log("renderer: %s", SDL_GetRendererName(renderer));
         SDL_SetRenderVSync(renderer, 0);
         for (SDL_Texture*& t : screens) {
@@ -2858,7 +2860,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const float padY = st.WindowPadding.y;
         auto content_size = [&]() {
             float tw = 10.f * keyW + 9.f * gap;
-            float th = 4.f * keyH + 4.f * gap + keyH + gap + ImGui::GetTextLineHeight() + 16.f * scale;
+            float th = 4.f * keyH + 4.f * gap + keyH + gap + kq9e::console_ui::widget_line_height(scale) + 16.f * scale;
             return ImVec2(tw, th);
         };
         ImVec2 cs = content_size();
@@ -2895,7 +2897,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         const float padY = st.WindowPadding.y;
         auto content_size = [&]() {
             float tw = 10.f * keyW + 9.f * gap;
-            float th = 4.f * keyH + 4.f * gap + keyH + gap + ImGui::GetTextLineHeight() + 16.f * scale;
+            float th = 4.f * keyH + 4.f * gap + keyH + gap + kq9e::console_ui::widget_line_height(scale) + 16.f * scale;
             return ImVec2(tw, th);
         };
         ImVec2 cs = content_size();
@@ -2927,6 +2929,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         flags = (flags & ~ImGuiWindowFlags_NoBackground);
         ImGui::SetNextWindowBgAlpha(0.88f);
         ImGui::Begin("##console-osk", nullptr, flags);
+        ImGui::SetWindowFontScale(kq9e::console_ui::widget_font_scale(scale));
         const ImVec4 normalBtn(0.12f, 0.14f, 0.18f, 0.95f);
         const ImVec4 selectedBtn(0.82f, 0.62f, 0.18f, 1.0f);
         const ImVec4 shiftOnBtn(0.55f, 0.42f, 0.12f, 0.95f);

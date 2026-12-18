@@ -1,6 +1,8 @@
 // Four Swords Recomp: shared "Sanctuary Stone" UI theme and draw-list ornaments.
 #include "ui_theme.hpp"
+#include "ui_assets.hpp"
 #include <algorithm>
+#include <string>
 #include <cstdio>
 
 #include <cmath>
@@ -159,18 +161,24 @@ void init_fonts(float ui_scale, const std::filesystem::path& base_dir) {
     const fs::path heading_path = fonts_dir / "KQ9EPagella-Bold.ttf";
     const fs::path mono_path = fonts_dir / "Inconsolata-Regular.ttf";
 
-    auto log_missing = [&](const fs::path& p) {
-        std::fprintf(stderr, "[ui] font missing: %s (falling back to ImGui default)\n", p.string().c_str());
-    };
     auto load_font = [&](const fs::path& p, float size) -> ImFont* {
         std::error_code ec;
-        if (!fs::exists(p, ec)) {
-            log_missing(p);
+        if (fs::exists(p, ec)) {
+            ImFont* f = io.Fonts->AddFontFromFileTTF(p.string().c_str(), size, nullptr, kGlyphRanges);
+            if (!f) std::fprintf(stderr, "[ui] font failed to load: %s (falling back to ImGui default)\n", p.string().c_str());
+            return f;
+        }
+        const std::string asset_path = "fonts/" + p.filename().generic_string();
+        if (const ui::Asset* a = ui::find_asset(asset_path)) {
+            ImFontConfig cfg;
+            cfg.FontDataOwnedByAtlas = false;
+            ImFont* f = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(a->data), int(a->size), size, &cfg, kGlyphRanges);
+            if (f) return f;
+            std::fprintf(stderr, "[ui] embedded font failed to load: %s (falling back to ImGui default)\n", asset_path.c_str());
             return nullptr;
         }
-        ImFont* f = io.Fonts->AddFontFromFileTTF(p.string().c_str(), size, nullptr, kGlyphRanges);
-        if (!f) std::fprintf(stderr, "[ui] font failed to load: %s (falling back to ImGui default)\n", p.string().c_str());
-        return f;
+        std::fprintf(stderr, "[ui] font missing: %s (falling back to ImGui default)\n", p.string().c_str());
+        return nullptr;
     };
 
     // Pass 1: load at the base sizes so we can measure the calibration string

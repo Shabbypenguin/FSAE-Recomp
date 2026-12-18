@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <sys/stat.h>
 #ifdef __PROSPERO__
+#include <unistd.h>
 extern "C" {
 int sceUserServiceInitialize(void *);
 int sceUserServiceGetInitialUser(int *);
@@ -23,6 +24,7 @@ int scePadInit(void);
 int scePadOpen(int, int, int, const void *);
 int scePadReadState(int, void *);
 }
+extern "C" int sceSystemServiceLoadExec(const char* path, char* const* arguments);
 #endif
 
 extern "C" void kq9e_ps5_surface_size(int* w, int* h);
@@ -63,7 +65,8 @@ Uint32 buttons(SDL_GamepadButton b) {
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:return 0x400; case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:return 0x800;
     case SDL_GAMEPAD_BUTTON_DPAD_UP:return 0x10; case SDL_GAMEPAD_BUTTON_DPAD_DOWN:return 0x40;
     case SDL_GAMEPAD_BUTTON_DPAD_LEFT:return 0x80; case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:return 0x20;
-    case SDL_GAMEPAD_BUTTON_BACK:return 0x100000; // The reference maps touchpad click to Back; PS5 does not expose Create there.
+    case SDL_GAMEPAD_BUTTON_BACK:return 0x100000;
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD:return 0x100000; // Touchpad click is both Back/Select and Touchpad; PS5's Create/Share button is system-owned and never mapped.
     default:return 0;
     }
 }
@@ -93,7 +96,14 @@ bool SDL_Init(SDL_InitFlags) {
     if (!announced) { SDL_Event e{}; e.type=SDL_EVENT_GAMEPAD_ADDED; e.gdevice.which=1; std::lock_guard<std::mutex> l(event_mutex); events.push_back(e); announced=true; }
     return true;
 }
-void SDL_Quit(void) {}
+void SDL_Quit(void) {
+#ifdef __PROSPERO__
+    const int result = sceSystemServiceLoadExec("exit", nullptr);
+    fprintf(stderr, "quit: sceSystemServiceLoadExec(exit)=0x%x, ending the process\n", (unsigned)result);
+    SDL_Delay(2000);
+    _exit(0);
+#endif
+}
 bool SDL_SetHint(const char *, const char *) { return true; }
 const char *SDL_GetError(void) { std::lock_guard<std::mutex> lock(error_mutex); return error_text.c_str(); }
 bool SDL_SetError(SDL_PRINTF_FORMAT_STRING const char *fmt, ...) SDL_PRINTF_VARARG_FUNC(1) {
@@ -209,7 +219,7 @@ const char *SDL_GetGamepadName(SDL_Gamepad *) { return "DualSense Wireless Contr
 SDL_GamepadType SDL_GetGamepadType(SDL_Gamepad *) { return SDL_GAMEPAD_TYPE_PS5; }
 Uint16 SDL_GetGamepadVendor(SDL_Gamepad *) { return 0x054c; }
 Uint16 SDL_GetGamepadProduct(SDL_Gamepad *) { return 0x0ce6; }
-bool SDL_GetGamepadButton(SDL_Gamepad *gamepad,SDL_GamepadButton b) { refresh_pad();if(gamepad!=&pad_object||!pad_object.open||!latest.connected)return false;Uint32 bit=b==SDL_GAMEPAD_BUTTON_TOUCHPAD?0x100000:buttons(b);return bit&&(latest.buttons&bit); }
+bool SDL_GetGamepadButton(SDL_Gamepad *gamepad,SDL_GamepadButton b) { refresh_pad();if(gamepad!=&pad_object||!pad_object.open||!latest.connected)return false;Uint32 bit=buttons(b);return bit&&(latest.buttons&bit); }
 Sint16 SDL_GetGamepadAxis(SDL_Gamepad *,SDL_GamepadAxis a) { refresh_pad(); switch(a){case SDL_GAMEPAD_AXIS_LEFTX:return stick(latest.lx);case SDL_GAMEPAD_AXIS_LEFTY:return stick(latest.ly);case SDL_GAMEPAD_AXIS_RIGHTX:return stick(latest.rx);case SDL_GAMEPAD_AXIS_RIGHTY:return stick(latest.ry);case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:return trigger(latest.l2);case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:return trigger(latest.r2);default:return 0;} }
 int SDL_GetNumGamepadTouchpads(SDL_Gamepad *) { refresh_pad();return latest.connected?1:0; }
 const char *SDL_GetGamepadStringForType(SDL_GamepadType) { return "ps5"; }

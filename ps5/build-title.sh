@@ -231,6 +231,9 @@ fi
 # PS5 SDL3 shim.
 mkdir -p "$app/src/shim"
 cp "$root"/ps5/sdl3_shim/*.cpp "$app/src/shim/"
+# The screen filters as GLSL 330 core, next to the shim sources (quoted include, same directory).
+cp "$root/kq9e/shaders/screen_filter_glsl.h" "$app/src/shim/"
+[[ -s "$app/src/shim/screen_filter_glsl.h" ]] || { echo "missing staged screen_filter_glsl.h" >&2; exit 2; }
 
 # Dear ImGui (sources + backend headers next to sources; headers also go to inc_imgui).
 mkdir -p "$app/src/imgui/backends"

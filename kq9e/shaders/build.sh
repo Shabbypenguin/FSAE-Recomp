@@ -8,3 +8,5 @@ for f in sharp smooth crt scanlines lcdgrid handheld lcdhandheld crtplus edgesmo
     python3 embed.py "kShader_$f" "$f.spv" > "$f.spv.h"
     rm "$f.spv"
 done
+# The same filters as GLSL 330 core for the PS5 shim's GL renderer (screen_filter_glsl.h, also committed).
+python3 build_gl.py

@@ -3,6 +3,13 @@
 #include <cstring>
 #include <cstdio>
 
+#ifdef __PROSPERO__
+// ps5/sdl3_shim/sdl3_shim_render.cpp: the same filters as GL 3.3 programs, drawn by the shim's renderer.
+extern "C" bool kq9e_ps5_filter_available(void);
+extern "C" bool kq9e_ps5_filter_begin(int filter, SDL_Texture* tex, float dst_w, float dst_h, float strength);
+extern "C" void kq9e_ps5_filter_end(void);
+#endif
+
 namespace kq9e {
 
 namespace {
@@ -78,6 +85,14 @@ bool ScreenFilters::init(SDL_Renderer* renderer) {
     shutdown();
     if (!renderer) return false;
     const char* name = SDL_GetRendererName(renderer);
+#ifdef __PROSPERO__
+    if (name && std::strcmp(name, "ps5gl") == 0) {
+        if (!kq9e_ps5_filter_available()) return false;
+        renderer_ = renderer;
+        gl_mode_ = true;
+        return true;
+    }
+#endif
     if (!name || std::strcmp(name, "gpu") != 0) return false;
     SDL_GPUDevice* dev = SDL_GetGPURendererDevice(renderer);
     if (!dev || !(SDL_GetGPUShaderFormats(dev) & SDL_GPU_SHADERFORMAT_SPIRV)) return false;
@@ -114,6 +129,14 @@ bool ScreenFilters::init(SDL_Renderer* renderer) {
 }
 
 void ScreenFilters::shutdown() {
+    if (gl_mode_) {  // PS5 only: nothing of SDL's GPU renderer was made
+#ifdef __PROSPERO__
+        kq9e_ps5_filter_end();
+#endif
+        gl_mode_ = false;
+        renderer_ = nullptr;
+        return;
+    }
     SDL_GPUDevice* dev = renderer_ ? SDL_GetGPURendererDevice(renderer_) : nullptr;
     for (int i = 0; i < int(ScreenFilter::Count); i++) {
         for (auto& st : states_[i])
@@ -133,6 +156,14 @@ bool ScreenFilters::begin(ScreenFilter f, int screen, SDL_Texture* tex, float ds
     if (!renderer_ || f == ScreenFilter::None || int(f) >= int(ScreenFilter::Count) ||
         screen < 0 || screen > 1 || !tex || (strength <= 0.f && f != ScreenFilter::Sharp))
         return false;
+    if (gl_mode_) {  // PS5: the shim's GL renderer applies the filter to the next draw of this texture
+        SDL_SetTextureScaleMode(tex, (f == ScreenFilter::Smooth || f == ScreenFilter::Crt) ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+#ifdef __PROSPERO__
+        return kq9e_ps5_filter_begin(int(f), tex, dst_w, dst_h, strength);
+#else
+        return false;
+#endif
+    }
     SDL_GPURenderState* st = states_[int(f)][screen];
     if (!st) return false;
     float w = 0, h = 0;
@@ -145,6 +176,12 @@ bool ScreenFilters::begin(ScreenFilter f, int screen, SDL_Texture* tex, float ds
 }
 
 void ScreenFilters::end() {
+    if (gl_mode_) {
+#ifdef __PROSPERO__
+        kq9e_ps5_filter_end();
+#endif
+        return;
+    }
     if (renderer_) SDL_SetGPURenderState(renderer_, nullptr);
 }
 

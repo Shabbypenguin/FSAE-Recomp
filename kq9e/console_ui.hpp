@@ -61,6 +61,11 @@ struct OnlineDialogState {
 Action draw(int& selection, float quit_progress, std::string_view update_notice = {},
             std::string_view update_url = {});
 LayoutStats last_layout_stats();
+// Effective ImGui window font scale / line height for console pages whose layout sizes scale with
+// `layout_scale` = min(viewport.x/1280, viewport.y/800). The default ImGui font is already baked at
+// ui_scale(), so the window scale is divided by ui_scale() to avoid scaling twice at 4K.
+float widget_font_scale(float layout_scale);
+float widget_line_height(float layout_scale);
 PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
                            const std::vector<PrefRow>& rows,
                            std::string_view update_notice, std::string_view update_url,

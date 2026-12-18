@@ -111,6 +111,10 @@ foreach(region_dir IN ITEMS "" "eu")
 endforeach()
 configure_file(${CMAKE_SOURCE_DIR}/runtime/include/ntr/recomp.h ${KQ9E_EMBED_DIR}/recomp.h COPYONLY)
 list(APPEND KQ9E_EMBED_FILES ${KQ9E_EMBED_DIR}/recomp.h)
+foreach(font selawk.ttf KQ9EPagella-Bold.ttf Inconsolata-Regular.ttf)
+  configure_file(${CMAKE_SOURCE_DIR}/assets/fonts/${font} ${KQ9E_EMBED_DIR}/fonts/${font} COPYONLY)
+  list(APPEND KQ9E_EMBED_FILES ${KQ9E_EMBED_DIR}/fonts/${font})
+endforeach()
 set(KQ9E_ASSETS ${CMAKE_CURRENT_BINARY_DIR}/kq9e_assets.cpp)
 add_custom_command(
   OUTPUT ${KQ9E_ASSETS}

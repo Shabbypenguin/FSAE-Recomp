@@ -300,11 +300,13 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
         }
     }
 
-    const char* chord="In game: R3 Online · Press L2+R2 Switch screen · Hold Start+Select Back here";
-    const float chord_size=15*s, chord_w=text_width(body_font,chord_size,chord);
+    const std::string chord="In game: R3 Online · Press L2+R2 Switch screen · Hold Start+"+
+        std::string(g_input_source==InputSource::Gamepad&&g_controller_family==ControllerFamily::PlayStation
+                        ? "Touchpad" : "Select")+" Back here";
+    const float chord_size=15*s, chord_w=text_width(body_font,chord_size,chord.c_str());
     const ImVec2 chord_at(x0+(w-chord_w)*.5f,y0+h-121*s);
-    check_text(g_layout_stats,origin,vp_max,body_font,chord_size,chord_at,chord);
-    text(dl,body_font,chord_size,chord_at,IM_COL32(177,166,112,255),chord);
+    check_text(g_layout_stats,origin,vp_max,body_font,chord_size,chord_at,chord.c_str());
+    text(dl,body_font,chord_size,chord_at,IM_COL32(177,166,112,255),chord.c_str());
     dl->AddLine(ImVec2(x0+90*s,y0+h-103*s),ImVec2(x0+w-90*s,y0+h-103*s),IM_COL32(207,177,78,75),1*s);
     const float keyh=28*s,textsize=15*s,keysize=13*s;
     const std::string left_key=g_input_source==InputSource::Gamepad?"":g_keyboard_keys[kq9e::BtnLeft];
@@ -350,6 +352,16 @@ Action draw(int& selection, float quit_progress, std::string_view update_notice,
 }
 
 LayoutStats last_layout_stats() { return g_layout_stats; }
+
+float widget_font_scale(float layout_scale) {
+    const float ui = kq9e::ui_scale();
+    return layout_scale / (ui > 0.01f ? ui : 1.f);
+}
+float widget_line_height(float layout_scale) {
+    ImFont* f = font_body();
+    ImGuiIO& io = ImGui::GetIO();
+    return io.FontGlobalScale * f->FontSize * f->Scale * widget_font_scale(layout_scale);
+}
 
 PrefEvents draw_preferences(PrefScreenState& state, const PrefInput& in,
                            const std::vector<PrefRow>& rows,
@@ -574,7 +586,7 @@ LayoutStats draw_online_room(const OnlineSnapshot& snapshot, OnlineDialogState& 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{item_spacing.x*s,item_spacing.y*s});
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{frame_padding.x*s,frame_padding.y*s});
     ImGui::Begin("##console-room",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoBackground);
-    ImGui::SetWindowFontScale(s);
+    ImGui::SetWindowFontScale(widget_font_scale(s));
     ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(239,225,185,255));
     ImGui::Text("%s    %s%s",snapshot.room_name.c_str(),snapshot.is_host?"Host  ·  ":"",snapshot.group_started?"In game":"Waiting for players");
     ImGui::Separator(); const float half=(ImGui::GetContentRegionAvail().x-10*s)/2;
@@ -716,9 +728,9 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
     const float width = std::min(660.f * scale, viewport.x - 40.f * scale);
     const int relay_rows = std::clamp(std::max(4, int(snapshot.relays.size())), 4, 8);
     const float relay_list_h = 34.f * scale * float(relay_rows);
-    const float line_h = ImGui::GetTextLineHeight();
+    const float line_h = widget_line_height(scale);
     const float spacing_y = ImGui::GetStyle().ItemSpacing.y;
-    const float frame_h = ImGui::GetFrameHeight();
+    const float frame_h = line_h + ImGui::GetStyle().FramePadding.y * 2.f;
     const float separator_h = 1.f * scale + 2.f * spacing_y;
     const float footer_h = 24.f * scale + spacing_y;
     const float error_h = state.error.empty() ? 0.f : line_h + spacing_y;
@@ -754,7 +766,7 @@ LayoutStats draw_online_dialog(const OnlineSnapshot& snapshot, OnlineDialogState
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.5f*scale);
     ImGui::Begin("##console-online-dialog", nullptr, ImGuiWindowFlags_NoDecoration|
         ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoResize);
-    ImGui::SetWindowFontScale(scale);
+    ImGui::SetWindowFontScale(widget_font_scale(scale));
     const ImVec2 panel_min=ImGui::GetWindowPos(), panel_max(panel_min.x+ImGui::GetWindowSize().x,
                                                             panel_min.y+ImGui::GetWindowSize().y);
     std::vector<std::pair<ImVec2,ImVec2>> bounds;

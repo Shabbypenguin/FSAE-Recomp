@@ -178,7 +178,7 @@ constexpr FamilyNames kNames[] = {
      "Right Shoulder", "Left Trigger", "Right Trigger", "Misc button", "Touchpad press"},
     {"View", "Menu", "Xbox button", "LS (left stick press)", "RS (right stick press)", "LB", "RB", "LT", "RT", "Share",
      "Touchpad press"},
-    {"Create", "Options", "PS button", "L3 (left stick press)", "R3 (right stick press)", "L1", "R1", "L2", "R2",
+    {"Touchpad press", "Options", "PS button", "L3 (left stick press)", "R3 (right stick press)", "L1", "R1", "L2", "R2",
      "Mute button", "Touchpad press"},
     {"Minus (-)", "Plus (+)", "Home", "Left stick press", "Right stick press", "L", "R", "ZL", "ZR", "Capture",
      "Touchpad press"},
