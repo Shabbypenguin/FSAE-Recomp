@@ -1050,7 +1050,7 @@ def build_mod(workspace_dir: Path, mod_dir: Path, name: str | None, author: str 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Four Swords Recomp modding toolkit CLI.")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub = ap.add_subparsers(dest="cmd", required=False)
 
     p_ex = sub.add_parser("extract-rom", help="Extract all NitroFS files from rom.nds (and optionally unpack them).")
     p_ex.add_argument("rom", type=Path)
@@ -1072,7 +1072,20 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--name", default=None)
     p_build.add_argument("--author", default="Modder")
 
+    p_gui = sub.add_parser("gui", help="Open the modkit graphical interface.")
+    p_gui.add_argument("--smoke-test", action="store_true", help=argparse.SUPPRESS)
+
     args = ap.parse_args(argv)
+
+    if args.cmd is None:
+        try:
+            from modkit_gui import run_gui
+        except Exception as exc:
+            ap.print_help()
+            print(f"\n(GUI unavailable: {exc})", file=sys.stderr)
+            return 2
+        return run_gui()
+
     if args.cmd == "extract-rom":
         raw_dir = args.out_dir / "rom" if args.unpack_all else args.out_dir
         files = extract_nitrofs(args.rom, raw_dir)
@@ -1093,6 +1106,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "build":
         return build_mod(args.workspace_dir, args.mod_dir, args.name, args.author)
+
+    if args.cmd == "gui":
+        try:
+            from modkit_gui import run_gui
+        except Exception as exc:
+            print(f"GUI unavailable: {exc}", file=sys.stderr)
+            return 2
+        return run_gui(smoke_test=bool(getattr(args, "smoke_test", False)))
 
     return 2
 

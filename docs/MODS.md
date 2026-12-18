@@ -42,12 +42,16 @@ mods/
   only the changed entries live there, and the rest of the archive keeps its original bytes.
   Several mods can edit the same archive this way.
 
-## Quick path: the modkit workspace (dump, edit, build)
+## Quick path: the modkit workspace (extract, edit, build)
 
 The fastest way to make a mod is to let `modkit` unpack your own dump into an editable
 workspace, edit only the files you want, and build a per-entry mod folder from the diff.
 The Windows release package ships `FourSwordsModkit.exe` next to `FourSwordsRecomp.exe` (built
 with PyInstaller, pinned version in `tools/package.py`); it needs no Python install.
+Double-clicking `FourSwordsModkit.exe` (no arguments) opens a small window that walks
+through the same steps: extract your ROM into a workspace, open the `edit/` folder, and
+build a mod. The commands below are the scripting/CLI form and stay available unchanged.
+
 From a source tree, use `python tools/modkit.py` (or build the exe with
 `tools/build_modkit_exe.ps1`).
 
@@ -56,6 +60,9 @@ FourSwordsModkit.exe dump <rom.nds> <workspace>
 # edit files under <workspace>/edit/
 FourSwordsModkit.exe build <workspace> mods/<name> [--name N] [--author A]
 ```
+
+"Extract" (also called "dump") only copies and converts your ROM's files into the
+workspace; it never modifies the ROM file on disk. Keep your original dump untouched.
 
 Workspace tree:
 

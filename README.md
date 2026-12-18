@@ -475,7 +475,7 @@ USA (`KQ9E`) and Europe (`KQ9V`) dumps also use separate rooms.
 
 See [docs/MODS.md](docs/MODS.md) for the complete guide: the `mods/` directory layout, the asset tools in `tools/`, and a step-by-step walkthrough for editing in-game images and loading them.
 
-The easiest route is the modkit workspace tool: `FourSwordsModkit.exe dump <rom.nds> <workspace>` to turn a dump into editable files, edit under `<workspace>/edit/`, then `FourSwordsModkit.exe build <workspace> mods/<name>` to produce a per-entry mod. The Windows release package ships `FourSwordsModkit.exe` next to the game exe (built with pinned PyInstaller); from a source tree use `python tools/modkit.py` or `tools/build_modkit_exe.ps1`.
+The easiest route is the modkit workspace tool: double-click `FourSwordsModkit.exe` for a small window, or run `FourSwordsModkit.exe dump <rom.nds> <workspace>` to turn a dump into editable files, edit under `<workspace>/edit/`, then `FourSwordsModkit.exe build <workspace> mods/<name>` to produce a per-entry mod. "dump"/"extract" only copies and converts your ROM's files into the workspace and never modifies the ROM. The Windows release package ships `FourSwordsModkit.exe` next to the game exe (built with pinned PyInstaller); from a source tree use `python tools/modkit.py` or `tools/build_modkit_exe.ps1`.
 
 ## Where things are
 
