@@ -417,6 +417,11 @@ Scanlines (240p), LCD Grid (DSi Subpixel), Handheld Color (GBA LUT), LCD Grid + 
 Color, CRT Plus, Edge Smoothing and DS Colour. Scanlines and CRT place the dark band in the
 lower part of each source row, so they show at exactly 2x window scale.
 
+Preferences → Video → Window & Scaling also lets you select Auto, Vulkan, OpenGL, Software
+(and Direct3D 11/12 on Windows), and prefer a power-saving integrated GPU. These choices take
+effect on the next launch. On Windows, Settings → Display → Graphics is the authoritative
+per-app GPU override.
+
 **Console UI (the default).** A controller-first, full-screen home screen in the original
 storybook style, with four same-sized cards - **PLAY**, **ONLINE**, **PREFERENCES** and **QUIT**
 (centered play triangle, globe, gear and exit door with arrow tip). Selection shows only in colour, gold and the gem: the

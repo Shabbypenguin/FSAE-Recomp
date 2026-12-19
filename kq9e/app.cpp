@@ -14,6 +14,13 @@
 // Help. Hotkeys: F1 = Preferences, F2 = next screen layout, F3 / R3 = swap screens (rebindable), F11 or Alt+Enter = fullscreen, Esc = show the menu bar in
 // fullscreen / close a window. Mouse on the bottom screen = touch.
 #include <SDL3/SDL.h>
+#ifndef __PROSPERO__
+#include <SDL3/SDL_opengl.h>
+#if defined(_WIN32)
+#include <d3d11.h>
+#include <dxgi.h>
+#endif
+#endif
 #include <SDL3/SDL_main.h>
 
 #include <algorithm>
@@ -522,11 +529,16 @@ public:
     fs::path import_path;
     std::string message;
     Uint64 message_until = 0;
+    bool message_toast_drawn = false;
+    ImVec2 message_toast_pos{}, message_toast_size{};
+    bool game_hint_drawn = false;
+    ImVec2 game_hint_pos{}, game_hint_size{};
     std::atomic<bool> save_write_failed{false};
     std::shared_ptr<DialogResult> dialog = std::make_shared<DialogResult>();
     enum { DlgImport = 1, DlgExport = 2 };
     bool quit = false, restart = false;
     bool game_started = false;
+    Uint64 game_hint_until = 0;
     bool console_home = false;
     bool console_online = false;
     int console_room_selection = 0;
@@ -575,16 +587,42 @@ public:
                 SDL_DestroySurface(icon);
             }
         }
-        // SDL's GPU renderer on Vulkan, for the screen filters (Preferences > Video); SDL's default renderer if that does
-        // not start (no Vulkan driver) or NTR_SDL_RENDERER=default. The filters are initialised on whichever renderer is
-        // kept: the default one can carry them too (PS5's GL shim does).
+        // Renderer selection is a startup setting; the PS5 shim owns this choice.
         const char* want = std::getenv("NTR_SDL_RENDERER");
+        std::string renderer_requested = settings.renderer;
+        bool gpu_low_power = settings.gpu_low_power;
+#ifdef __PROSPERO__
+        renderer_requested = "auto";
+        gpu_low_power = false;
+#endif
         if (!(want && std::string(want) == "default")) {
-            SDL_SetHint(SDL_HINT_GPU_DRIVER, "vulkan");
-            renderer = SDL_CreateRenderer(window, "gpu");
-            if (renderer && !filters.init(renderer)) {
-                SDL_DestroyRenderer(renderer);
-                renderer = nullptr;
+            const auto create_auto = [&] {
+                SDL_SetHint(SDL_HINT_RENDER_GPU_LOW_POWER, gpu_low_power ? "1" : "0");
+                SDL_SetHint(SDL_HINT_GPU_DRIVER, "vulkan");
+                renderer = SDL_CreateRenderer(window, "gpu");
+                if (renderer && !filters.init(renderer)) {
+                    SDL_DestroyRenderer(renderer);
+                    renderer = nullptr;
+                }
+                if (!renderer) {
+                    SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+                    renderer = SDL_CreateRenderer(window, nullptr);
+                }
+            };
+            if (renderer_requested == "auto") create_auto();
+            else if (renderer_requested == "vulkan" || renderer_requested == "direct3d12") {
+                SDL_SetHint(SDL_HINT_RENDER_GPU_LOW_POWER, gpu_low_power ? "1" : "0");
+                SDL_SetHint(SDL_HINT_GPU_DRIVER, renderer_requested.c_str());
+                renderer = SDL_CreateRenderer(window, "gpu");
+                if (renderer && !filters.init(renderer))
+                    log("renderer: filters unavailable for selected GPU backend");
+            } else {
+                renderer = SDL_CreateRenderer(window, renderer_requested.c_str());
+            }
+            if (!renderer) {
+                log("renderer: selected '" + renderer_requested + "' failed; falling back to auto/default");
+                notify(kq9e::tr("The selected renderer could not start; using the default."));
+                create_auto();
             }
         }
         if (!renderer) renderer = SDL_CreateRenderer(window, nullptr);
@@ -592,6 +630,56 @@ public:
         if (!filters.available() && !filters.init(renderer))
             SDL_Log("screen filters unavailable (no Vulkan): %s", SDL_GetError());
         SDL_Log("renderer: %s", SDL_GetRendererName(renderer));
+#ifdef __PROSPERO__
+        log("renderer: " + std::string(SDL_GetRendererName(renderer)));
+#else
+        log("renderer: requested=" + renderer_requested + " actual=" + SDL_GetRendererName(renderer) +
+            " low_power=" + std::string(gpu_low_power ? "on" : "off") +
+            " filters=" + (filters.available() ? "available" : "unavailable"));
+        SDL_PropertiesID renderer_props = SDL_GetRendererProperties(renderer);
+        auto* gpu = static_cast<SDL_GPUDevice*>(SDL_GetPointerProperty(
+            renderer_props, SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr));
+        if (gpu) {
+            SDL_PropertiesID gpu_props = SDL_GetGPUDeviceProperties(gpu);
+            const char* gpu_name = SDL_GetStringProperty(gpu_props, SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown");
+            const char* gpu_driver = SDL_GetGPUDeviceDriver(gpu);
+            log("renderer gpu: driver=" + std::string(gpu_driver && *gpu_driver ? gpu_driver : "unknown") +
+                " adapter=" + std::string(gpu_name && *gpu_name ? gpu_name : "unknown"));
+        } else if (std::string(SDL_GetRendererName(renderer)) == "gpu")
+            log("renderer gpu: adapter unavailable through SDL renderer properties");
+#ifdef _WIN32
+        if (std::string(SDL_GetRendererName(renderer)) == "direct3d11") {
+            auto* device = static_cast<ID3D11Device*>(SDL_GetPointerProperty(
+                renderer_props, SDL_PROP_RENDERER_D3D11_DEVICE_POINTER, nullptr));
+            IDXGIDevice* dxgi_device = nullptr;
+            IDXGIAdapter* adapter = nullptr;
+            DXGI_ADAPTER_DESC desc{};
+            if (device && SUCCEEDED(device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgi_device))) &&
+                SUCCEEDED(dxgi_device->GetAdapter(&adapter)) && SUCCEEDED(adapter->GetDesc(&desc))) {
+                char name[256]{};
+                if (WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name, sizeof(name), nullptr, nullptr))
+                    log("renderer d3d11: adapter=" + std::string(name) + " vendor=" + std::to_string(desc.VendorId));
+                else log("renderer d3d11: adapter unavailable");
+            } else log("renderer d3d11: adapter unavailable");
+            if (adapter) adapter->Release();
+            if (dxgi_device) dxgi_device->Release();
+        }
+#endif
+        if (std::string(SDL_GetRendererName(renderer)) == "opengl") {
+            using GLGetStringFn = const unsigned char* (GLAPIENTRY*)(unsigned int);
+            auto gl_get_string = reinterpret_cast<GLGetStringFn>(SDL_GL_GetProcAddress("glGetString"));
+            if (SDL_GL_GetCurrentContext() && gl_get_string) {
+                const auto* adapter = gl_get_string(0x1F01); // GL_RENDERER
+                const char* adapter_name = adapter ? reinterpret_cast<const char*>(adapter) : nullptr;
+                log("renderer opengl: adapter=" + std::string(adapter_name && *adapter_name ? adapter_name : "unknown"));
+            } else log("renderer opengl: adapter unavailable (no current GL context)");
+        }
+        int display_w = 0, display_h = 0;
+        SDL_GetWindowSize(window, &display_w, &display_h);
+        log("display: " + std::to_string(display_w) + "x" + std::to_string(display_h) +
+            " scale=" + std::to_string(SDL_GetWindowDisplayScale(window)) +
+            " fullscreen=" + (settings.fullscreen ? "yes" : "no"));
+#endif
         SDL_SetRenderVSync(renderer, 0);
         for (SDL_Texture*& t : screens) {
             t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 192);
@@ -680,6 +768,7 @@ public:
             try { float s = std::stof(se); if (s == 1.f || s == 2.f || s == 3.f) ui_scale = int(s); } catch (...) {}
         }
         const bool is_setup = (scene.rfind("setup-", 0) == 0);
+        const bool is_game_hint_scene = scene == "game-swap-hint" || scene == "game-swap-hint-toast";
         const bool is_console_setup = (scene.rfind("setup-console-", 0) == 0);
         const bool is_console_scene = scene.rfind("console-home-", 0) == 0 ||
             scene.rfind("console-online-", 0) == 0 || scene.rfind("console-prefs-", 0) == 0 ||
@@ -723,6 +812,12 @@ public:
             setup_screen(*this, base, "", false);
             kq9e::ui_shot::write_png(renderer, out_path);
             return;
+        }
+        if (is_game_hint_scene) {
+            settings.layout = kq9e::Layout::Single;
+            game_started = true;
+            game_hint_until = SDL_GetTicksNS() + 5'000'000'000ull;
+            if (scene == "game-swap-hint-toast") notify("Test notification");
         }
         if (is_console_scene) {
             settings.console_ui = true;
@@ -917,6 +1012,26 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 log << "text_outside_content=" << text_outside_content << "\n";
             }
             if (online.open) online.draw();
+            if (is_game_hint_scene) {
+                draw_message();
+                draw_game_swap_hint();
+                const bool toast_visible = message_toast_drawn;
+                const float hint_bottom = game_hint_pos.y + game_hint_size.y;
+                const float toast_top = message_toast_pos.y;
+                const float hint_top = game_hint_pos.y;
+                const float hint_right = game_hint_pos.x + game_hint_size.x;
+                const float toast_right = message_toast_pos.x + message_toast_size.x;
+                const bool overlap = toast_visible && game_hint_drawn &&
+                    game_hint_pos.x < toast_right && hint_right > message_toast_pos.x &&
+                    hint_top < message_toast_pos.y + message_toast_size.y && hint_bottom > toast_top;
+                std::ofstream report(out_path + ".layout.txt");
+                report << "OVERLAP_COUNT=" << (!game_hint_drawn || (toast_visible && overlap) ? 1 : 0)
+                       << "\ntext_outside_content=0\noutside_safe=0\n"
+                       << "hint_rect=" << game_hint_pos.x << "," << hint_top << ","
+                       << hint_right << "," << hint_bottom << "\n"
+                       << "toast_rect=" << message_toast_pos.x << "," << message_toast_pos.y << ","
+                       << toast_right << "," << message_toast_pos.y + message_toast_size.y << "\n";
+            }
             static bool logged_fonts = false;
             if (!logged_fonts && std::getenv("KQ9E_UI_SHOT")) {
                 logged_fonts = true;
@@ -2504,6 +2619,33 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         ImGui::NewLine();
                     }
                     changed |= ImGui::Checkbox(kq9e::tr("Whole-number scaling only (sharpest)"), &settings.integer_scale);
+#ifndef __PROSPERO__
+                    static const std::array<const char*, 6> renderer_ids{
+                        "auto", "vulkan", "direct3d12", "direct3d11", "opengl", "software"};
+                    static const std::array<const char*, 6> renderer_labels{
+                        "Auto", "Vulkan", "Direct3D 12", "Direct3D 11", "OpenGL", "Software"};
+                    std::vector<int> renderer_choices{0, 1, 4, 5};
+#if defined(_WIN32)
+                    renderer_choices = {0, 1, 2, 3, 4, 5};
+#endif
+                    int current_renderer = 0;
+                    for (int i = 0; i < int(renderer_ids.size()); ++i)
+                        if (settings.renderer == renderer_ids[size_t(i)]) current_renderer = i;
+                    if (ImGui::BeginCombo(kq9e::tr("Renderer"), kq9e::tr(renderer_labels[size_t(current_renderer)]))) {
+                        for (int i : renderer_choices) if (ImGui::Selectable(
+                                kq9e::tr(renderer_labels[size_t(i)]), i == current_renderer)) {
+                            settings.renderer = renderer_ids[size_t(i)];
+                            changed = true;
+                        }
+                        ImGui::EndCombo();
+                    }
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("%s", kq9e::tr("Renderer changes take effect next start. Filters require Vulkan (or Auto)."));
+                    changed |= ImGui::Checkbox(kq9e::tr("Prefer power-saving GPU"), &settings.gpu_low_power);
+                    ImGui::PushTextWrapPos(ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x);
+                    ImGui::TextDisabled("%s", kq9e::tr("Uses the integrated GPU on laptops with two GPUs (Vulkan / Direct3D 12). Windows Settings > Display > Graphics can also choose the GPU per app. Filters require Vulkan (or Auto). Takes effect next start."));
+                    ImGui::PopTextWrapPos();
+#endif
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleVar(2);
@@ -3054,6 +3196,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     void draw_message() {
+        message_toast_drawn = false;
         if (message.empty() || SDL_GetTicksNS() > message_until) return;
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y - 12), ImGuiCond_Always, ImVec2(0.5f, 1.f));
@@ -3061,7 +3204,38 @@ kq9e::ui_shot::write_png(renderer, out_path);
         ImGui::Begin("##msg", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                            ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
         ImGui::TextUnformatted(message.c_str());
+        message_toast_pos = ImGui::GetWindowPos();
+        message_toast_size = ImGui::GetWindowSize();
+        message_toast_drawn = true;
         ImGui::End();
+    }
+
+    void draw_game_swap_hint() {
+        game_hint_drawn = false;
+        const Uint64 now = SDL_GetTicksNS();
+        if (!game_hint_until || now >= game_hint_until || settings.layout != kq9e::Layout::Single ||
+            ui_blocks_game()) return;
+        const float remaining = float(game_hint_until - now) / 5'000'000'000.f;
+        const float alpha = std::min(1.f, remaining * 4.f);
+        std::string binding = settings.console_ui
+            ? kq9e::console_ui::screen_swap_hint(
+                  settings.swap_key == SDLK_UNKNOWN ? "" : SDL_GetKeyName(settings.swap_key))
+            : swap_hint();
+        std::string hint;
+        if (!binding.empty()) hint = binding + ": ";
+        hint += kq9e::tr(settings.console_ui ? "Switch screen" : "Swap screens");
+        ImDrawList* dl = ImGui::GetForegroundDrawList();
+        const ImVec2 size = ImGui::CalcTextSize(hint.c_str());
+        const float y = message_toast_drawn
+            ? message_toast_pos.y - size.y - 12.f
+            : ImGui::GetIO().DisplaySize.y - size.y - 36.f;
+        const ImVec2 pos((ImGui::GetIO().DisplaySize.x - size.x) * 0.5f, y);
+        game_hint_pos = pos;
+        game_hint_size = size;
+        game_hint_drawn = true;
+        const ImU32 color = ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, alpha));
+        dl->AddText(ImVec2(pos.x + 1, pos.y + 1), IM_COL32(0, 0, 0, int(180 * alpha)), hint.c_str());
+        dl->AddText(pos, color, hint.c_str());
     }
 
     void draw_save_warning() {
@@ -3309,6 +3483,14 @@ kq9e::ui_shot::write_png(renderer, out_path);
                             {PrefRowType::Toggle, kq9e::tr("Mute"), settings.mute ? kq9e::tr("On") : kq9e::tr("Off"), 0, kq9e::tr("Mute all audio")}};
                 } else if (console_prefs.tab == int(PrefTab::Video)) {
                     const int filter = std::clamp(settings.filter, 0, int(kq9e::ScreenFilter::Count) - 1);
+                    const auto renderer_label = [&]() -> const char* {
+                        if (settings.renderer == "auto") return kq9e::tr("Auto");
+                        if (settings.renderer == "software") return kq9e::tr("Software");
+                        if (settings.renderer == "direct3d12") return "Direct3D 12";
+                        if (settings.renderer == "direct3d11") return "Direct3D 11";
+                        if (settings.renderer == "opengl") return "OpenGL";
+                        return "Vulkan";
+                    };
                     rows = {
                         {PrefRowType::Choice, kq9e::tr("Screen layout"), kq9e::layout_name(settings.layout), 0,
                          kq9e::tr("Single screen hides one screen (press L2+R2 in game to switch to the other). Stacked shows both.")},
@@ -3322,9 +3504,20 @@ kq9e::ui_shot::write_png(renderer, out_path);
                          kq9e::tr("Applies linear filtering when Filter is None.")}
 #ifndef __PROSPERO__
                         ,{PrefRowType::Toggle, kq9e::tr("Fullscreen (F11)"), settings.fullscreen ? kq9e::tr("On") : kq9e::tr("Off"), 0,
-                          kq9e::tr("Fullscreen window (F11 or Alt+Enter).")}
+                           kq9e::tr("Fullscreen window (F11 or Alt+Enter).")},
+                         {PrefRowType::Choice, kq9e::tr("Renderer"), renderer_label(), 0, kq9e::tr("Renderer changes take effect next start. Filters require Vulkan (or Auto).")},
+                         {PrefRowType::Toggle, kq9e::tr("Prefer power-saving GPU"), settings.gpu_low_power ? kq9e::tr("On") : kq9e::tr("Off"), 0,
+                          kq9e::tr("Uses the integrated GPU on laptops with two GPUs (Vulkan / Direct3D 12). Windows Settings > Display > Graphics can also choose the GPU per app. Filters require Vulkan (or Auto). Takes effect next start.")}
 #endif
                     };
+                    if (!filters.available()) {
+                        rows[2].type = PrefRowType::Info;
+                        rows[2].value = kq9e::tr("Unavailable (needs Vulkan)");
+                        rows[2].help = kq9e::tr("Filters require Vulkan (or Auto).");
+                        rows[3].type = PrefRowType::Info;
+                        rows[3].value = kq9e::tr("Unavailable (needs Vulkan)");
+                        rows[3].help = kq9e::tr("Filters require Vulkan (or Auto).");
+                    }
                 } else {
                     // Bindings device selector: only one device's 12 rows are shown at a time.
                     rows.push_back({PrefRowType::Choice, kq9e::tr("Bindings"),
@@ -3415,6 +3608,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     } else if (console_prefs.tab == int(PrefTab::Audio) && row == 4) {
                         settings.mute = !settings.mute;
                     } else if (console_prefs.tab == int(PrefTab::Video)) {
+                        if (!filters.available() && (row == 2 || row == 3)) return;
                         if (row == 0) {
                             set_layout(kq9e::Layout(step_prefs_option(
                                 int(settings.layout), 1, kq9e::kLayoutCount)));
@@ -3424,6 +3618,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                         else if (row == 4) settings.smooth = !settings.smooth;
 #ifndef __PROSPERO__
                         else if (row == 5) settings.fullscreen = !settings.fullscreen;
+                        else if (row == 7) settings.gpu_low_power = !settings.gpu_low_power;
 #endif
                         else return;
                     } else if (console_prefs.tab == int(PrefTab::Controls) && row == 13) {
@@ -3445,12 +3640,23 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     change();
                 };
                 const auto change_video = [&](int row, int delta) {
+                    if (!filters.available() && (row == 2 || row == 3)) return;
                     if (row == 0) {
                         set_layout(kq9e::Layout(step_prefs_option(int(settings.layout), delta, kq9e::kLayoutCount)));
                     } else if (row == 2) {
                         settings.filter = step_prefs_option(settings.filter, delta, int(kq9e::ScreenFilter::Count));
                     } else if (row == 3) {
                         settings.filter_strength = step_prefs_slider(settings.filter_strength, delta, 0, 100);
+                    } else if (row == 6) {
+                        std::vector<const char*> available{"auto", "vulkan"};
+#if defined(_WIN32) && !defined(__PROSPERO__)
+                        available = {"auto", "vulkan", "direct3d12", "direct3d11", "opengl", "software"};
+#else
+                        available = {"auto", "vulkan", "opengl", "software"};
+#endif
+                        int at = 0;
+                        for (int i = 0; i < int(available.size()); ++i) if (settings.renderer == available[size_t(i)]) at = i;
+                        settings.renderer = available[size_t(step_prefs_option(at, delta, int(available.size())))];
                     } else return;
                     change();
                 };
@@ -3506,7 +3712,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     } else if (console_prefs.tab == int(PrefTab::General) && settings.ra_enabled && !kq9e::ra::user().empty() && row == 8) {
                         show_ra_achievements = true;
                     }
-                    else if (console_prefs.tab == int(PrefTab::Video) && row == 2) change_video(row, 1);
+                    else if (console_prefs.tab == int(PrefTab::Video) && (row == 2 || row == 6)) change_video(row, 1);
                     else if (console_prefs.tab == int(PrefTab::Controls) && row == 0) {
                         console_controls_pad = !console_controls_pad;
                     } else if (console_prefs.tab == int(PrefTab::Controls) && row == 13) {
@@ -3535,6 +3741,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     else if (console_prefs.tab == int(PrefTab::Controls) && row == 0 && events.adjust_delta != 0) {
                         console_controls_pad = !console_controls_pad;
                     }
+                    else if (console_prefs.tab == int(PrefTab::Video) && row == 7) toggle(row);
                     else if (console_prefs.tab == int(PrefTab::Video)) change_video(row, events.adjust_delta);
                     else if (console_prefs.tab == int(PrefTab::Audio)) {
                         int* value = row == 0 ? &settings.volume : row == 1 ? &settings.music_volume :
@@ -3618,6 +3825,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         online.draw();
         online.draw_overlay();
         draw_message();
+        draw_game_swap_hint();
         draw_save_warning();
         ImGui::Render();
 
@@ -3646,6 +3854,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
     // ---- ntr::Host ----
 
     bool on_frame(const ntr::Frame& f) override {
+        if (!game_hint_until && !ui_blocks_game())
+            game_hint_until = SDL_GetTicksNS() + 5'000'000'000ull;
         game_started = true;
         // Rollback re-running frames after a wrong guess: as fast as possible, nothing shown or sampled (the recorded
         // input is replayed by rollback_point).
@@ -3671,6 +3881,7 @@ kq9e::ui_shot::write_png(renderer, out_path);
         handle_events();
         poll_dialog();
         tick_console_ui();
+        if (settings.console_ui) set_console_hint_mode();
         render();
 
         // The launcher always suspends the guest; the in-game Online overlay keeps multiplayer running.

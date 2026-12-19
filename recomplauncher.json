@@ -50,6 +50,28 @@
       "defaults": { "video/fullscreen": "0" }
     },
     {
+      "id": "renderer", "label": "Renderer", "group": "Video",
+      "help": "Choose the graphics API. Takes effect next start.",
+      "choices": [
+        { "label": "Auto", "set": { "video/renderer": "auto" } },
+        { "label": "Vulkan", "set": { "video/renderer": "vulkan" } },
+        { "label": "Direct3D 12 (Windows)", "set": { "video/renderer": "direct3d12" } },
+        { "label": "Direct3D 11 (Windows)", "set": { "video/renderer": "direct3d11" } },
+        { "label": "OpenGL", "set": { "video/renderer": "opengl" } },
+        { "label": "Software", "set": { "video/renderer": "software" } }
+      ],
+      "defaults": { "video/renderer": "auto" }
+    },
+    {
+      "id": "gpu_low_power", "label": "Prefer power-saving GPU", "group": "Video",
+      "help": "Prefer the integrated GPU when available. Takes effect next start.",
+      "choices": [
+        { "label": "Off", "set": { "video/gpu_low_power": "0" } },
+        { "label": "On", "set": { "video/gpu_low_power": "1" } }
+      ],
+      "defaults": { "video/gpu_low_power": "0" }
+    },
+    {
       "id": "layout", "label": "Screen layout", "group": "Video",
       "help": "How the two DS screens are shown: stacked, side by side, one at a time, or one large and one small.",
       "choices": [

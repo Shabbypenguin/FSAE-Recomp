@@ -54,6 +54,8 @@ struct Settings {
     int filter = 0;              // screen filter (kq9e::ScreenFilter enum index: None..DsColour)
     int filter_strength = 100;   // percent
     bool fullscreen = false;
+    std::string renderer = "auto";
+    bool gpu_low_power = false;
     int screen_gap = 0;          // pixels (at 1x) between the two screens
     int window_w = 0, window_h = 0;  // last windowed size incl. menu bar; 0 = default
     bool swap_screens = false;   // bottom screen first / focused instead of the top one

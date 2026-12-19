@@ -582,6 +582,17 @@ void set_input_hints(InputSource source, ControllerFamily family,
     g_keyboard_keys=keyboard_keys;
 }
 
+std::string screen_swap_hint(std::string_view keyboard_binding) {
+    if (g_input_source != InputSource::Gamepad)
+        return std::string(keyboard_binding);
+    switch (g_controller_family) {
+    case ControllerFamily::PlayStation: return "L2+R2";
+    case ControllerFamily::Xbox: return "LT+RT";
+    case ControllerFamily::Nintendo: return "ZL+ZR";
+    default: return "L2+R2";
+    }
+}
+
 bool quit_card_mouse_down(int selection) {
     if(selection!=int(Item::Quit)||!ImGui::IsMouseDown(ImGuiMouseButton_Left)) return false;
     const ImGuiViewport* vp=ImGui::GetMainViewport();

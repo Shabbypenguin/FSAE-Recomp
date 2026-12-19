@@ -22,6 +22,8 @@ SCENES = [
     "setup-console-confirm-usa",
     "setup-console-amber",
     "prefs-video",
+    "game-swap-hint",
+    "game-swap-hint-toast",
     "update-notice",
     "prefs-audio",
     "prefs-controls",
@@ -164,6 +166,28 @@ def check_console_layout(outpath):
     return failures
 
 
+def check_game_hint_layout(outpath):
+    report = Path(str(outpath) + ".layout.txt")
+    if not report.is_file():
+        return [f"game hint layout report missing: {report}"]
+    rects = {}
+    for line in report.read_text(encoding="utf-8", errors="replace").splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key in ("hint_rect", "toast_rect"):
+            try:
+                rects[key] = tuple(float(part) for part in value.split(","))
+            except ValueError:
+                pass
+    if set(rects) != {"hint_rect", "toast_rect"} or any(len(rect) != 4 for rect in rects.values()):
+        return [f"game hint rectangles missing or invalid: {report}"]
+    hint = rects["hint_rect"]
+    toast = rects["toast_rect"]
+    overlaps = toast[2] > toast[0] and toast[3] > toast[1] and \
+        hint[0] < toast[2] and hint[2] > toast[0] and hint[1] < toast[3] and hint[3] > toast[1]
+    print(f"  game hint: drawn_rect={hint} toast_rect={toast} overlap={int(overlaps)}")
+    return [f"game hint overlaps toast: {report}"] if overlaps else []
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("outdir", nargs="?", default=None, help="output directory for PNGs")
@@ -235,6 +259,11 @@ def main():
                     failures.append(f"{scene}: app exited {proc.returncode}")
                     print((proc.stderr or "")[-2000:], file=sys.stderr)
                 failures.extend(check_console_layout(outpath))
+            elif scene.startswith("game-swap-hint"):
+                if proc.returncode:
+                    failures.append(f"{scene}: app exited {proc.returncode}")
+                    print((proc.stderr or "")[-2000:], file=sys.stderr)
+                failures.extend(check_game_hint_layout(outpath))
             elif scene.startswith("setup-console-"):
                 if proc.returncode:
                     failures.append(f"{scene}: app exited {proc.returncode}")

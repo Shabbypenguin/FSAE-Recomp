@@ -103,6 +103,7 @@ void SDL_Quit(void) {
 #endif
 }
 bool SDL_SetHint(const char *, const char *) { return true; }
+bool SDL_ResetHint(const char *) { return true; }
 const char *SDL_GetError(void) { std::lock_guard<std::mutex> lock(error_mutex); return error_text.c_str(); }
 bool SDL_SetError(SDL_PRINTF_FORMAT_STRING const char *fmt, ...) SDL_PRINTF_VARARG_FUNC(1) {
     char message[1024];

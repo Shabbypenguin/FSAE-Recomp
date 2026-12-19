@@ -43,6 +43,8 @@ int main() {
     CHECK(defaults.console_ui);
     CHECK(defaults.ra_enabled);
     CHECK(!defaults.rollback);
+    CHECK(defaults.renderer == "auto");
+    CHECK(!defaults.gpu_low_power);
     CHECK(defaults.relays.size() == 1);
     CHECK(defaults.relays[0].host == "shabbyflix.xyz");
     {
@@ -77,6 +79,19 @@ int main() {
     CHECK(!kq9e::parse_console_ui_env("enabled").has_value());
 
     // Round-trip every valid filter index.
+    {
+        kq9e::Settings s;
+        s.renderer = "direct3d12";
+        s.gpu_low_power = true;
+        CHECK(kq9e::save_settings(path, s));
+        const auto loaded = kq9e::load_settings(path);
+        CHECK(loaded.renderer == s.renderer);
+        CHECK(loaded.gpu_low_power);
+        write_text(path, "[video]\nrenderer = not-a-renderer\ngpu_low_power = 1\n");
+        const auto invalid = kq9e::load_settings(path);
+        CHECK(invalid.renderer == "auto");
+        CHECK(invalid.gpu_low_power);
+    }
     for (int i = 0; i < int(kq9e::ScreenFilter::Count); ++i) {
         kq9e::Settings s;
         s.filter = i;

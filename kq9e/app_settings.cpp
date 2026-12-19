@@ -267,7 +267,12 @@ Settings load_settings(const std::filesystem::path& path, uint8_t default_langua
         if (eq == std::string::npos) continue;
         const std::string key = trim(line.substr(0, eq)), val = trim(line.substr(eq + 1));
         if (section == "video") {
-            if (key == "layout") {
+            if (key == "renderer") {
+                static const std::array<const char*, 6> valid{"auto", "vulkan", "direct3d12", "direct3d11", "opengl", "software"};
+                s.renderer = "auto";
+                for (const char* name : valid) if (val == name) s.renderer = name;
+            } else if (key == "gpu_low_power") s.gpu_low_power = to_bool(val, s.gpu_low_power);
+            else if (key == "layout") {
                 s.layout = Layout::Stacked;
                 for (int i = 0; i < kLayoutCount; i++)
                     if (val == layout_key(Layout(i))) s.layout = Layout(i);
@@ -377,6 +382,7 @@ bool save_settings(const std::filesystem::path& path, const Settings& s) {
                 << "\n";
         out << "\n";
         out << "[video]\nlayout = " << layout_key(s.layout) << "\nswap_screens = " << s.swap_screens
+            << "\nrenderer = " << s.renderer << "\ngpu_low_power = " << s.gpu_low_power
             << "\ninteger_scale = " << s.integer_scale << "\nsmooth = " << s.smooth << "\nfilter = " << s.filter
             << "\nfilter_strength = " << s.filter_strength << "\nfullscreen = " << s.fullscreen
             << "\nscreen_gap = " << s.screen_gap << "\nwindow_w = " << s.window_w << "\nwindow_h = " << s.window_h

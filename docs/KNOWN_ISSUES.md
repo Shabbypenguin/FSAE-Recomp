@@ -113,6 +113,10 @@ including in recent real two-machine netplay testing. If it recurs, `logs/log-<p
 capture the differing regions.
 
 
+## Laptops with two GPUs
+Preferences → Video offers renderer selection and a power-saving GPU preference. On Windows,
+Settings → Display → Graphics is the authoritative per-app GPU override.
+
 ## RetroAchievements
 - PS5 sign-in uses the in-game on-screen keyboard, which lacks some punctuation characters.
 - The achievement set currently lists the Europe (KQ9V) hash; USA (KQ9E) copies show "No achievement set for this copy of the game" until RetroAchievements adds them.
