@@ -44,7 +44,7 @@ without saving, for screenshots and tests. The interface is fully translated: co
 If your dump fails these checks it is not one of the supported regional DSiWare releases,
 or it is encrypted in a form where its header cannot be read.
 
-## PS5 (beta)
+## PS5
 
 Title `PPSA98002` ("Four Swords Recomp"). `ps5/build-title.sh` assembles the title inside the
 `pokemmo-ps5-buildenv` image (uses SDL3 3.4.18 headers; runs `ps5/gen_sources.py` to
@@ -67,7 +67,7 @@ logs/uploads use fixed file names and a `latest.txt` manifest).
 
 The title builds, installs and runs on a PS5 (fw 13.60, kstuff), boots into gameplay,
 and has verified online rooms (create/join, chat) and a PC joining the PS5's room for a
-two-player session over the relay. It is a beta port, not a final release.
+two-player session over the relay.
 
 ## How to play
 
@@ -274,7 +274,7 @@ FourSwordsRecomp.exe --prepare [--game=<rom-or-cia>] [--data <dir>]
 `--setup-only` builds and exits; `--setup-and-run` then starts the game. `--language <id>` selects the game language (ids 1–5, falling back as in the setup screen when the detected
 dump does not support it). Add `--target ps5` to `--setup-only` to emit a freestanding PS5
 module into `ps5/game/` (`kq9e_game.elf` + `rom.nds` + `manifest.ini`) instead of the Windows
-module; the PS5 title built from it runs on console (see "PS5 (beta)" above). `--target ps5` cannot be
+module; the PS5 title built from it runs on console (see "PS5" above). `--target ps5` cannot be
 combined with `--setup-and-run`.
 
 `--prepare` is the same build without a window, printing `progress` lines for launchers; with no
@@ -406,7 +406,7 @@ volume by kind — Volume (master), Music (including fanfares and jingles), Soun
 Low-health warning and Mute. The setup screen fits the default 514 px window, the Online play
 dialogs keep a fixed width, and the app shows its version in Help > About (with the
 clickable project link https://github.com/Shabbypenguin/FSAE-Recomp) and in the start-up log
-line as 1.0.2, and in executable properties as 1.0.2.0.
+line as 1.0.3, and in executable properties as 1.0.3.0.
 
 Fonts: Selawik for body text, TeX Gyre Pagella Bold for headings and Inconsolata for
 monospace. The fonts are bundled, so the UI does not read Windows fonts; see

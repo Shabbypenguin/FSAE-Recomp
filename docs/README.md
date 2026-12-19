@@ -15,7 +15,7 @@ Start with the [README](../README.md) to build and play. This folder holds the d
 | [MODS.md](MODS.md) | Mods, asset tools, and editing images |
 | [PACKAGING.md](PACKAGING.md) | Packaging, setup and releases |
 | [ROADMAP.md](ROADMAP.md) | Milestones, and what remains |
-| [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Beta limitations, each with symptom, cause and workaround |
+| [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Known limitations, each with symptom, cause and workaround |
 | [NETPLAY_DIAGNOSTICS.md](NETPLAY_DIAGNOSTICS.md) | Capturing a log when online play misbehaves |
 
 ## Testing

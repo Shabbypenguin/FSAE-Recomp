@@ -1,6 +1,6 @@
 # Known issues
 
-Limitations for the beta build, recorded before players find them. Each entry states the
+Known limitations, recorded before players find them. Each entry states the
 symptom, the cause in one sentence, and the workaround (or that there is none).
 
 ## 1. melonDS still owns parts of the machine during gameplay and netplay

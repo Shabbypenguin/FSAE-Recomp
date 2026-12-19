@@ -120,9 +120,9 @@ This product uses a **native 2D renderer**.
   launch, notice only — nothing is downloaded
 - [ ] No in-app issue reporting in this product
 
-## Platform targets: PS5 (beta) and Android (planned)
+## Platform targets: PS5 and Android (planned)
 Planned platform expansion beyond Windows x64. PS5 title `PPSA98002` builds, installs and runs
-(version 1.0.2 ships as PS5 content version 02.000.002); its on-console setup/build flow, online
+(version 1.0.3 ships as PS5 content version 02.000.003); its on-console setup/build flow, online
 rooms/chat and a two-player game with a PC over the relay have been exercised on the console.
 Android runtime is not started yet.
 
@@ -134,7 +134,7 @@ Shared groundwork (do early):
 - [ ] Packaging per platform: package script + licence list, no game data or keys, user-supplied dump only, ROM never bundled.
 - [ ] Early small spike build per platform to surface toolchain/library issues before features depend on them.
 
-### PS5 (beta)
+### PS5
 - [x] PC-side module build: `--setup-only <rom> --target ps5` emits a freestanding x86-64 ELF (`ntr_game_load` export, zero imports, RELATIVE relocations only) into `ps5/game/`.
 - [x] On-console compiler foundation: TinyCC (mob) vendored and built as static libtcc (LGPL-2.1, NOTICE); on-PC validation compiled the generated USA module in 0.9 s and matched the clang module's per-frame state hashes byte-for-byte (4,240 frames); `recomp.h` TCC `memcpy` shim + `tcc` ctest.
 - [x] Native PS5 title build: `ps5/build-title.sh` assembles the title in `pokemmo-ps5-buildenv` (SDL3 3.4.18 headers, `ps5/gen_sources.py` reproduces CMake-generated files without cmake; builds frontend, engine, melonDS and TinyCC for the PS5 toolchain). Output `build/ps5/PPSA98002/dist/PPSA98002/` (`eboot.bin`, `sce_module/libc.prx`, `sce_sys/param.json|icon0.png|pic0.dds|pic1.dds|keystone`).
@@ -243,9 +243,9 @@ Stages A–C are complete; Stages D–E are not started.
   not in `zelmap.bin` and live in the ARM9 game code. Geometry/art edits work with the existing
   tools; custom events need code-level hooks, so this stays open
 
-## Post-release (not planned for the 1.0.2 beta)
+## Post-release
 
-- Ports are post-release research items: Android; iOS (no JIT). The PS5 beta port (see Platform targets) runs on console but is not a final release.
+- Ports are post-release research items: Android; iOS (no JIT). The PS5 port (see Platform targets) runs on console.
 - SM64DS multiplayer is dropped.
 - Internal/performance items that do not change behaviour: incremental load, bus Stage C decoder,
   SD/MMC shadow, cart replacement.

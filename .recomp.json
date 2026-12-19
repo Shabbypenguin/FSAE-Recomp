@@ -26,5 +26,5 @@
     "Linux and Steam Deck testing",
     "Online play testing"
   ],
-  "notes": "Beta. Boots through the title screen, file select and the multiplayer lobby into the Chambers of Insight, with two-player online play and rollback verified. Contains no game code, no game data and no keys."
+  "notes": "Boots through the title screen, file select and the multiplayer lobby into the Chambers of Insight, with two-player online play and rollback verified. Contains no game code, no game data and no keys."
 }

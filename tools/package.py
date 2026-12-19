@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Builds a release package: the program and the compiler it needs, and nothing of the game.
 
-  python tools/package.py windows [--version 1.0.2] [--llvm-dir DIR] [--no-build]
-  python tools/package.py linux   [--version 1.0.2] [--no-build]
+  python tools/package.py windows [--version 1.0.3] [--llvm-dir DIR] [--no-build]
+  python tools/package.py linux   [--version 1.0.3] [--no-build]
         (run inside tools/docker/linux.Dockerfile's image: see docs/PACKAGING.md)
 
 The package holds the program, a small piece of LLVM (clang and the linker, with clang's own headers: the player's PC
@@ -95,7 +95,7 @@ README_TXT = """FourSwordsRecomp ({version})
    Setup and Preferences (USA dump: English/French/Spanish; Europe dump: five languages). The setup identifies it and builds the game
    into this program on your machine, once. Nothing else has to be installed. A USA and a Europe player cannot share a room.
 
-This package contains no game data. It is a beta; see the version number in Help > About when reporting a problem.
+This package contains no game data. See the version number in Help > About when reporting a problem.
 {extra}
 Your saves and settings are created beside the program: the `game` folder, the `saves` folder and `settings.ini`.
 {modkit}
