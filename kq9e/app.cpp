@@ -41,6 +41,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 #ifdef __PROSPERO__
@@ -82,6 +83,7 @@
 #include "ui_shot.hpp"
 #include "ntr/runtime.hpp"
 #include "setup.hpp"
+#include "stall_watchdog.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -540,6 +542,15 @@ public:
     bool game_started = false;
     Uint64 game_hint_until = 0;
     bool console_home = false;
+    bool gameplay_entry_logged = false;
+    bool desktop_gameplay_entry_logged = false;
+    Uint64 last_console_source_log = 0;
+    kq9e::console_ui::InputSource last_logged_console_source = kq9e::console_ui::InputSource::Keyboard;
+    std::unordered_set<SDL_JoystickID> first_pad_input_logged;
+    bool first_key_logged = false, first_mouse_logged = false;
+    std::atomic<uint64_t> emulated_frames{0};
+    std::atomic<uint64_t> last_frame_ms{0}, last_ui_ms{0};
+    std::atomic<bool> in_gameplay{false}, window_minimized{false};
     bool console_online = false;
     int console_room_selection = 0;
     kq9e::console_ui::OnlineDialogState console_online_dialog;
@@ -1374,6 +1385,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
     void activate_console_item(kq9e::console_ui::Action action) {
         using kq9e::console_ui::Action;
+        const char* action_name = action == Action::Play ? "Play" :
+            action == Action::Online ? "Online" : action == Action::Preferences ? "Preferences" : nullptr;
+        if (action_name) log(std::string("console home: ") + action_name);
         switch (action) {
         case Action::Play:
             console_home = false;
@@ -1394,12 +1408,14 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     void open_console_prefs(int tab) {
+        log("console preferences: opened");
         console_prefs.selection = 0;
         console_prefs.tab = tab;
         console_prefs_open = true;
     }
 
     void close_console_prefs() {
+        if (console_prefs_open) log("console preferences: closed");
         console_prefs_open = false;
         capture_key = capture_pad = -1;
 #ifdef __PROSPERO__
@@ -1774,11 +1790,13 @@ kq9e::ui_shot::write_png(renderer, out_path);
             physical_trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), physical_trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER),
             start_down, select_down, quit_confirm, SDL_GetTicksNS());
         console_quit_progress = events.quit_progress;
+        if (events.quit) log("console home: Quit");
         if(settings.layout != kq9e::Layout::Single) console_flip_screen = false;
         else if(!console_home && events.flip_screen) console_flip_screen = !console_flip_screen;
         swallow_start_select = menu_chord;
 
         if(events.return_home) {
+            log("console home: returned by Start+Select");
             if(online.snapshot().in_room) online.leave_room();
             leave_console_online_page();
             console_home=true; online.open=false; console_online=false;
@@ -2042,9 +2060,65 @@ kq9e::ui_shot::write_png(renderer, out_path);
         char ids[32];
         SDL_snprintf(ids, sizeof ids, "%04x:%04x", SDL_GetGamepadVendor(p), SDL_GetGamepadProduct(p));
         const char* tstr = SDL_GetGamepadStringForType(t);
+        std::string mapping_info;
+#ifndef __PROSPERO__
+        SDL_Joystick* joystick = SDL_GetGamepadJoystick(p);
+        char guid[64] = {};
+        SDL_GUIDToString(SDL_GetJoystickGUID(joystick), guid, sizeof guid);
+        char* mapping = SDL_GetGamepadMapping(p);
+        mapping_info = std::string(" | mapping ") + (mapping ? "yes" : "no") + " | guid " + guid;
+        SDL_free(mapping);
+#endif
         log(std::string(what) + ": " + (name ? name : "?") + " | type " + (tstr ? tstr : "unknown") + " | layout " +
             kq9e::pad_family_name(kq9e::pad_family(t)) + " | usb " + ids + " | touchpads " +
-            std::to_string(SDL_GetNumGamepadTouchpads(p)));
+            std::to_string(SDL_GetNumGamepadTouchpads(p)) + mapping_info);
+    }
+
+    void log_first_gamepad_input(const SDL_Event& e) {
+        if (e.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.type != SDL_EVENT_GAMEPAD_AXIS_MOTION) return;
+        const SDL_JoystickID id = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? e.gbutton.which : e.gaxis.which;
+        if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && std::abs(int(e.gaxis.value)) <= 10000) return;
+        if (!first_pad_input_logged.insert(id).second) return;
+        SDL_Gamepad* source_pad = nullptr;
+        for (SDL_Gamepad* pad : pads) if (SDL_GetGamepadID(pad) == id) source_pad = pad;
+        std::string control = "input";
+        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+            static const char* names[] = {"south", "east", "west", "north", "back", "guide", "start",
+                "left stick", "right stick", "left shoulder", "right shoulder", "dpad up",
+                "dpad down", "dpad left", "dpad right", "misc1", "right paddle1", "left paddle1",
+                "right paddle2", "left paddle2", "touchpad"};
+            const int b = int(e.gbutton.button);
+            control = std::string("button ") + (b >= 0 && b < int(std::size(names)) ? names[b] : "unknown");
+        } else {
+            static const char* axes[] = {"leftx", "lefty", "rightx", "righty", "left trigger", "right trigger"};
+            const int a = int(e.gaxis.axis);
+            control = std::string("axis ") + (a >= 0 && a < int(std::size(axes)) ? axes[a] : "unknown");
+        }
+        const char* pad_name = source_pad ? SDL_GetGamepadName(source_pad) : nullptr;
+        log(std::string("input: first from \"") + (pad_name ? pad_name : "unknown") +
+            "\" (id " + std::to_string(id) + "): " + control);
+    }
+
+    static const char* safe_key_name(SDL_Keycode key) {
+        switch (key) {
+        case SDLK_RETURN: return "Return";
+        case SDLK_KP_ENTER: return "Keypad Enter";
+        case SDLK_ESCAPE: return "Escape";
+        case SDLK_TAB: return "Tab";
+        case SDLK_BACKSPACE: return "Backspace";
+        case SDLK_DELETE: return "Delete";
+        case SDLK_UP: return "Up";
+        case SDLK_DOWN: return "Down";
+        case SDLK_LEFT: return "Left";
+        case SDLK_RIGHT: return "Right";
+        case SDLK_HOME: return "Home";
+        case SDLK_END: return "End";
+        case SDLK_PAGEUP: return "Page Up";
+        case SDLK_PAGEDOWN: return "Page Down";
+        default:
+            if (key >= SDLK_F1 && key <= SDLK_F24) return SDL_GetKeyName(key);
+            return "(printable)";
+        }
     }
 
     void add_gamepad(SDL_JoystickID id) {
@@ -2106,6 +2180,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     void handle_events() {
+        last_ui_ms.store(uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count()), std::memory_order_relaxed);
         save_window_size();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -2235,6 +2311,25 @@ kq9e::ui_shot::write_png(renderer, out_path);
                     break;
                 }
             }
+            const Uint64 event_now = SDL_GetTicks();
+            if (console_input_source != last_logged_console_source &&
+                event_now - last_console_source_log >= 1000) {
+                const char* source = console_input_source == kq9e::console_ui::InputSource::Keyboard ? "Keyboard" :
+                    console_input_source == kq9e::console_ui::InputSource::Mouse ? "Mouse" : "Gamepad";
+                log(std::string("console input source: ") + source);
+                last_logged_console_source = console_input_source;
+                last_console_source_log = event_now;
+            }
+            const bool text_editing = console_prefs_edit != CPE_None || console_text_input ||
+                console_online_dialog.field_active || console_online_dialog.chat_editing ||
+                ImGui::GetIO().WantTextInput;
+            if (!text_editing && e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !first_key_logged) {
+                log(std::string("input: first key: ") + safe_key_name(e.key.key));
+                first_key_logged = true;
+            } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && !first_mouse_logged) {
+                log("input: first mouse click");
+                first_mouse_logged = true;
+            } else log_first_gamepad_input(e);
             ImGui_ImplSDL3_ProcessEvent(&e);
             switch (e.type) {
             case SDL_EVENT_QUIT: quit = true; break;
@@ -2256,8 +2351,18 @@ kq9e::ui_shot::write_png(renderer, out_path);
                 }
                 break;
             case SDL_EVENT_WINDOW_FOCUS_LOST:
+                log("window focus lost");
                 touching = false;
                 pad_finger = -1;
+                break;
+            case SDL_EVENT_WINDOW_FOCUS_GAINED: log("window focus gained"); break;
+            case SDL_EVENT_WINDOW_MINIMIZED:
+                window_minimized.store(true, std::memory_order_relaxed);
+                log("window minimized");
+                break;
+            case SDL_EVENT_WINDOW_RESTORED:
+                window_minimized.store(false, std::memory_order_relaxed);
+                log("window restored");
                 break;
             case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
                 if (!touchpad_logged) {
@@ -3778,6 +3883,8 @@ kq9e::ui_shot::write_png(renderer, out_path);
     }
 
     void render() {
+        last_ui_ms.store(uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count()), std::memory_order_relaxed);
         const auto update = update_checker.poll();
         if (update.state == kq9e::UpdateState::Available && !update_result_logged) {
             log("update available: " + update.latest_tag);
@@ -3854,6 +3961,17 @@ kq9e::ui_shot::write_png(renderer, out_path);
     // ---- ntr::Host ----
 
     bool on_frame(const ntr::Frame& f) override {
+        emulated_frames.fetch_add(1, std::memory_order_relaxed);
+        const uint64_t frame_now = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+        last_frame_ms.store(frame_now, std::memory_order_relaxed);
+        if (settings.console_ui && !console_home && !gameplay_entry_logged) {
+            log("gameplay: entered from console home");
+            gameplay_entry_logged = true;
+        } else if (!settings.console_ui && !desktop_gameplay_entry_logged && !ui_blocks_game()) {
+            log("gameplay: entered after setup");
+            desktop_gameplay_entry_logged = true;
+        }
         if (!game_hint_until && !ui_blocks_game())
             game_hint_until = SDL_GetTicksNS() + 5'000'000'000ull;
         game_started = true;
@@ -3886,9 +4004,15 @@ kq9e::ui_shot::write_png(renderer, out_path);
 
         // The launcher always suspends the guest; the in-game Online overlay keeps multiplayer running.
         bool paused_audio_for_ui=false;
+        const bool paused_in_ui = (settings.console_ui && console_home) ||
+            (settings.pause_in_menus && !settings.console_ui && !kq9e::net::online() && ui_blocks_game());
+        in_gameplay.store(!paused_in_ui && !console_home && !console_prefs_open && !console_online &&
+                          !show_prefs && !show_about && !show_mods && !ui_blocks_game(),
+                          std::memory_order_relaxed);
         while (((settings.console_ui && console_home) ||
                 (settings.pause_in_menus && !settings.console_ui && !kq9e::net::online() && ui_blocks_game())) &&
                !stopping()) {
+            in_gameplay.store(false, std::memory_order_relaxed);
             if(audio&&!paused_audio_for_ui&&!SDL_AudioStreamDevicePaused(audio))
                 paused_audio_for_ui=SDL_PauseAudioStreamDevice(audio);
             SDL_Delay(15);
@@ -3905,9 +4029,13 @@ kq9e::ui_shot::write_png(renderer, out_path);
         }
         if(paused_audio_for_ui&&audio&&!SDL_ResumeAudioStreamDevice(audio))
             SDL_Log("Could not resume audio after console UI pause: %s",SDL_GetError());
+        in_gameplay.store(!console_home && !console_prefs_open && !console_online &&
+                          !show_prefs && !show_about && !show_mods && !ui_blocks_game(),
+                          std::memory_order_relaxed);
         // Online: held between frames while a player's data is missing (a slow or dropped connection). The game never
         // sees the gap; the UI keeps going (the countdown and "Return to lobby" are in the online window's overlay).
         // Holding Start (keyboard or controller) for 1.5 s presses "Return to lobby" in the drop popup.
+        in_gameplay.store(false, std::memory_order_relaxed);
         uint64_t start_since = 0;
         const auto hold_t0 = std::chrono::steady_clock::now();
         while (kq9e::net::holding() && !stopping()) {
@@ -3941,6 +4069,9 @@ kq9e::ui_shot::write_png(renderer, out_path);
             uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - hold_t0).count()));
         online.hold_progress = 0;
         if (stopping()) return false;
+        in_gameplay.store(!console_home && !console_prefs_open && !console_online &&
+                          !show_prefs && !show_about && !show_mods && !ui_blocks_game(),
+                          std::memory_order_relaxed);
 
         // Keyboard: not while typing in a text box (chat, names). Controller: only blocked by the windows that pause.
         const bool game_input = !ui_blocks_game() && !suppress_game_input_frame;
@@ -4277,6 +4408,25 @@ bool setup_screen(App& app, const fs::path& base, std::string reason, bool rebui
     for (;;) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !app.first_key_logged &&
+                !app.console_text_input && !app.console_online_dialog.field_active &&
+                !app.console_online_dialog.chat_editing && !ImGui::GetIO().WantTextInput) {
+                app.log(std::string("input: first key: ") + App::safe_key_name(e.key.key));
+                app.first_key_logged = true;
+            } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && !app.first_mouse_logged) {
+                app.log("input: first mouse click");
+                app.first_mouse_logged = true;
+            } else app.log_first_gamepad_input(e);
+            if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) app.log("window focus gained");
+            else if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+                app.log("window focus lost");
+            } else if (e.type == SDL_EVENT_WINDOW_MINIMIZED) {
+                app.window_minimized.store(true, std::memory_order_relaxed);
+                app.log("window minimized");
+            } else if (e.type == SDL_EVENT_WINDOW_RESTORED) {
+                app.window_minimized.store(false, std::memory_order_relaxed);
+                app.log("window restored");
+            }
             ImGui_ImplSDL3_ProcessEvent(&e);
             if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) app.refresh_display_scale();
             if (e.type == SDL_EVENT_QUIT) {
@@ -5202,7 +5352,81 @@ int main(int argc, char** argv) {
             kq9e::ra::init(KQ9E_VERSION_STRING, kq9e::path_to_utf8(data_dir),
                            kq9e::path_to_utf8(rom_path), app.rt, mod_set.active());
         }
+        const uint64_t watchdog_start_ms = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+        app.last_frame_ms.store(watchdog_start_ms, std::memory_order_relaxed);
+        app.last_ui_ms.store(watchdog_start_ms, std::memory_order_relaxed);
+        std::atomic<bool> watchdog_stop{false};
+        std::thread watchdog;
+        try {
+        watchdog = std::thread([&app, &watchdog_stop, watchdog_start_ms] {
+            uint64_t observed_frames = app.emulated_frames.load(std::memory_order_relaxed);
+            uint64_t interval_frames = observed_frames;
+            uint64_t interval_start = watchdog_start_ms;
+            kq9e::StallTracker tracker;
+            bool was_active = false;
+            uint64_t stall_since = 0;
+            while (!watchdog_stop.load(std::memory_order_relaxed)) {
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+                const uint64_t now = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count());
+                const uint64_t frames = app.emulated_frames.load(std::memory_order_relaxed);
+                const uint64_t last_frame = app.last_frame_ms.load(std::memory_order_relaxed);
+                const uint64_t last_ui = app.last_ui_ms.load(std::memory_order_relaxed);
+                const bool active = app.in_gameplay.load(std::memory_order_relaxed) &&
+                                    !app.window_minimized.load(std::memory_order_relaxed);
+                if (!active) {
+                    tracker.disarm();
+                    was_active = false;
+                    interval_start = now;
+                    interval_frames = frames;
+                    observed_frames = interval_frames;
+                    continue;
+                }
+                if (!was_active) {
+                    tracker.arm(now);
+                    app.last_frame_ms.store(now, std::memory_order_relaxed);
+                    was_active = true;
+                    observed_frames = frames;
+                    interval_start = now;
+                    interval_frames = frames;
+                }
+                if (frames != observed_frames) {
+                    tracker.frame(now);
+                    observed_frames = frames;
+                }
+                const auto event = tracker.poll(now);
+                const uint64_t frame_age = now >= last_frame ? (now - last_frame) / 1000 : 0;
+                const uint64_t ui_age = now >= last_ui ? (now - last_ui) / 1000 : 0;
+                if (event == kq9e::StallTracker::Event::Stall) {
+                    stall_since = now;
+                    app.log("stall: no emulated frame for " + std::to_string(frame_age) +
+                            "s (ui last ran " + std::to_string(ui_age) + "s ago)");
+                } else if (event == kq9e::StallTracker::Event::Resumed) {
+                    app.log("stall: resumed after " + std::to_string(
+                        now >= stall_since ? (now - stall_since) / 1000 : 0) + "s");
+                }
+                if (now >= interval_start && now - interval_start >= 60000) {
+                    app.log("frames: " + std::to_string(frames - interval_frames) + " in last 60s");
+                    interval_frames = frames;
+                    interval_start = now;
+                }
+            }
+        });
+        } catch (...) {
+            app.log("stall watchdog unavailable");
+        }
+        struct WatchdogGuard {
+            std::atomic<bool>& stop;
+            std::thread& worker;
+            void shutdown() {
+                stop.store(true, std::memory_order_relaxed);
+                if (worker.joinable()) worker.join();
+            }
+            ~WatchdogGuard() { shutdown(); }
+        } watchdog_guard{watchdog_stop, watchdog};
         rc = rt->run();
+        watchdog_guard.shutdown();
         kq9e::ra::shutdown();
         app.save_window_size(true);
         app.rt = nullptr;

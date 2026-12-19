@@ -3,6 +3,8 @@
 If the game slows down after character select, audio gets choppy, or it stutters when a new area loads,
 this is how to capture a log worth attaching to a bug report.
 
+If the game seems frozen or input does nothing, attach `logs/log-<pid>.log` too. It records first input, console navigation, focus/minimise changes, and gamepad mapping details; do not send screenshots or typed field contents.
+
 Both players need to do this, on their own PC, in the same session.
 
 ## What to do

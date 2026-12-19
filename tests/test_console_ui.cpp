@@ -1,4 +1,5 @@
 #include "console_ui_logic.hpp"
+#include "../kq9e/stall_watchdog.hpp"
 
 #include <cstdio>
 
@@ -11,6 +12,22 @@ int main() {
             ++failures;
         }
     };
+    kq9e::StallTracker stall;
+    check(stall.poll(9000) == kq9e::StallTracker::Event::None,
+          "disarmed stall tracker does not report stalls");
+    stall.arm(1000);
+    check(stall.poll(100000) == kq9e::StallTracker::Event::Stall &&
+              stall.poll(106000) == kq9e::StallTracker::Event::None,
+          "armed tracker reports one stall after five seconds");
+    stall.frame(106100);
+    check(stall.poll(106100) == kq9e::StallTracker::Event::Resumed,
+          "frame after stall reports resumed");
+    stall.disarm();
+    stall.arm(200000);
+    check(stall.poll(200001) == kq9e::StallTracker::Event::None &&
+              stall.poll(199000) == kq9e::StallTracker::Event::None &&
+              stall.poll(205000) == kq9e::StallTracker::Event::Stall,
+          "rearm resets deadline and backwards clock cannot stall");
     CaptureCancelHold hold;
     check(!hold.update(true, 100) && !hold.update(true, 2599) &&
               hold.update(true, 2600) && hold.progress(1350) > 0.49f,
